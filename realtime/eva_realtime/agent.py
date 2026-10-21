@@ -42,6 +42,10 @@ from app.storage.factory import build_encrypted_store
 from eva_realtime.adapters import EvaLLM, EvaSTT, EvaTTS
 from eva_realtime.avatar import AvatarBridge, mint_avatar_token, room_avatar_output
 
+# Ajanın odadaki katılımcı özellikleri (tarayıcı okur). İçerik taşımazlar, yalnızca işaret.
+CRISIS_ATTRIBUTE = "eva.crisis"
+AVATAR_ATTRIBUTE = "eva.avatar"
+
 log = logging.getLogger("eva.realtime")
 
 # LiveKit odasındaki ses 24 kHz; avatar (LiveAvatar) da 24 kHz PCM istiyor.
@@ -141,13 +145,20 @@ async def entrypoint(ctx: JobContext) -> None:
             await _drop_room(ctx)
             return
 
+    async def show_crisis_help(categories: frozenset[str]) -> None:
+        # Kriz bekçisi bir sinyal gördü (§11.6): ekran 112 bandını açsın. Yalnızca bir işaret
+        # gider; kategori ya da metin odaya yazılmaz.
+        await ctx.room.local_participant.set_attributes({CRISIS_ATTRIBUTE: "1"})
+
     async def prepare(item_id: str | None, text: str | None) -> LLMRequest:
         async with rt.session_factory() as db:
             # Kendi klonuyla görüşmede rıza her turda yeniden kontrol edilir (§11.3).
             if not await rt.turns.media_still_allowed(db, call_id):
                 finish("consent_revoked")
                 raise RuntimeError("consent revoked during call")
-            return await rt.turns.prepare_reply(db, call_id, user_item_id=item_id, user_text=text)
+            return await rt.turns.prepare_reply(
+                db, call_id, user_item_id=item_id, user_text=text, on_crisis=show_crisis_help
+            )
 
     eva_stt = EvaSTT(stt_provider)
     session: AgentSession[None] = AgentSession(
@@ -224,6 +235,7 @@ async def entrypoint(ctx: JobContext) -> None:
     # Sadece belli bir katılımcıyı dinlemek için önce odaya bağlanmak gerekiyor.
     await ctx.connect()
 
+    avatar_started = False
     if use_avatar and media.avatar_id:
         # Avatar bizim odamıza katılır; token'ını biz üretiriz (sağlayıcıya anahtar verilmez).
         token = mint_avatar_token(
@@ -246,20 +258,21 @@ async def entrypoint(ctx: JobContext) -> None:
                     image=media.avatar_image,
                 )
             )
-        except Exception:
-            # Ör. sağlayıcı anahtarı yok ya da kota doldu: görüşme hata olarak kapanır.
-            log.exception("avatar session could not be started")
-            end_reason[0] = "error"
-            await _drop_room(ctx)
-            return
-        if avatar_session.audio_via_room:
-            # Anam / LemonSlice: ses odanın avatar kanalından gider; oda kapanınca avatar çıkar.
-            session.output.replace_audio_tail(room_avatar_output(ctx.room, avatar_session))
-            ctx.add_shutdown_callback(avatar_session.close)
-        else:
-            bridge = AvatarBridge(avatar_session)
-            await bridge.attach(session.output.replace_audio_tail)
-            ctx.add_shutdown_callback(bridge.aclose)
+        except Exception as exc:
+            # Ör. sağlayıcı düştü ya da kota doldu: görüşme kapanmaz, sesli devam eder (§4.2
+            # yedek zinciri). Ekran bunu katılımcı özelliğinden öğrenip kullanıcıya söyler.
+            log.warning("avatar session could not be started", extra={"error": type(exc).__name__})
+            avatar_session = None
+        if avatar_session is not None:
+            avatar_started = True
+            if avatar_session.audio_via_room:
+                # Anam / LemonSlice: ses odanın avatar kanalından gider; oda kapanınca avatar çıkar.
+                session.output.replace_audio_tail(room_avatar_output(ctx.room, avatar_session))
+                ctx.add_shutdown_callback(avatar_session.close)
+            else:
+                bridge = AvatarBridge(avatar_session)
+                await bridge.attach(session.output.replace_audio_tail)
+                ctx.add_shutdown_callback(bridge.aclose)
     await session.start(
         agent=Agent(instructions=""),
         room=ctx.room,
@@ -275,6 +288,9 @@ async def entrypoint(ctx: JobContext) -> None:
     async def max_duration_guard() -> None:
         await asyncio.sleep(call.max_duration_s)
         finish("max_duration")
+
+    if use_avatar and not avatar_started:
+        await ctx.room.local_participant.set_attributes({AVATAR_ATTRIBUTE: "unavailable"})
 
     guard = asyncio.create_task(max_duration_guard())
     ctx.add_shutdown_callback(lambda: _cancel(guard))

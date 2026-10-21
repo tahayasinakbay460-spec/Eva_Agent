@@ -206,6 +206,30 @@ async def test_turns_save_user_speech_once_and_build_a_voice_prompt(
         ]
 
 
+async def test_crisis_in_a_call_reaches_the_screen_and_the_prompt(
+    voice_app: FastAPI, vclient: httpx.AsyncClient
+) -> None:
+    headers = await login(vclient)
+    call_id = uuid.UUID((await _start(vclient, headers))["call_id"])
+    turns = _turns(voice_app)
+    shown: list[frozenset[str]] = []
+
+    async def sink(categories: frozenset[str]) -> None:
+        shown.append(categories)
+
+    async with voice_app.state.session_factory() as db:
+        await turns.open(db, call_id)
+        calm = await turns.prepare_reply(
+            db, call_id, user_item_id="c1", user_text="Bugün güzel geçti", on_crisis=sink
+        )
+        assert shown == [] and "Safety: crisis signal" not in calm.system[-1].text
+        request = await turns.prepare_reply(
+            db, call_id, user_item_id="c2", user_text="Artık yaşamak istemiyorum", on_crisis=sink
+        )
+    assert shown == [frozenset({"self_harm"})]
+    assert "Safety: crisis signal" in request.system[-1].text
+
+
 async def test_opening_greeting_is_not_saved(
     voice_app: FastAPI, vclient: httpx.AsyncClient
 ) -> None:

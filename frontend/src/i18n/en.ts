@@ -197,6 +197,8 @@ export const en: Messages = {
     seeMemories: "Go to memories",
   },
   call: {
+    reconnecting: "Connection lost, reconnecting…",
+    avatarDown: "Video couldn't start right now; we're continuing with voice.",
     chooseMedia: "Choose voice and face",
     legacyMediaUnavailable: "This Legacy's voice or face isn't available right now.",
     notAvailable: "This conversation is no longer available.",

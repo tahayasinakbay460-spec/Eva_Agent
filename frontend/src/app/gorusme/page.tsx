@@ -25,6 +25,7 @@ import { AuthScreen } from "@/components/auth/AuthScreen";
 import { MediaPicker } from "@/components/MediaPicker";
 import { AppShell, PageHeader } from "@/components/AppShell";
 import { CharacterFace } from "@/components/characters/CharacterFace";
+import { CrisisBanner } from "@/components/CrisisBanner";
 import { EvaPortrait } from "@/components/EvaPortrait";
 import { MicIcon, MicOffIcon, PhoneOffIcon, VideoIcon } from "@/components/icons";
 import { usePersonaParam } from "@/hooks/usePersonaParam";
@@ -78,6 +79,11 @@ function VoiceCall() {
   const [agentState, setAgentState] = useState<AgentState | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [muted, setMuted] = useState(false);
+  // Ajanın odadaki işaretleri: kriz görüldü (112 bandı), avatar açılamadı (sesli devam).
+  const [crisis, setCrisis] = useState(false);
+  const [avatarDown, setAvatarDown] = useState(false);
+  // İnternet kısa süre koparsa LiveKit kendisi yeniden bağlanır; bu sırada görüşme kapanmaz.
+  const [reconnecting, setReconnecting] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [deadline, setDeadline] = useState<number | null>(null);
   const [report, setReport] = useState<LatencyReport | null>(null);
@@ -173,6 +179,8 @@ function VoiceCall() {
     setError(null);
     setLines([]);
     setHasVideo(false);
+    setAvatarDown(false);
+    setReconnecting(false);
     setPhase("connecting");
     let call: Call;
     try {
@@ -211,7 +219,11 @@ function VoiceCall() {
       .on(RoomEvent.ParticipantAttributesChanged, (_changed, participant: Participant) => {
         const value = participant.attributes["lk.agent.state"];
         if (value) setAgentState(value as AgentState);
+        if (participant.attributes["eva.crisis"] === "1") setCrisis(true);
+        if (participant.attributes["eva.avatar"] === "unavailable") setAvatarDown(true);
       })
+      .on(RoomEvent.Reconnecting, () => setReconnecting(true))
+      .on(RoomEvent.Reconnected, () => setReconnecting(false))
       .on(RoomEvent.Disconnected, () => {
         if (roomRef.current !== room) return;
         void (async () => {
@@ -297,6 +309,8 @@ function VoiceCall() {
         </span>
       </PageHeader>
 
+      {crisis && <CrisisBanner />}
+
       <main className="flex flex-1 flex-col gap-5 px-4 pb-6 pt-4 lg:px-6">
         <section className="card-raised relative overflow-hidden">
           <video
@@ -321,7 +335,7 @@ function VoiceCall() {
                 aria-live="polite"
               >
                 {agentState === "speaking" && !muted && <Waveform />}
-                {muted ? t.call.muted : statusText}
+                {reconnecting ? t.call.reconnecting : muted ? t.call.muted : statusText}
                 {secondsLeft !== null && (
                   <span className="tabular-nums">
                     · {formatTime(secondsLeft)} {t.call.timeLeft}
@@ -335,7 +349,9 @@ function VoiceCall() {
         </section>
 
         {mode === "video" && phase === "in_call" && !hasVideo && agentState && (
-          <p className="text-center text-xs text-amber">{t.call.mockAvatar}</p>
+          <p className="text-center text-xs text-amber">
+            {avatarDown ? t.call.avatarDown : t.call.mockAvatar}
+          </p>
         )}
 
         {error && (

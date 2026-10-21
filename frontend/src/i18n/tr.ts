@@ -195,6 +195,8 @@ export const tr = {
     seeMemories: "Anılara git",
   },
   call: {
+    reconnecting: "Bağlantı koptu, yeniden bağlanıyor…",
+    avatarDown: "Görüntü şu an açılamadı; sesli devam ediyoruz.",
     chooseMedia: "Ses ve yüz seç",
     legacyMediaUnavailable: "Bu Miras'ın sesi ya da yüzü şu an kullanılamıyor.",
     notAvailable: "Bu görüşme artık açık değil.",

@@ -19,7 +19,7 @@ import json
 import secrets
 import statistics
 import uuid
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -56,7 +56,7 @@ from app.services import (
     relationship_service,
 )
 from app.services.chat_service import ChatService
-from app.services.crisis import NO_CRISIS
+from app.services.crisis import NO_CRISIS, CrisisSignal
 from app.storage.encrypted import EncryptedStore
 
 CallMode = Literal["voice", "video"]
@@ -335,11 +335,25 @@ class TurnTimings:
     e2e_ms: float | None = None
 
 
+CrisisSink = Callable[[frozenset[str]], Awaitable[None]]
+
+
 class CallTurns:
     """Gerçek zamanlı ajanın bir görüşme boyunca kullandığı veritabanı işlemleri."""
 
     def __init__(self, chat: ChatService) -> None:
         self._chat = chat
+        self._late: set[asyncio.Task[None]] = set()
+
+    def _watch_late_crisis(self, signal: CrisisSignal, sink: CrisisSink) -> None:
+        async def watch() -> None:
+            late = await self._chat.crisis.late_categories(signal)
+            if late:
+                await sink(late)
+
+        task = asyncio.create_task(watch())
+        self._late.add(task)  # görev çöpe gitmesin diye referansı tut
+        task.add_done_callback(self._late.discard)
 
     async def open(self, db: AsyncSession, call_id: uuid.UUID) -> CallSession:
         """Ajan bağlanınca: görüşme geçerli mi, bitmemiş mi; öyleyse "active" yap."""
@@ -476,9 +490,13 @@ class CallTurns:
         *,
         user_item_id: str | None,
         user_text: str | None,
+        on_crisis: CrisisSink | None = None,
     ) -> LLMRequest:
         """Kullanıcının sözünü kaydeder (aynı tur iki kez gelirse bir kez) ve EVA'nın
-        cevabı için LLM isteğini kurar. ``user_text`` yoksa görüşmenin açılış selamıdır."""
+        cevabı için LLM isteğini kurar. ``user_text`` yoksa görüşmenin açılış selamıdır.
+
+        ``on_crisis``: kriz bekçisi bir sinyal görürse çağrılır (ajan ekrana yardım bandı
+        açtırır). Sınıflandırıcı geç kalırsa sonucu arkada beklenir, gelince yine çağrılır."""
         _call, conversation, persona, user = await self._load(db, call_id)
         history = await self._chat.load_history(db, conversation)
         content = CALL_OPENING_CUE
@@ -514,6 +532,11 @@ class CallTurns:
                     user_text, key=str(conversation.id), recent=recent, channel="voice"
                 ),
             )
+        if on_crisis is not None:
+            if crisis.active:
+                await on_crisis(crisis.categories)
+            elif crisis.pending is not None:
+                self._watch_late_crisis(crisis, on_crisis)
         definition = await legacy_service.prompt_definition(db, persona, user)
         return self._chat.build_request(
             persona,
