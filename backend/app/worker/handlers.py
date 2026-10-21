@@ -12,6 +12,7 @@ from app.core.ratelimit import MemoryRateLimiter
 from app.database import utcnow
 from app.legacy.keys import pepper_from_settings
 from app.models.biometric import OPEN_STATUSES, BiometricEnrollment, EnrollmentSample, ProviderAsset
+from app.models.conversation import Conversation
 from app.models.memory import Memory, MemoryEmbedding
 from app.providers.base import AvatarEnrollmentProvider, ProviderError, VoiceEnrollmentProvider
 from app.providers.base import EnrollmentSample as ProviderSample
@@ -23,6 +24,7 @@ from app.services import (
     legacy_service,
     memory_extraction,
     password_auth_service,
+    relationship_service,
 )
 from app.worker import queue
 from app.worker.jobs import (
@@ -73,6 +75,10 @@ async def extract_memories(ctx: WorkerContext, payload: dict[str, Any]) -> None:
     conversation_id = uuid.UUID(str(payload["conversation_id"]))
     async with ctx.session_factory() as db:
         await memory_extraction.extract(db, ctx.registry, conversation_id)
+        # İlişki evresi de burada güncellenir (§5.2): yeni anılar ve mesajlar sayıldıktan sonra.
+        conversation = await db.get(Conversation, conversation_id)
+        if conversation is not None:
+            await relationship_service.recompute(db, conversation.user_id, conversation.persona_id)
 
 
 @handler(LEGACY_SYNTHESIZE)

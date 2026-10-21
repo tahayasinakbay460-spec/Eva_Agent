@@ -24,6 +24,7 @@ from app.models.legacy import (
 from app.models.media import MediaPreference
 from app.models.memory import Memory, MemoryEmbedding
 from app.models.persona import Persona
+from app.models.relationship import Relationship
 from app.models.session import AuthSession
 from app.models.storage import UserDataKey
 from app.models.user import User
@@ -54,6 +55,7 @@ __all__ = [
     "Persona",
     "PersonaVersion",
     "ProviderAsset",
+    "Relationship",
     "TurnLatency",
     "User",
     "UserDataKey",

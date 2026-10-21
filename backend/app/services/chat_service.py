@@ -21,7 +21,7 @@ from app.models.conversation import Conversation, Message
 from app.models.persona import Persona
 from app.models.user import User
 from app.persona.compiler import Channel, PersonaCompiler
-from app.persona.types import PersonaDefinition, RelationshipState
+from app.persona.types import PersonaDefinition, RelationshipStage, RelationshipState
 from app.providers.base import (
     LLMMessage,
     LLMRequest,
@@ -31,7 +31,13 @@ from app.providers.base import (
     TextDelta,
 )
 from app.providers.registry import ProviderRegistry
-from app.services import legacy_service, memory_extraction, memory_retrieval, persona_service
+from app.services import (
+    legacy_service,
+    memory_extraction,
+    memory_retrieval,
+    persona_service,
+    relationship_service,
+)
 from app.services.crisis import NO_CRISIS, CrisisGuard, CrisisSignal
 
 # --- iletim katmanına (SSE router'ı) gönderilen olaylar --------------------------
@@ -200,8 +206,16 @@ class ChatService:
         )
         if crisis.active:
             yield CrisisNotice(crisis.categories)
+        stage = await relationship_service.stage_of(db, user.id, persona_row.id)
         request = self.build_request(
-            persona_row, user, history, content, memories, definition=definition, crisis=crisis
+            persona_row,
+            user,
+            history,
+            content,
+            memories,
+            definition=definition,
+            crisis=crisis,
+            stage=stage,
         )
         provider, feature_cfg = self._registry.llm("chat")
         timer = TurnTimer(provider=provider.name, model=feature_cfg.model)
@@ -296,12 +310,13 @@ class ChatService:
         channel: Channel = "text",
         definition: PersonaDefinition | None = None,
         crisis: CrisisSignal = NO_CRISIS,
+        stage: RelationshipStage = "introduction",
     ) -> LLMRequest:
         """Persona + ilişki + anılar + geçmiş + yeni mesaj -> LLM isteği. Sesli görüşme de
         aynı yolu kullanır (``feature="realtime"``, ``channel="voice"``)."""
         if definition is None:
             definition = persona_service.definition_of(persona_row)
-        relationship = RelationshipState(stage="introduction", user_display_name=user.display_name)
+        relationship = RelationshipState(stage=stage, user_display_name=user.display_name)
         prompt = self._compiler.compile(
             definition,
             relationship=relationship,

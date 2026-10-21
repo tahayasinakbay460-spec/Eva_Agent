@@ -53,6 +53,7 @@ from app.services import (
     memory_extraction,
     memory_retrieval,
     persona_service,
+    relationship_service,
 )
 from app.services.chat_service import ChatService
 from app.services.crisis import NO_CRISIS
@@ -524,6 +525,7 @@ class CallTurns:
             channel="voice",
             definition=definition,
             crisis=crisis,
+            stage=await relationship_service.stage_of(db, user.id, persona.id),
         )
 
     async def save_reply(
