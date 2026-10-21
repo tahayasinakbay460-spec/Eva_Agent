@@ -267,6 +267,27 @@ export const tr = {
     noMethod:
       "Bu hesapta passkey ya da şifre yok. Hassas işlemler için passkey ya da e-posta + şifreyle giriş yapmış olman gerekiyor.",
   },
+  account: {
+    title: "Gizlilik ve hesap",
+    exportTitle: "Verilerimi indir",
+    exportBody: "Anıların, sohbetlerin ve karakterlerin tek bir dosyada.",
+    exportFailed: "Dosya hazırlanamadı. Tekrar dene.",
+    deleteTitle: "Hesabımı sil",
+    deleteBody: "Her şey kalıcı olarak silinir.",
+    deleteSheetTitle: "Hesabını silmek üzeresin",
+    deleteSheetItems: [
+      "Anıların, sohbetlerin ve EVA'nın senin hakkında bildiği her şey silinir.",
+      "Ses ve yüz kayıtların ile sağlayıcıdaki klonları silinir.",
+      "Karakterlerin ve Miras'ın kaldırılır; paylaştığın kişiler artık erişemez.",
+      "Bu işlem geri alınamaz. İstersen önce verilerini indir.",
+    ],
+    deleteTypeLabel: "Onaylamak için SİL yaz",
+    deleteWord: "SİL",
+    deleteConfirm: "Hesabımı kalıcı olarak sil",
+    cancel: "Vazgeç",
+    deleteFailed: "Hesap silinemedi. Tekrar dene.",
+    deleted: "Hesabın silindi. Kendine iyi bak.",
+  },
   profile: {
     sectionAccount: "Hesabım",
     sectionAppearance: "Görünüm",

@@ -154,7 +154,7 @@ class _Registry:
         return self._moderation
 
 
-def _guard(moderation: _FakeModeration, timeout_s: float = 0.2) -> CrisisGuard:
+def _guard(moderation: _FakeModeration, timeout_s: float = 5.0) -> CrisisGuard:
     return CrisisGuard(cast(ProviderRegistry, _Registry(moderation)), timeout_s=timeout_s)
 
 

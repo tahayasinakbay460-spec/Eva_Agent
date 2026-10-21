@@ -270,6 +270,27 @@ export const en: Messages = {
     noMethod:
       "This account has no passkey or password. Sensitive actions need a passkey or email + password sign-in.",
   },
+  account: {
+    title: "Privacy and account",
+    exportTitle: "Download my data",
+    exportBody: "Your memories, conversations and characters in one file.",
+    exportFailed: "Couldn't prepare the file. Try again.",
+    deleteTitle: "Delete my account",
+    deleteBody: "Everything is permanently deleted.",
+    deleteSheetTitle: "You're about to delete your account",
+    deleteSheetItems: [
+      "Your memories, conversations and everything EVA knows about you are deleted.",
+      "Your voice and face recordings and their clones at providers are deleted.",
+      "Your characters and Legacy are removed; people you shared with lose access.",
+      "This can't be undone. You may want to download your data first.",
+    ],
+    deleteTypeLabel: "Type DELETE to confirm",
+    deleteWord: "DELETE",
+    deleteConfirm: "Permanently delete my account",
+    cancel: "Cancel",
+    deleteFailed: "Couldn't delete the account. Try again.",
+    deleted: "Your account was deleted. Take care.",
+  },
   profile: {
     sectionAccount: "My account",
     sectionAppearance: "Appearance",

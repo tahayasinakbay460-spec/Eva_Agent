@@ -12,3 +12,5 @@ BIOMETRIC_PURGE = "biometric_purge"
 LEGACY_SYNTHESIZE = "legacy_synthesize"
 # Miras: vefat sonrası tarama (hareketsizlik, uyarılar, etkinleşme); saatlik, kendini yeniler.
 LEGACY_POSTHUMOUS_SWEEP = "legacy_posthumous_sweep"
+# Hesap silme: sağlayıcı klonları, dosyalar ve kullanıcı satırı (services/account_service.py).
+ACCOUNT_DELETE = "account_delete"

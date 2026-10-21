@@ -273,6 +273,16 @@ async function blobUrl(path: string, method: "GET" | "POST" = "GET"): Promise<st
   return URL.createObjectURL(await res.blob());
 }
 
+/* Hesap (§6.4): ikisi de adım-yukarı doğrulama ister. */
+
+/** Kullanıcının verisi, indirilecek JSON dosyasının geçici adresi olarak. */
+export const exportAccountUrl = () => blobUrl("/account/export");
+/** Hesabı siler: oturum o an biter, kalan silme arka planda tamamlanır. */
+export async function deleteAccount(): Promise<void> {
+  await post<void>("/account/delete", { confirm: true });
+  tokenStore.clear();
+}
+
 /** Hazır bir sesi sabit bir cümleyle dinletir; çalınabilir bir adres döner. */
 export const catalogVoicePreview = (key: string) =>
   blobUrl(`/media/voices/${encodeURIComponent(key)}/preview`, "POST");

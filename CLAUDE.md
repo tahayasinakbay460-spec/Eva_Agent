@@ -87,11 +87,12 @@ eva/
 │   │   ├── schemas/         # Pydantic istek/cevap şemaları (SSE payload'ları dahil)
 │   │   ├── routers/         # health, auth (passkey + şifre + adım-yukarı), personas, characters, chat, memories,
 │   │   │                    # voice (görüşme + gecikme panosu), biometrics (ses/yüz kaydı), admin (inceleme),
-│   │   │                    # media (ses/yüz kataloğu, seçim, hazır ses önizlemesi)
+│   │   │                    # media (ses/yüz kataloğu, seçim, hazır ses önizlemesi), account (sil + dışa aktar)
 │   │   ├── services/        # iş mantığı: auth, password_auth, persona, character (Karakter Stüdyosu), chat (akışlı tur),
 │   │   │                    # memory (CRUD), memory_retrieval (sıcak yol), memory_extraction (işçi),
 │   │   │                    # voice (görüşme + CallTurns), biometric, consent_texts, audit,
-│   │   │                    # media (EVA'nın sesi/yüzü: katalog ya da kullanıcının kendi klonu)
+│   │   │                    # media (EVA'nın sesi/yüzü: katalog ya da kullanıcının kendi klonu),
+│   │   │                    # crisis (kriz bekçisi), account (hesap silme iki aşamalı + dışa aktarma)
 │   │   ├── persona/         # domain çekirdeği: PersonaDefinition, safety_core, eva, builtin (hazır karakterler),
 │   │   │                    # blocklist (telif + hassas figür), PersonaCompiler, media
 │   │   ├── providers/       # sağlayıcı sınırı: base (9 arayüz), mock, registry; gerçek adaptörler:
@@ -295,7 +296,7 @@ Hibrit arama: vektör benzerliği + anahtar kelime + yakınlık + önem. İlk-k 
 ### 6.4 Kullanıcı kontrolü
 - "EVA benim hakkımda ne biliyor?" ekranı: tüm hafıza görülür, düzenlenir, silinir.
 - "Bunu unut" gerçek silme yapar: DB + vektör + cache + türetilmiş özetler.
-- Veri dışa aktarma ve hesap silme self-servistir.
+- Veri dışa aktarma ve hesap silme self-servistir (Profil → Gizlilik ve hesap; `POST /account/delete`, `GET /account/export`, ikisi de adım-yukarı ister). Silme iki aşamalı: istek anında girişler kapanır, veri anahtarı imha edilir, karakterler/Miras kalkar; `account_delete` işi sağlayıcı klonlarını ve dosyaları silip kullanıcı satırını siler (tehdit modeli §8).
 
 ### 6.5 Güvenlik
 Embedding'ler düz metin kadar hassastır (tersine çevrilebilir); aynı şifreleme ve erişim kurallarına tabidir. Hafıza sorguları her zaman `user_id` + `persona_id` kapsamıyla yapılır; kullanıcılar arası sızıntı testleri zorunludur.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { DEFAULT_LOCALE, messages } from "@/i18n";
 import {
   passkeyLogin,
@@ -25,6 +25,7 @@ import {
 
 const t = messages().auth;
 const IS_DEV = process.env.NODE_ENV === "development";
+const NOTICE_KEY = "eva.notice";
 
 type Step =
   | { kind: "sign_up" }
@@ -42,6 +43,21 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: (user: User) => void })
   const [step, setStep] = useState<Step>({ kind: "sign_up" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Hesap silindikten sonra bir kez gösterilen veda notu (Profil → Hesabımı sil).
+  const [goodbye] = useState<string | null>(() => {
+    try {
+      return typeof window === "undefined" ? null : sessionStorage.getItem(NOTICE_KEY);
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem(NOTICE_KEY);
+    } catch {
+      /* depolama kapalıysa not zaten yok */
+    }
+  }, []);
 
   async function run(context: ErrorContext, action: () => Promise<void>) {
     if (busy) return;
@@ -68,6 +84,11 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: (user: User) => void })
       <div className="mb-auto lg:mb-10">
         <div className="wordmark text-6xl">EVA</div>
         <p className="mt-1 font-script text-2xl text-muted">{messages().app.tagline}</p>
+        {goodbye && (
+          <p role="status" className="mt-6 rounded-xl bg-surface p-3 text-sm text-muted">
+            {goodbye}
+          </p>
+        )}
       </div>
       {step.kind === "sign_up" && <SignUp {...shared} />}
       {step.kind === "sign_in" && <SignIn {...shared} notice={step.notice} />}

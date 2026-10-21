@@ -176,3 +176,26 @@ açılmamalı), vefat bildirim belgeleri (kişisel/hassas), otomatik gönderilen
 | Hizmet engelleme | Tekrarlı bildirimle admin kuyruğunu doldurmak | Alıcı başına tek açık bildirim; istek sınırı | `test_one_open_report_per_heir` |
 | Yetki yükseltme | Alıcının vefat sonrası Miras'ı silip başkasının erişimini etkilemesi | Silme yalnızca kendi erişimini kapatır; persona ve diğer alıcılar etkilenmez; 3 onay + e-posta kodu; geri getirme yalnızca admin | `test_posthumous_delete_needs_code_and_keeps_persona` |
 | Tekrar | Aynı uyarının/anahtarın iki kez gitmesi (işçi çökmesi) | Tarama idempotent; durum ve sayaçlar aynı commit'te | `test_sweep_is_idempotent` |
+
+## 8. Hesap silme ve veri dışa aktarma (§6.4, §11.4) — 2026-10-21
+
+Varlıklar: kullanıcının bütün verisi (anılar, sohbetler, ses/yüz örnekleri ve sağlayıcıdaki
+klonları, karakterleri, Miras'ı), dışa aktarılan dosya. Akış iki aşamalı: istek anında hesap
+kilitlenir ve dosyalar kripto-silinir; sağlayıcı silmeleri ve satır silme arka plan işinde
+(sağlayıcı geçici olarak düşse de iş tekrar denenir).
+
+| STRIDE | Tehdit | Önlem | Test |
+|---|---|---|---|
+| Kimlik sahtekârlığı | Çalınmış oturumla başkasının hesabını silmek ya da verisini indirmek | Silme ve dışa aktarma adım-yukarı doğrulama ister (§11.2); silme ayrıca açık onay ister | `test_delete_and_export_need_step_up` |
+| Yetki yükseltme | Başkasının hesabını silmek / verisini indirmek (IDOR) | Uçlar id almaz; yalnızca oturumdaki kullanıcı | `test_export_contains_only_my_data` |
+| Bilgi sızması | Silindikten sonra dosyaların (yedekler dahil) okunabilmesi | İstek anında kullanıcının veri anahtarı imha edilir (kripto-silme); işte dosyalar da silinir | `test_delete_crypto_shreds_files_immediately` |
+| Bilgi sızması | Sağlayıcıda klon ses/yüzün kalması | İş, her klonu sağlayıcının silme API'siyle siler; hata olursa iş tekrar denenir, kullanıcı satırı klonlar silinmeden silinmez | `test_delete_job_removes_provider_clones_then_user`, `test_delete_job_retries_when_provider_fails` |
+| Bilgi sızması | Silme isteğinden sonra oturumun ya da girişin çalışmaya devam etmesi | Oturumlar, passkey'ler, şifre ve e-posta istek anında silinir; hesaba giriş yolu kalmaz | `test_delete_locks_the_account_at_once` |
+| Bilgi sızması | Silinen kişinin Miras'ının vefat sonrası taramayla gönderilmesi; karakterlerinin başkalarına açık kalması | Miras ve karakter personaları ile vefat sonrası kurulum istek anında silinir | `test_delete_removes_legacy_and_characters_at_once` |
+| Bilgi sızması | Dışa aktarılan dosyada başkasının verisi, sistem prompt'u ya da biyometrik ham veri | Yalnızca kullanıcının kendi satırları; ses/yüz dosyaları ve klon sesli üretimler dışa aktarılmaz (§11.3), yalnızca kayıt bilgisi | `test_export_contains_only_my_data` |
+| İnkâr | "Hesabımı ben silmedim" | `account.delete_requested` ve `account.deleted` denetim kaydı (içerik yok) | `test_delete_is_audited` |
+| Hizmet engelleme | Dışa aktarmayı tekrar tekrar çağırıp sunucuyu yormak | Sıkı istek sınırı | (ratelimit) |
+
+Açık madde: rıza kanıtının (rıza kaydı + özetler) hesap silindikten sonra saklanma süresi
+hukukçu görüşüne bağlı (§15). Şimdilik `consent_records` satırları kullanıcıyla birlikte silinir;
+`audit_log` satırları kalır (kullanıcı bağı `SET NULL`, içerik yok).

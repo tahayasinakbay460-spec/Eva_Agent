@@ -51,6 +51,11 @@ class EncryptedStore:
     async def delete(self, bucket: Bucket, key: str) -> None:
         await self._blobs.delete(bucket, key)
 
+    async def delete_owner_files(self, user_id: uuid.UUID) -> None:
+        """Kullanıcının iki kovadaki bütün dosyaları (hesap silme). İdempotent."""
+        for bucket in ("biometric", "media"):
+            await self._blobs.delete_owner(bucket, user_id)
+
     @staticmethod
     async def crypto_shred(db: AsyncSession, user_id: uuid.UUID) -> None:
         """Kullanıcının veri anahtarını siler: kalan tüm şifreli dosyaları (yedekler dahil)

@@ -17,6 +17,7 @@ from app.providers.base import AvatarEnrollmentProvider, ProviderError, VoiceEnr
 from app.providers.base import EnrollmentSample as ProviderSample
 from app.providers.registry import create_adapter
 from app.services import (
+    account_service,
     audit,
     legacy_posthumous_service,
     legacy_service,
@@ -25,6 +26,7 @@ from app.services import (
 )
 from app.worker import queue
 from app.worker.jobs import (
+    ACCOUNT_DELETE,
     BIOMETRIC_CREATE_ASSET,
     BIOMETRIC_PURGE,
     EMBED_MEMORY,
@@ -210,6 +212,21 @@ async def _mark_failed(ctx: WorkerContext, enrollment_id: uuid.UUID) -> None:
         )
         await queue.enqueue(db, BIOMETRIC_PURGE, {"enrollment_id": str(enrollment_id)})
         await db.commit()
+
+
+@handler(ACCOUNT_DELETE)
+async def delete_account(ctx: WorkerContext, payload: dict[str, Any]) -> None:
+    """Hesap silmenin ikinci aşaması (bkz. services/account_service.py)."""
+    user_id = uuid.UUID(str(payload["user_id"]))
+
+    async def delete_clone(asset: ProviderAsset) -> None:
+        if asset.kind == "voice":
+            await _voice_provider(ctx, asset.provider).delete_voice(asset.asset_id)
+        else:
+            await _avatar_provider(ctx, asset.provider).delete_avatar(asset.asset_id)
+
+    async with ctx.session_factory() as db:
+        await account_service.finish_deletion(db, ctx.store, user_id, delete_clone)
 
 
 @handler(BIOMETRIC_PURGE)

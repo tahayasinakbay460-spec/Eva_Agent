@@ -6,6 +6,8 @@ Biyometrik örnekler ayrı bir "kova"dadır (bucket), diğer medyayla karışmaz
 
 import asyncio
 import re
+import shutil
+import uuid
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -23,6 +25,11 @@ class BlobStore(Protocol):
 
     async def delete(self, bucket: Bucket, key: str) -> None:
         """İdempotent: olmayan dosyayı silmek hata değildir."""
+        ...
+
+    async def delete_owner(self, bucket: Bucket, owner_id: uuid.UUID) -> None:
+        """Bir kullanıcının kovadaki bütün dosyaları (anahtarları ``<owner_id>/`` ile başlar).
+        İdempotent."""
         ...
 
 
@@ -51,3 +58,8 @@ class LocalBlobStore:
 
     async def delete(self, bucket: Bucket, key: str) -> None:
         await asyncio.to_thread(self._path(bucket, key).unlink, missing_ok=True)
+
+    async def delete_owner(self, bucket: Bucket, owner_id: uuid.UUID) -> None:
+        # Klasör adı uuid'den üretilir; kullanıcı girdisi yol olamaz.
+        folder = self._path(bucket, str(owner_id))
+        await asyncio.to_thread(shutil.rmtree, folder, ignore_errors=True)

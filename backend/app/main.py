@@ -21,6 +21,7 @@ from app.legacy.keys import LegacyConfigError, pepper_from_settings
 from app.persona.compiler import PersonaCompiler
 from app.providers.registry import ProviderRegistry, build_registry
 from app.routers import (
+    account,
     admin,
     auth,
     biometrics,
@@ -144,6 +145,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(media.router)
     app.include_router(biometrics.router)
     app.include_router(admin.router)
+    app.include_router(account.router)
     return app
 
 
