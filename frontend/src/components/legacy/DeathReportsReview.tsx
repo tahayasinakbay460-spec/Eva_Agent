@@ -67,7 +67,7 @@ export function DeathReportsReview({
       <h2 className="font-semibold">{t.deathReportsTitle}</h2>
       <p className="text-xs text-muted">{t.deathReportsHint}</p>
       {items.map((r) => (
-        <div key={r.id} className="space-y-2 rounded-2xl bg-white/5 p-3 text-sm">
+        <div key={r.id} className="space-y-2 rounded-2xl bg-surface-strong p-3 text-sm">
           <p>
             <span className="font-semibold">{r.owner_name}</span> ·{" "}
             <span className="text-muted">

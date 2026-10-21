@@ -63,7 +63,7 @@ export function DraftEditor({
       <Area label={t.identity} value={identity} onChange={setIdentity} max={2000} />
       <Area label={t.personality} value={personality} onChange={setPersonality} max={4000} />
       <Area label={t.speakingStyle} value={speakingStyle} onChange={setSpeakingStyle} max={4000} />
-      <section className="space-y-2 rounded-2xl bg-white/5 p-3">
+      <section className="space-y-2 rounded-2xl bg-surface-strong p-3">
         <span className="text-sm text-muted">{t.examples}</span>
         {examples.map((x, i) => (
           <div key={i} className="space-y-2 border-b border-border pb-2 last:border-0">

@@ -81,7 +81,10 @@ export function Posthumous({
       {setup.heirs.length > 0 && (
         <ul className="space-y-1 text-sm">
           {setup.heirs.map((h) => (
-            <li key={h.email} className="flex justify-between rounded-lg bg-white/5 px-3 py-2">
+            <li
+              key={h.email}
+              className="flex justify-between rounded-lg bg-surface-strong px-3 py-2"
+            >
               <span className="truncate">{h.email}</span>
               <span className={h.sent ? "text-mint" : "text-muted"}>
                 {h.sent ? t.heirSent : t.heirWaiting}
@@ -128,7 +131,7 @@ export function Posthumous({
         <button
           type="button"
           onClick={() => void off()}
-          className={`text-xs ${confirmOff ? "text-red-300" : "text-muted underline"}`}
+          className={`text-xs ${confirmOff ? "text-danger" : "text-muted underline"}`}
         >
           {confirmOff ? t.turnOffConfirm : t.turnOff}
         </button>

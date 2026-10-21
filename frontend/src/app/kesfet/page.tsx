@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AppShell } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
-import { BottomNav } from "@/components/BottomNav";
 import { CharacterFace } from "@/components/characters/CharacterFace";
 import { MicIcon, SendIcon } from "@/components/icons";
 import { ErrorText, Heading } from "@/components/ui";
@@ -25,7 +25,11 @@ export default function ExplorePage() {
   const { state, signedIn } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
   if (state.status !== "ready") return null;
-  return <Explore />;
+  return (
+    <AppShell user={state.user}>
+      <Explore />
+    </AppShell>
+  );
 }
 
 /** Karakter Stüdyosu (Faz 4): herkese açık karakterler ve kullanıcının kendi karakterleri. */
@@ -80,18 +84,18 @@ function Explore() {
 
   return (
     <>
-      <main className="min-h-[calc(100dvh-72px)] space-y-4 px-4 pb-4 pt-6">
+      <main className="flex-1 space-y-4 px-4 pb-4 pt-6 lg:px-6">
         <div className="flex items-start justify-between gap-3">
           <Heading title={t.title} body={t.subtitle} />
           <Link
             href="/kesfet/yeni"
-            className="shrink-0 rounded-full bg-gradient-to-r from-accent to-accent-2 px-4 py-2 text-sm font-semibold"
+            className="shrink-0 rounded-full btn-primary px-4 py-2 text-sm font-semibold"
           >
             + {t.create}
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-white/5 p-1" role="radiogroup">
+        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-surface-strong p-1" role="radiogroup">
           {(["public", "mine"] as const).map((s) => (
             <button
               key={s}
@@ -102,7 +106,7 @@ function Explore() {
                 setScope(s);
                 setItems(null);
               }}
-              className={`rounded-xl py-2 text-sm font-semibold ${scope === s ? "bg-white/15" : "text-muted"}`}
+              className={`rounded-xl py-2 text-sm font-semibold ${scope === s ? "bg-surface shadow-sm" : "text-muted"}`}
             >
               {s === "public" ? t.tabPublic : t.tabMine}
             </button>
@@ -121,7 +125,7 @@ function Explore() {
                   className="flex flex-col gap-2 rounded-2xl border border-accent/30 bg-accent/10 p-3"
                 >
                   <span className="flex items-center gap-2 font-semibold">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-2 text-xs">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full btn-primary text-xs">
                       {s.owner_name.slice(0, 1).toUpperCase()}
                     </span>
                     <span className="truncate">{s.owner_name}</span>
@@ -130,13 +134,13 @@ function Explore() {
                   <div className="flex gap-2">
                     <Link
                       href={`/chat?miras=${s.persona_id}`}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-white/10 py-1.5 text-xs font-semibold"
+                      className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-surface-strong py-1.5 text-xs font-semibold"
                     >
                       <SendIcon size={12} /> {t.chat}
                     </Link>
                     <Link
                       href={`/gorusme?miras=${s.persona_id}`}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-accent to-accent-2 py-1.5 text-xs font-semibold"
+                      className="flex flex-1 items-center justify-center gap-1 rounded-xl btn-primary py-1.5 text-xs font-semibold"
                     >
                       <MicIcon size={12} /> {t.call}
                     </Link>
@@ -158,7 +162,7 @@ function Explore() {
 
         <ul className="grid grid-cols-2 gap-3">
           {items?.map((c) => (
-            <li key={c.id} className="flex flex-col overflow-hidden rounded-2xl bg-white/5">
+            <li key={c.id} className="flex flex-col overflow-hidden rounded-2xl bg-surface-strong">
               <CharacterFace
                 id={c.id}
                 name={c.name}
@@ -175,7 +179,7 @@ function Explore() {
                     </span>
                   )}
                   {c.visibility === "private" && (
-                    <span className="rounded-full bg-white/10 px-1.5 text-[10px] text-muted">
+                    <span className="rounded-full bg-surface-strong px-1.5 text-[10px] text-muted">
                       {t.private}
                     </span>
                   )}
@@ -184,13 +188,13 @@ function Explore() {
                 <div className="mt-auto flex gap-2 pt-2">
                   <Link
                     href={`/chat?karakter=${c.id}`}
-                    className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-white/10 py-1.5 text-xs font-semibold"
+                    className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-surface-strong py-1.5 text-xs font-semibold"
                   >
                     <SendIcon size={12} /> {t.chat}
                   </Link>
                   <Link
                     href={`/gorusme?karakter=${c.id}`}
-                    className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-accent to-accent-2 py-1.5 text-xs font-semibold"
+                    className="flex flex-1 items-center justify-center gap-1 rounded-xl btn-primary py-1.5 text-xs font-semibold"
                   >
                     <MicIcon size={12} /> {t.call}
                   </Link>
@@ -203,7 +207,7 @@ function Explore() {
                     <button
                       type="button"
                       onClick={() => void remove(c.id)}
-                      className={confirming === c.id ? "text-red-300" : "underline"}
+                      className={confirming === c.id ? "text-danger" : "underline"}
                     >
                       {confirming === c.id ? t.deleteConfirm : t.delete}
                     </button>
@@ -214,7 +218,6 @@ function Explore() {
           ))}
         </ul>
       </main>
-      <BottomNav />
     </>
   );
 }

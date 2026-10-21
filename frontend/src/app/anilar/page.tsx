@@ -1,13 +1,12 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { AppShell } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
-import { BottomNav } from "@/components/BottomNav";
-import { ArrowLeft } from "@/components/icons";
 import { MemoryCard } from "@/components/memories/MemoryCard";
 import { MemoryForm } from "@/components/memories/MemoryForm";
-import { ErrorText } from "@/components/ui";
+import { ErrorText, Heading } from "@/components/ui";
 import { useSession } from "@/hooks/useSession";
 import { messages } from "@/i18n";
 import {
@@ -31,14 +30,21 @@ export default function MemoriesPage() {
   const { state, signedIn } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
   if (state.status !== "ready") return null;
-  return <Memories />;
+  return (
+    <AppShell user={state.user}>
+      <Suspense fallback={null}>
+        <Memories />
+      </Suspense>
+    </AppShell>
+  );
 }
 
 /** "EVA ne biliyor?" ekranı: anıları listeler, ekler, düzenler, unutturur (CLAUDE.md §6.4). */
 function Memories() {
   const [filter, setFilter] = useState<Filter>("all");
   const [items, setItems] = useState<Memory[] | null>(null);
-  const [editing, setEditing] = useState<Editing>(null);
+  // Ana sayfadaki "Anı ekle" ?yeni=1 ile gelir: form açık başlar.
+  const [editing, setEditing] = useState<Editing>(useSearchParams().get("yeni") ? "new" : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -100,16 +106,8 @@ function Memories() {
 
   return (
     <>
-      <main className="min-h-[calc(100dvh-72px)] space-y-4 px-4 pb-6 pt-4">
-        <header className="flex items-start gap-3">
-          <Link href="/" aria-label="Geri" className="mt-1 rounded-full p-1 text-muted">
-            <ArrowLeft />
-          </Link>
-          <div>
-            <h1 className="text-2xl font-semibold">{t.title}</h1>
-            <p className="mt-1 text-sm text-muted">{t.subtitle}</p>
-          </div>
-        </header>
+      <main className="flex-1 space-y-4 px-4 pb-6 pt-4 lg:px-6 lg:pt-6">
+        <Heading title={t.title} body={t.subtitle} />
 
         {editing ? (
           <MemoryForm
@@ -127,7 +125,7 @@ function Memories() {
           <button
             type="button"
             onClick={() => setEditing("new")}
-            className="w-full rounded-xl bg-gradient-to-r from-accent to-accent-2 py-3 font-semibold"
+            className="w-full rounded-xl btn-primary py-3 font-semibold"
           >
             + {t.add}
           </button>
@@ -144,7 +142,7 @@ function Memories() {
                 setError(null);
               }}
               className={`rounded-full px-4 py-1.5 text-sm ${
-                filter === value ? "bg-white/15 font-semibold" : "text-muted"
+                filter === value ? "bg-surface shadow-sm font-semibold" : "text-muted"
               }`}
             >
               {label}
@@ -172,7 +170,6 @@ function Memories() {
           ))}
         </ul>
       </main>
-      <BottomNav />
     </>
   );
 }

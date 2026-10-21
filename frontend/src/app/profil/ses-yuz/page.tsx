@@ -10,8 +10,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AppShell, PageHeader } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
-import { ArrowLeft, MicIcon, VideoIcon } from "@/components/icons";
+import { MicIcon, VideoIcon } from "@/components/icons";
 import { StepUpCancelled, useStepUp } from "@/components/StepUpSheet";
 import { Checkbox, ErrorText, PrimaryButton, SecondaryButton } from "@/components/ui";
 import { useRecorder, type RecordingKind } from "@/hooks/useRecorder";
@@ -42,7 +43,11 @@ export default function Page() {
   const { state, signedIn } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
   if (state.status !== "ready") return null;
-  return <MediaScreen />;
+  return (
+    <AppShell user={state.user}>
+      <MediaScreen />
+    </AppShell>
+  );
 }
 
 function MediaScreen() {
@@ -83,17 +88,8 @@ function MediaScreen() {
   }, [waiting, reload]);
 
   return (
-    <div className="min-h-dvh pb-10">
-      <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-border bg-bg-0/80 px-3 py-3 backdrop-blur-xl">
-        <Link
-          href="/profil"
-          aria-label="Geri"
-          className="rounded-full p-1 text-muted hover:text-white"
-        >
-          <ArrowLeft />
-        </Link>
-        <span className="font-semibold">{t.title}</span>
-      </header>
+    <div className="flex-1 pb-10">
+      <PageHeader title={t.title} back="/profil" />
       <main className="space-y-4 px-4 py-4">
         <p className="text-sm text-muted">{t.subtitle}</p>
         {error && <ErrorText>{error}</ErrorText>}
@@ -156,7 +152,7 @@ function KindCard({
   return (
     <section className="card space-y-4 p-4">
       <div className="flex items-center gap-3">
-        <span className="rounded-full bg-white/5 p-2 text-accent">
+        <span className="rounded-full bg-surface-strong p-2 text-accent">
           <Icon />
         </span>
         <h2 className="flex-1 font-semibold">{t.kinds[kind]}</h2>
@@ -195,14 +191,14 @@ function KindCard({
         </SecondaryButton>
       )}
       {open && confirmRevoke && (
-        <div className="space-y-2 rounded-xl border border-red-400/40 bg-red-500/10 p-3">
+        <div className="space-y-2 rounded-xl border border-danger/40 bg-danger/10 p-3">
           <p className="text-sm">{t.revokeConfirm}</p>
           <div className="flex gap-2">
             <button
               type="button"
               disabled={busy}
               onClick={() => void act(() => revokeEnrollment(enrollment.id))}
-              className="flex-1 rounded-xl bg-red-500 py-2 text-sm font-semibold"
+              className="flex-1 rounded-xl bg-danger py-2 text-sm font-semibold"
             >
               {t.revokeYes}
             </button>
@@ -257,7 +253,7 @@ function StartEnrollment({
         </p>
       )}
       {text && (
-        <p className="whitespace-pre-line text-sm leading-relaxed text-white/85">{text.summary}</p>
+        <p className="whitespace-pre-line text-sm leading-relaxed text-text/85">{text.summary}</p>
       )}
       <Checkbox checked={accepted} onChange={setAccepted}>
         {t.consentCheckbox}
@@ -335,7 +331,7 @@ function Collecting({
           {enrollment.kind === "voice" ? t.voiceSampleHint : t.faceSampleHint}
         </p>
         {passage && (
-          <blockquote className="rounded-xl bg-white/5 p-3 text-sm leading-relaxed">
+          <blockquote className="rounded-xl bg-surface-strong p-3 text-sm leading-relaxed">
             {passage}
           </blockquote>
         )}
@@ -431,7 +427,7 @@ function PhotoButton({
         type="button"
         disabled={disabled}
         onClick={() => input.current?.click()}
-        className="w-full rounded-xl border border-border bg-white/5 py-3 text-sm font-semibold disabled:opacity-50"
+        className="w-full rounded-xl border border-border bg-surface-strong py-3 text-sm font-semibold disabled:opacity-50"
       >
         {t.addPhoto}
       </button>
@@ -473,7 +469,7 @@ function RecorderButton({
         <button
           type="button"
           onClick={recorder.stop}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-500 py-3 font-semibold"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-danger py-3 font-semibold"
         >
           <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
           {t.recording} {recorder.elapsed} sn · {t.stop}
@@ -483,7 +479,7 @@ function RecorderButton({
           type="button"
           disabled={disabled}
           onClick={() => void start()}
-          className="w-full rounded-xl border border-border bg-white/5 py-3 text-sm font-semibold disabled:opacity-50"
+          className="w-full rounded-xl border border-border bg-surface-strong py-3 text-sm font-semibold disabled:opacity-50"
         >
           {label ?? t.record}
         </button>
@@ -536,7 +532,7 @@ function VoiceActive() {
           type="button"
           disabled={playing !== null}
           onClick={() => void play(i)}
-          className="flex w-full items-center gap-2 rounded-xl bg-white/5 px-3 py-2 text-left text-sm disabled:opacity-60"
+          className="flex w-full items-center gap-2 rounded-xl bg-surface-strong px-3 py-2 text-left text-sm disabled:opacity-60"
         >
           <span className="text-accent">▶</span> {s}
         </button>

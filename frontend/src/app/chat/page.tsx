@@ -4,7 +4,9 @@ import Link from "next/link";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AuthScreen } from "@/components/auth/AuthScreen";
 import { CharacterFace } from "@/components/characters/CharacterFace";
-import { ArrowLeft, HeartIcon, MicIcon, SendIcon } from "@/components/icons";
+import { AppShell } from "@/components/AppShell";
+import { EvaPortrait } from "@/components/EvaPortrait";
+import { ArrowLeft, HeartIcon, PhoneIcon, PlusIcon, SendIcon, VideoIcon } from "@/components/icons";
 import { SaveMemorySheet } from "@/components/memories/SaveMemorySheet";
 import { usePersonaParam } from "@/hooks/usePersonaParam";
 import { useSession } from "@/hooks/useSession";
@@ -31,9 +33,11 @@ export default function ChatPage() {
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
   if (state.status !== "ready") return null;
   return (
-    <Suspense fallback={null}>
-      <Chat />
-    </Suspense>
+    <AppShell user={state.user} mobileNav={false}>
+      <Suspense fallback={null}>
+        <Chat />
+      </Suspense>
+    </AppShell>
   );
 }
 
@@ -192,68 +196,94 @@ function Chat() {
   }
 
   const title = name || (kind === "legacy" ? t.legacy.genericName : "");
-  const callHref =
-    kind === "legacy" ? `/gorusme?miras=${personaId}` : `/gorusme?karakter=${personaId}`;
+  const base = kind === "legacy" ? `miras=${personaId}` : `karakter=${personaId}`;
+  const callHref = personaId ? `/gorusme?${base}` : "/gorusme";
+  const videoHref = personaId ? `/gorusme?${base}&mod=video` : "/gorusme?mod=video";
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-border bg-bg-0/80 px-3 py-3 backdrop-blur-xl">
-        <Link href="/" aria-label="Geri" className="rounded-full p-1 text-muted hover:text-white">
+    <div className="flex flex-1 flex-col">
+      <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-bg-0/85 px-3 py-3 backdrop-blur-xl lg:px-6">
+        <Link
+          href="/"
+          aria-label={t.nav.back}
+          className="rounded-full p-1 text-muted hover:text-text lg:hidden"
+        >
           <ArrowLeft />
         </Link>
-        {character ? (
-          <CharacterFace
-            id={character.id}
-            name={character.name}
-            hasFace={character.has_face}
-            className="h-9 w-9 rounded-full text-xs"
-          />
-        ) : (
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-2 text-xs font-bold">
-            E
-          </span>
-        )}
-        <span className="min-w-0 flex-1 leading-tight">
-          <span className="block truncate font-semibold">{title}</span>
-          <span className="flex items-center gap-1 text-[11px] text-muted">
-            <span className="h-1.5 w-1.5 rounded-full bg-mint" />
-            {streaming ? t.chat.typing : t.chat.online}
-          </span>
+        <span className="relative shrink-0">
+          {character ? (
+            <CharacterFace
+              id={character.id}
+              name={character.name}
+              hasFace={character.has_face}
+              className="h-11 w-11 rounded-full text-sm"
+            />
+          ) : (
+            <EvaPortrait className="h-11 w-11 rounded-full" />
+          )}
+          <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-bg-0 bg-mint" />
+        </span>
+        <span className="ml-1 min-w-0 flex-1 leading-tight">
+          <span className="block truncate font-serif text-lg font-semibold">{title}</span>
+          <span className="text-xs text-mint">{streaming ? t.chat.typing : t.chat.online}</span>
         </span>
         {/* Her zaman görünen "AI simülasyonu" rozeti (CLAUDE.md §7): yapay zekâ bildirimi diyalogda değil, arayüzde yapılır. */}
-        <span className="rounded-full border border-amber/40 bg-amber/10 px-2 py-0.5 text-[10px] font-medium text-amber">
+        <span className="hidden rounded-full border border-amber/40 bg-amber/10 px-2 py-0.5 text-[10px] font-medium text-amber sm:inline">
           {t.app.aiBadge}
         </span>
-        {personaId && (
-          <Link
-            href={callHref}
-            aria-label={t.characters.call}
-            className="rounded-full p-1 text-muted hover:text-white"
-          >
-            <MicIcon size={18} />
-          </Link>
-        )}
+        <Link
+          href={callHref}
+          aria-label={t.call.title}
+          className="rounded-full p-2 text-muted hover:bg-surface-strong hover:text-text"
+        >
+          <PhoneIcon size={20} />
+        </Link>
+        <Link
+          href={videoHref}
+          aria-label={t.call.titleVideo}
+          className="rounded-full p-2 text-muted hover:bg-surface-strong hover:text-text"
+        >
+          <VideoIcon size={20} />
+        </Link>
         <button
           onClick={startNew}
           title={t.chat.newConversation}
           aria-label={t.chat.newConversation}
-          className="rounded-full p-1 text-lg leading-none text-muted hover:text-white"
+          className="rounded-full p-2 text-muted hover:bg-surface-strong hover:text-text"
         >
-          +
+          <PlusIcon size={20} />
         </button>
       </header>
+      <p className="border-b border-border bg-amber/10 px-4 py-1 text-center text-[11px] text-amber sm:hidden">
+        {t.app.aiBadge}
+      </p>
 
-      <main className="flex-1 space-y-2 px-4 py-4">
+      <main className="flex-1 space-y-3 px-4 py-5 lg:px-6">
         {bubbles.length === 0 && (
-          <p className="pt-20 text-center text-sm text-muted">
-            {personaId ? t.chat.emptyCharacter : t.chat.empty}
-          </p>
+          <div className="pt-16 text-center">
+            <p className="text-sm text-muted">{personaId ? t.chat.emptyCharacter : t.chat.empty}</p>
+            {!personaId && (
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {t.chat.starters.map((starter) => (
+                  <button
+                    key={starter}
+                    type="button"
+                    disabled={!conversationId || streaming}
+                    onClick={() => void send(starter)}
+                    className="rounded-full border border-border bg-surface px-4 py-2 text-sm hover:bg-surface-strong disabled:opacity-50"
+                  >
+                    {starter}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
         {bubbles.map((m) => (
           <BubbleView key={m.id} bubble={m} onSaveAsMemory={setSaving} />
         ))}
         {(error ?? (failed ? t.chat.errorFatal : null)) && (
-          <p className="text-center text-xs text-red-300">{error ?? t.chat.errorFatal}</p>
+          <p className="text-center text-xs text-danger">{error ?? t.chat.errorFatal}</p>
         )}
         {savedNotice && (
           <p role="status" className="text-center text-xs text-mint">
@@ -268,30 +298,32 @@ function Chat() {
 
       <form
         onSubmit={submit}
-        className="sticky bottom-0 flex items-end gap-2 border-t border-border bg-bg-0/85 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl"
+        className="sticky bottom-0 border-t border-border bg-bg-0/90 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl lg:px-6"
       >
-        <textarea
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              submit(e);
-            }
-          }}
-          placeholder={personaId ? t.chat.placeholderCharacter : t.chat.placeholder}
-          rows={1}
-          maxLength={4000}
-          className="max-h-32 min-h-[44px] flex-1 resize-none rounded-2xl border border-border bg-white/5 px-4 py-2.5 text-[15px] outline-none focus:border-accent"
-        />
-        <button
-          type="submit"
-          disabled={!conversationId || streaming || draft.trim().length === 0}
-          aria-label={t.chat.send}
-          className="glow-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-2 text-white disabled:opacity-40"
-        >
-          <SendIcon size={18} />
-        </button>
+        <div className="flex items-end gap-2 rounded-3xl border border-border bg-surface p-1.5 pl-4 focus-within:border-accent">
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                submit(e);
+              }
+            }}
+            placeholder={personaId ? t.chat.placeholderCharacter : t.chat.placeholder}
+            rows={1}
+            maxLength={4000}
+            className="max-h-32 min-h-[40px] flex-1 resize-none bg-transparent py-2 text-[15px] outline-none"
+          />
+          <button
+            type="submit"
+            disabled={!conversationId || streaming || draft.trim().length === 0}
+            aria-label={t.chat.send}
+            className="btn-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-full disabled:opacity-40"
+          >
+            <SendIcon size={18} />
+          </button>
+        </div>
       </form>
 
       {saving !== null && (
@@ -321,30 +353,28 @@ function BubbleView({
   return (
     <div className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
       <div
-        className={`max-w-[82%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-[15px] leading-snug ${
-          mine
-            ? "rounded-br-sm bg-gradient-to-br from-accent to-accent-2 text-white"
-            : "rounded-bl-sm bg-cyan/15 text-white"
+        className={`max-w-[82%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${
+          mine ? "btn-primary rounded-br-sm" : "rounded-bl-sm border border-border bg-bubble"
         }`}
       >
         {bubble.pending ? (
           <span className="flex gap-1 py-1">
-            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-white/80" />
-            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-white/80" />
-            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-white/80" />
+            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted" />
+            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted" />
+            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted" />
           </span>
         ) : (
           bubble.content
         )}
         {bubble.interrupted && (
-          <span className="ml-1 text-[11px] text-white/60">{t.chat.interrupted}</span>
+          <span className="ml-1 text-[11px] opacity-70">{t.chat.interrupted}</span>
         )}
       </div>
       {canSave && (
         <button
           type="button"
           onClick={() => onSaveAsMemory(bubble.content)}
-          className="mt-1 flex items-center gap-1 px-1 text-[11px] text-muted hover:text-white"
+          className="mt-1 flex items-center gap-1 px-1 text-[11px] text-muted hover:text-text"
         >
           <HeartIcon size={12} /> {t.chat.saveAsMemory}
         </button>

@@ -64,10 +64,10 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: (user: User) => void })
   const shared = { busy, error, run, go, onSignedIn };
 
   return (
-    <main className="flex min-h-dvh flex-col justify-end px-5 pb-10 pt-16">
-      <div className="mb-auto">
-        <div className="wordmark text-5xl">EVA</div>
-        <p className="mt-1 font-script text-2xl text-accent/90">{messages().app.tagline}</p>
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-end px-5 pb-10 pt-16 lg:justify-center">
+      <div className="mb-auto lg:mb-10">
+        <div className="wordmark text-6xl">EVA</div>
+        <p className="mt-1 font-script text-2xl text-muted">{messages().app.tagline}</p>
       </div>
       {step.kind === "sign_up" && <SignUp {...shared} />}
       {step.kind === "sign_in" && <SignIn {...shared} notice={step.notice} />}
@@ -200,7 +200,7 @@ function MethodToggle({
       aria-checked={method === value}
       onClick={() => onChange(value)}
       className={`flex-1 rounded-lg px-3 py-2 text-sm transition ${
-        method === value ? "bg-white/15 font-semibold text-white" : "text-muted"
+        method === value ? "bg-surface font-semibold text-text shadow-sm" : "text-muted"
       }`}
     >
       {label}
@@ -271,7 +271,7 @@ function SignIn({ busy, error, run, go, onSignedIn, notice }: Shared & { notice?
       <button
         type="submit"
         disabled={busy || !email.trim() || !password}
-        className="w-full rounded-xl border border-border bg-white/10 py-3 font-semibold disabled:opacity-50"
+        className="w-full rounded-xl border border-border bg-surface-strong py-3 font-semibold disabled:opacity-50"
       >
         {t.signInWithPassword}
       </button>

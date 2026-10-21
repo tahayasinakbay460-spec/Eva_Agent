@@ -44,7 +44,7 @@ export function CharacterFace({
   }
   return (
     <span
-      className={`${className} flex shrink-0 items-center justify-center bg-gradient-to-br from-accent to-accent-2 text-sm font-bold`}
+      className={`${className} flex shrink-0 items-center justify-center btn-primary text-sm font-bold`}
     >
       {name.slice(0, 1).toUpperCase()}
     </span>

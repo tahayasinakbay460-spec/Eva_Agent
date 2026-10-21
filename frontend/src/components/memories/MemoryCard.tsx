@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { messages } from "@/i18n";
 import type { Memory } from "@/lib/api/client";
+import { MemoryThumb } from "./MemoryThumb";
 
 const t = messages().memories;
 
@@ -35,32 +36,37 @@ export function MemoryCard({
   ].filter(Boolean);
 
   return (
-    <li className="card space-y-2 p-4">
-      <div className="flex flex-wrap items-center gap-2 text-[10px]">
-        <span className="rounded-full bg-white/10 px-2 py-0.5 text-muted">
-          {memory.kind === "episode" ? t.kindEpisode : t.kindFact}
-        </span>
-        <span className="rounded-full bg-cyan/15 px-2 py-0.5 text-cyan">
-          {memory.source === "auto" ? t.sourceAuto : t.sourceUser}
-        </span>
-        {memory.sensitivity === "sensitive" && (
-          <span className="rounded-full bg-amber/15 px-2 py-0.5 text-amber">
-            {t.sensitiveBadge}
-          </span>
-        )}
+    <li className="card space-y-3 p-4">
+      <div className="flex gap-3">
+        <MemoryThumb memory={memory} />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex flex-wrap items-center gap-2 text-[10px]">
+            <span className="rounded-full bg-surface-strong px-2 py-0.5 text-muted">
+              {memory.kind === "episode" ? t.kindEpisode : t.kindFact}
+            </span>
+            <span className="rounded-full bg-cyan/15 px-2 py-0.5 text-cyan">
+              {memory.source === "auto" ? t.sourceAuto : t.sourceUser}
+            </span>
+            {memory.sensitivity === "sensitive" && (
+              <span className="rounded-full bg-amber/15 px-2 py-0.5 text-amber">
+                {t.sensitiveBadge}
+              </span>
+            )}
+          </div>
+          <p className="whitespace-pre-wrap text-[15px] leading-snug">{memory.content}</p>
+          {details.length > 0 && <p className="text-xs text-muted">{details.join(" · ")}</p>}
+        </div>
       </div>
-      <p className="whitespace-pre-wrap text-[15px] leading-snug">{memory.content}</p>
-      {details.length > 0 && <p className="text-xs text-muted">{details.join(" · ")}</p>}
 
       {confirming ? (
-        <div className="space-y-2 rounded-xl border border-red-400/30 bg-red-400/10 p-3">
-          <p className="text-xs text-red-200">{t.forgetConfirm}</p>
+        <div className="space-y-2 rounded-xl border border-danger/40 bg-danger/10 p-3">
+          <p className="text-xs text-danger">{t.forgetConfirm}</p>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={onForget}
               disabled={busy}
-              className="flex-1 rounded-lg bg-red-500/80 py-2 text-sm font-semibold disabled:opacity-50"
+              className="flex-1 rounded-lg bg-danger text-on-accent py-2 text-sm font-semibold disabled:opacity-50"
             >
               {t.forgetYes}
             </button>
@@ -68,7 +74,7 @@ export function MemoryCard({
               type="button"
               onClick={() => setConfirming(false)}
               disabled={busy}
-              className="flex-1 rounded-lg bg-white/10 py-2 text-sm"
+              className="flex-1 rounded-lg bg-surface-strong py-2 text-sm"
             >
               {t.cancel}
             </button>
@@ -83,7 +89,7 @@ export function MemoryCard({
             type="button"
             onClick={() => setConfirming(true)}
             disabled={busy}
-            className="text-red-300"
+            className="text-danger"
           >
             {t.forget}
           </button>

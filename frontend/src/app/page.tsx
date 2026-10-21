@@ -2,22 +2,27 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BottomNav } from "@/components/BottomNav";
+import { AppShell, initials } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
+import { EvaPortrait } from "@/components/EvaPortrait";
 import {
   ChatIcon,
   ChevronRight,
+  CompassIcon,
   HeartIcon,
   InfinityIcon,
+  LeafIcon,
   LockIcon,
-  MaskIcon,
   MicIcon,
-  SmileIcon,
+  PlusIcon,
+  ShieldIcon,
+  TrashIcon,
   VideoIcon,
 } from "@/components/icons";
+import { MemoryThumb } from "@/components/memories/MemoryThumb";
 import { useSession } from "@/hooks/useSession";
 import { messages } from "@/i18n";
-import { listConversations, listMessages, type Message } from "@/lib/api/client";
+import { listMemories, type Memory, type User } from "@/lib/api/client";
 
 const t = messages();
 
@@ -28,164 +33,117 @@ export default function HomePage() {
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
   if (state.status === "offline") return <Offline message={state.message} onRetry={retry} />;
 
-  const firstName = state.user.display_name.split(" ")[0];
-  const initials = state.user.display_name
-    .split(" ")
-    .map((s) => s[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-
   return (
-    <>
-      <main className="pb-2">
-        <Hero firstName={firstName} fullName={state.user.display_name} initials={initials} />
-
-        <section className="-mt-6 space-y-4 px-4">
-          <MoodCard />
-          <QuickActions />
-          <div className="grid grid-cols-5 gap-3">
-            <div className="col-span-3">
-              <EvaMessageCard />
-            </div>
-            <div className="col-span-2">
-              <DailyMessageCard />
-            </div>
-          </div>
-          <StudioCard />
-        </section>
-      </main>
-      <BottomNav />
-    </>
+    <AppShell user={state.user} width="wide">
+      <Home user={state.user} />
+    </AppShell>
   );
 }
 
-/* ---------------------------------------------------------------- üst büyük alan (hero) */
-
-function Hero({
-  firstName,
-  fullName,
-  initials,
-}: {
-  firstName: string;
-  fullName: string;
-  initials: string;
-}) {
+function Home({ user }: { user: User }) {
+  const firstName = user.display_name.split(" ")[0];
   return (
-    <header className="relative h-[330px] overflow-hidden">
-      {/* soyut "portre": fotoğraf yerine sıcak bir ışıltı ve yumuşak şekiller kullanılıyor */}
-      <div className="absolute inset-0 bg-[radial-gradient(70%_60%_at_65%_40%,#f59e8b_0%,#b15da8_35%,#4c2a84_65%,transparent_100%)] opacity-80" />
-      <div className="absolute -right-10 top-10 h-64 w-64 rounded-full bg-[radial-gradient(circle,#ffd7b5_0%,#ff8ec7_40%,transparent_72%)] opacity-70 blur-sm" />
-      <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-bg-1 to-transparent" />
-
-      <div className="relative flex items-center justify-between px-5 pt-5">
-        <div>
-          <div className="wordmark text-4xl leading-none">EVA</div>
-          <div className="font-script text-xl text-accent/90">{t.app.tagline}</div>
+    <main className="px-4 pb-6 pt-4 lg:px-8 lg:pt-6">
+      <MobileHeader user={user} />
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6">
+        <div className="space-y-6">
+          <Hero firstName={firstName} />
+          <QuickRow />
+          <Actions />
+          <RecentMemories />
         </div>
-        <div className="flex items-center gap-3">
-          <Link
-            href="/profil"
-            className="flex items-center gap-2 rounded-full bg-white/10 py-1 pl-1 pr-3 text-xs backdrop-blur"
-          >
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-2 text-[11px] font-bold">
-              {initials}
-            </span>
-            <span className="max-w-[90px] truncate">{fullName}</span>
-            <ChevronRight size={14} className="rotate-90 text-muted" />
-          </Link>
-        </div>
+        <aside className="mt-6 space-y-6 lg:mt-0">
+          <ControlCard />
+          <QuoteCard />
+        </aside>
       </div>
+    </main>
+  );
+}
 
-      <div className="relative mt-16 px-5">
-        <div className="font-script text-4xl leading-none">
-          {t.home.greeting}
-          <br />
-          {firstName}
-          <span className="ml-2 text-accent">♡</span>
-        </div>
-        <p className="mt-2 max-w-[200px] text-sm text-white/85">{t.home.howAreYou}</p>
+/* ---------------------------------------------------------------- üst kısım */
+
+function MobileHeader({ user }: { user: User }) {
+  return (
+    <header className="mb-4 flex items-start justify-between lg:hidden">
+      <div>
+        <div className="wordmark text-4xl leading-none">EVA</div>
+        <div className="mt-1 font-script text-lg text-muted">{t.app.tagline}</div>
       </div>
-
       <Link
-        href="/chat"
-        className="absolute bottom-10 right-4 flex items-center gap-2 rounded-2xl border border-white/15 bg-black/35 px-3 py-2 text-xs backdrop-blur-md"
+        href="/profil"
+        aria-label={t.nav.profile}
+        className="btn-primary flex h-10 w-10 items-center justify-center rounded-full text-sm font-semibold"
       >
-        <Waveform />
-        <span className="max-w-[110px] leading-tight">{t.home.readyToTalk}</span>
-        <ChevronRight size={16} className="text-muted" />
+        {initials(user.display_name)}
       </Link>
     </header>
   );
 }
 
-function Waveform() {
+function Hero({ firstName }: { firstName: string }) {
   return (
-    <span className="flex h-6 w-6 items-center justify-center gap-[2px] rounded-full bg-gradient-to-br from-accent to-accent-2">
-      {[0.5, 0.9, 0.7, 1, 0.6].map((h, i) => (
-        <span
-          key={i}
-          className="wave-bar w-[2px] rounded-full bg-white"
-          style={{ height: `${h * 12}px`, animationDelay: `${i * 0.12}s` }}
-        />
-      ))}
-    </span>
+    <section className="card-raised relative overflow-hidden">
+      {/* Telefonda: büyük portre, altında EVA'nın karşılama balonu */}
+      <div className="lg:hidden">
+        <EvaPortrait className="h-[420px] w-full" />
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-bg-0 via-bg-0/80 to-transparent p-4 pt-24">
+          <div className="rounded-2xl rounded-bl-sm border border-border bg-surface/90 p-4 backdrop-blur">
+            <p className="font-semibold">
+              {t.home.greeting} {firstName}!
+            </p>
+            <p className="mt-1 text-sm leading-relaxed text-muted">{t.home.evaIntro}</p>
+          </div>
+          <Link
+            href="/chat"
+            className="btn-primary glow-ring mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-semibold"
+          >
+            <ChatIcon size={20} /> {t.home.startChat}
+          </Link>
+        </div>
+      </div>
+
+      {/* Geniş ekranda: solda yazı, sağda portre */}
+      <div className="hidden min-h-[300px] lg:flex">
+        <div className="relative z-10 flex w-[55%] flex-col justify-center p-10">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted">
+            {t.home.heroKicker}
+          </p>
+          <h1 className="mt-3 font-serif text-4xl leading-tight">
+            {t.home.greeting} {firstName},
+            <br />
+            {t.home.heroTitle}
+          </h1>
+          <p className="mt-3 text-muted">{t.home.heroBody}</p>
+          <Link
+            href="/chat"
+            className="btn-primary mt-6 inline-flex w-fit items-center gap-2 rounded-xl px-5 py-3 font-semibold"
+          >
+            <ChatIcon size={18} /> {t.home.startChat}
+          </Link>
+        </div>
+        <EvaPortrait className="absolute inset-y-0 right-0 w-[50%]" />
+        <div className="pointer-events-none absolute inset-y-0 left-[45%] w-24 bg-gradient-to-r from-surface to-transparent" />
+      </div>
+    </section>
   );
 }
 
-/* ---------------------------------------------------------------- kartlar */
-
-function MoodCard() {
-  return (
-    <Link href="/analiz" className="card flex items-center gap-4 p-4">
-      <span className="glow-ring flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-bg-0 text-mint">
-        <SmileIcon size={30} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2 text-sm font-semibold">
-          {t.home.moodTitle}
-          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-normal text-muted">
-            {t.home.comingSoon}
-          </span>
-        </span>
-        <span className="mt-0.5 block text-xs text-muted">{t.home.moodSubtitle}</span>
-      </span>
-      <ChevronRight className="text-muted" />
-    </Link>
-  );
-}
-
-function QuickActions() {
-  const actions = [
-    { href: "/chat", label: t.home.actions.chat, Icon: ChatIcon, color: "text-cyan" },
-    { href: "/gorusme", label: t.home.actions.voice, Icon: MicIcon, color: "text-accent" },
-    { href: "/gorusme", label: t.home.actions.video, Icon: VideoIcon, color: "text-cyan" },
-    { href: "/anilar", label: t.home.actions.memories, Icon: HeartIcon, color: "text-accent" },
-    {
-      href: "/kesfet",
-      label: t.home.actions.legacy,
-      Icon: InfinityIcon,
-      color: "text-amber",
-      locked: true,
-    },
+function QuickRow() {
+  const items = [
+    { href: "/gorusme", label: t.home.quick.voice, Icon: MicIcon },
+    { href: "/gorusme?mod=video", label: t.home.quick.video, Icon: VideoIcon },
+    { href: "/anilar?yeni=1", label: t.home.quick.addMemory, Icon: PlusIcon },
   ];
   return (
-    <ul className="grid grid-cols-5 gap-2">
-      {actions.map(({ href, label, Icon, color, locked }) => (
+    <ul className="grid grid-cols-3 gap-3 lg:hidden">
+      {items.map(({ href, label, Icon }) => (
         <li key={label}>
-          <Link
-            href={href}
-            className="card relative flex h-[76px] flex-col items-center justify-center gap-1.5 px-1 text-center"
-          >
-            <span className={`rounded-xl bg-white/5 p-1.5 ${color}`}>
-              <Icon size={22} />
+          <Link href={href} className="card flex flex-col items-center gap-2 py-4 text-xs">
+            <span className="rounded-full bg-surface-strong p-2.5 text-accent">
+              <Icon size={20} />
             </span>
-            <span className="text-[10px] leading-tight text-white/90">{label}</span>
-            {locked && (
-              <span className="absolute right-1.5 top-1.5 text-muted">
-                <LockIcon size={11} />
-              </span>
-            )}
+            {label}
           </Link>
         </li>
       ))}
@@ -193,82 +151,226 @@ function QuickActions() {
   );
 }
 
-function EvaMessageCard() {
-  const [last, setLast] = useState<Message | null>(null);
+/* ---------------------------------------------------------------- ne yapmak istersin */
+
+const MAIN_ACTIONS = [
+  {
+    href: "/chat",
+    title: t.home.actions.chat,
+    body: t.home.actions.chatBody,
+    Icon: ChatIcon,
+    tone: "from-indigo-400/40 to-purple-500/40",
+  },
+  {
+    href: "/gorusme",
+    title: t.home.actions.call,
+    body: t.home.actions.callBody,
+    Icon: MicIcon,
+    tone: "from-amber-300/40 to-rose-400/40",
+  },
+  {
+    href: "/anilar",
+    title: t.home.actions.memories,
+    body: t.home.actions.memoriesBody,
+    Icon: HeartIcon,
+    tone: "from-emerald-300/40 to-sky-400/40",
+  },
+];
+
+const MORE_ACTIONS = [
+  {
+    href: "/kesfet",
+    title: t.home.actions.characters,
+    body: t.home.actions.charactersBody,
+    Icon: CompassIcon,
+  },
+  {
+    href: "/miras",
+    title: t.home.actions.legacy,
+    body: t.home.actions.legacyBody,
+    Icon: InfinityIcon,
+  },
+];
+
+function Actions() {
+  return (
+    <section className="card p-5 lg:p-6">
+      <div className="flex items-center gap-3">
+        <span className="btn-primary flex h-10 w-10 items-center justify-center rounded-full">
+          <ChatIcon size={18} />
+        </span>
+        <div>
+          <h2 className="font-serif text-xl font-semibold lg:text-2xl">{t.home.whoTitle}</h2>
+          <p className="text-sm text-muted">{t.home.whoBody}</p>
+        </div>
+      </div>
+
+      <ul className="mt-5 grid gap-3 lg:grid-cols-3 lg:gap-4">
+        {MAIN_ACTIONS.map(({ href, title, body, Icon, tone }) => (
+          <li key={href}>
+            <Link
+              href={href}
+              className="flex items-center gap-3 rounded-2xl border border-border bg-bg-1 p-3 transition-colors hover:bg-surface-strong lg:block lg:p-0"
+            >
+              <span
+                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-text lg:h-28 lg:w-full lg:rounded-b-none lg:rounded-t-2xl ${tone}`}
+              >
+                <Icon size={24} />
+              </span>
+              <span className="min-w-0 flex-1 lg:block lg:p-4">
+                <span className="block font-semibold lg:font-serif lg:text-lg">{title}</span>
+                <span className="block text-xs text-muted lg:mt-1 lg:text-sm">{body}</span>
+              </span>
+              <ChevronRight size={18} className="text-muted lg:hidden" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+
+      <ul className="mt-3 grid gap-3 lg:mt-4 lg:grid-cols-2 lg:gap-4">
+        {MORE_ACTIONS.map(({ href, title, body, Icon }) => (
+          <li key={href}>
+            <Link
+              href={href}
+              className="flex items-center gap-3 rounded-2xl border border-border bg-bg-1 p-3 transition-colors hover:bg-surface-strong"
+            >
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-surface-strong text-accent">
+                <Icon size={22} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{title}</span>
+                <span className="block text-xs text-muted">{body}</span>
+              </span>
+              <ChevronRight size={18} className="text-muted" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------- son anılar */
+
+function RecentMemories() {
+  const [items, setItems] = useState<Memory[] | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const [latest] = await listConversations();
-        if (!latest) return;
-        const msgs = await listMessages(latest.id);
-        const reply = [...msgs].reverse().find((m) => m.role === "assistant");
-        if (!cancelled && reply) setLast(reply);
-      } catch {
-        /* hata olsa da ana sayfa yine gösterilir */
-      }
-    })();
+    listMemories("episode")
+      .then((list) => {
+        if (!cancelled) setItems(list.slice(0, 3));
+      })
+      .catch(() => {
+        if (!cancelled) setItems([]);
+      });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const time = last
-    ? new Date(last.created_at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })
-    : "";
-
   return (
-    <Link href="/chat" className="card flex h-full flex-col p-3">
-      <span className="flex items-center gap-2 text-xs">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-2 text-[10px] font-bold">
-          E
-        </span>
-        <span className="font-semibold">EVA</span>
-        <span className="h-1.5 w-1.5 rounded-full bg-mint" />
-        <span className="ml-auto text-muted">{time}</span>
-      </span>
-      <span className="mt-2 line-clamp-4 rounded-2xl rounded-tl-sm bg-cyan/15 px-3 py-2 text-[12.5px] leading-snug">
-        {last?.content ?? t.home.evaCardDefault}
-      </span>
-      <span className="mt-auto flex items-center justify-between pt-2 text-[11px] text-muted">
-        <span className="flex items-center gap-1">
-          <ChatIcon size={14} /> {t.home.actions.chat}
-        </span>
-        <span className="font-script text-base text-white/80">{t.home.evaCardFooter}</span>
-      </span>
-    </Link>
+    <section>
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="flex items-center gap-2 font-serif text-xl font-semibold">
+          <HeartIcon size={18} className="text-accent" /> {t.home.recentMemories}
+        </h2>
+        <Link href="/anilar" className="flex items-center gap-1 text-xs font-semibold text-muted">
+          {t.home.seeAll} <ChevronRight size={14} />
+        </Link>
+      </div>
+      {items !== null && items.length === 0 && (
+        <p className="card p-4 text-sm text-muted">{t.home.noMemories}</p>
+      )}
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {items?.map((m) => (
+          <li key={m.id}>
+            <Link
+              href="/anilar"
+              className="card flex items-center gap-3 p-3 sm:block sm:overflow-hidden sm:p-0"
+            >
+              <MemoryThumb
+                memory={m}
+                className="h-14 w-14 rounded-xl sm:h-24 sm:w-full sm:rounded-none"
+              />
+              <span className="min-w-0 flex-1 sm:block sm:p-3">
+                <span className="line-clamp-2 text-sm font-medium">{m.content}</span>
+                {m.occurred_on && (
+                  <span className="mt-1 block text-xs text-muted">{formatDate(m.occurred_on)}</span>
+                )}
+              </span>
+            </Link>
+          </li>
+        ))}
+        {items !== null && (
+          <li>
+            <Link
+              href="/anilar?yeni=1"
+              className="flex h-full min-h-[64px] items-center justify-center gap-3 rounded-[20px] border border-dashed border-border bg-bg-1 p-3 text-center sm:flex-col sm:gap-1"
+            >
+              <span className="rounded-full bg-surface-strong p-2 text-accent">
+                <PlusIcon size={20} />
+              </span>
+              <span>
+                <span className="block text-sm font-semibold">{t.home.newMemory}</span>
+                <span className="block text-xs text-muted">{t.home.newMemoryBody}</span>
+              </span>
+            </Link>
+          </li>
+        )}
+      </ul>
+    </section>
   );
 }
 
-function DailyMessageCard() {
+/* ---------------------------------------------------------------- sağ sütun */
+
+function ControlCard() {
+  const items = [
+    { text: t.home.controlItems.encrypted, Icon: LockIcon },
+    { text: t.home.controlItems.consent, Icon: ShieldIcon },
+    { text: t.home.controlItems.delete, Icon: TrashIcon },
+  ];
+  return (
+    <section className="card p-5">
+      <p className="flex items-center gap-2 text-xs text-muted">
+        <LockIcon size={14} /> {t.home.controlKicker}
+      </p>
+      <h2 className="mt-2 font-serif text-xl font-semibold">{t.home.controlTitle}</h2>
+      <p className="mt-1 text-sm text-muted">{t.home.controlBody}</p>
+      <ul className="mt-4 space-y-3">
+        {items.map(({ text, Icon }) => (
+          <li key={text} className="flex items-center gap-3 text-sm">
+            <span className="rounded-full border border-border p-1.5 text-muted">
+              <Icon size={16} />
+            </span>
+            {text}
+          </li>
+        ))}
+      </ul>
+      <Link
+        href="/profil"
+        className="mt-5 flex items-center justify-between rounded-xl border border-border px-3 py-2.5 text-sm font-semibold"
+      >
+        {t.home.controlLink} <ChevronRight size={16} className="text-muted" />
+      </Link>
+    </section>
+  );
+}
+
+function QuoteCard() {
   const quote = t.quotes[dayOfYear() % t.quotes.length];
   return (
-    <div className="card relative flex h-full flex-col overflow-hidden p-3">
-      <div className="absolute inset-0 bg-[radial-gradient(80%_50%_at_50%_100%,#f97316_0%,#7c3aed_55%,transparent_100%)] opacity-40" />
-      <span className="relative text-xs font-semibold">{t.home.dailyMessage}</span>
-      <span className="relative mt-auto font-script text-lg leading-tight text-white/90">
-        “{quote}”
-      </span>
-      <ChevronRight size={16} className="relative ml-auto mt-1 text-muted" />
-    </div>
-  );
-}
-
-function StudioCard() {
-  return (
-    <Link href="/kesfet" className="card relative block overflow-hidden p-3">
-      <div className="absolute inset-0 bg-[radial-gradient(90%_60%_at_80%_100%,#8b5cf6_0%,transparent_70%)] opacity-40" />
-      <span className="relative flex items-center gap-2 text-sm font-semibold">
-        <MaskIcon size={18} className="text-accent" /> {t.home.studioTitle}
-      </span>
-      <span className="relative mt-1 block text-[11px] leading-snug text-muted">
-        {t.home.studioSubtitle}
-      </span>
-      <span className="relative mt-2 inline-block rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-muted">
-        {t.home.comingSoon}
-      </span>
-    </Link>
+    <section className="card-raised relative overflow-hidden p-6">
+      <div className="absolute inset-0 opacity-70" style={{ background: "var(--hero-glow)" }} />
+      <div className="relative">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted">
+          {t.home.dailyMessage}
+        </p>
+        <p className="mt-4 font-serif text-2xl italic leading-snug">“{quote}”</p>
+        <LeafIcon size={18} className="mt-4 text-amber" />
+      </div>
+    </section>
   );
 }
 
@@ -288,14 +390,19 @@ function Offline({ message, onRetry }: { message: string; onRetry: () => void })
       <div className="wordmark text-4xl">EVA</div>
       <p className="text-sm text-muted">{t.chat.errorRetryable}</p>
       <code className="max-w-full truncate text-[10px] text-muted/60">{message}</code>
-      <button
-        onClick={onRetry}
-        className="rounded-xl bg-gradient-to-r from-accent to-accent-2 px-5 py-2 text-sm font-semibold"
-      >
+      <button onClick={onRetry} className="btn-primary rounded-xl px-5 py-2 text-sm font-semibold">
         ↻
       </button>
     </main>
   );
+}
+
+function formatDate(iso: string): string {
+  return new Date(`${iso}T12:00:00`).toLocaleDateString("tr-TR", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 }
 
 function dayOfYear(): number {

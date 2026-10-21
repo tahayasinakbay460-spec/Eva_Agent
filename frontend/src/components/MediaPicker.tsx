@@ -52,7 +52,7 @@ export function MediaPicker({
     };
   }, [personaId]);
 
-  if (!options) return error ? <p className="text-xs text-red-300">{error}</p> : null;
+  if (!options) return error ? <p className="text-xs text-danger">{error}</p> : null;
   const { selected } = options;
 
   async function choose(voice: string, avatar: string) {
@@ -96,7 +96,7 @@ export function MediaPicker({
   }
 
   return (
-    <div className="space-y-4 rounded-2xl bg-white/5 p-3">
+    <div className="space-y-4 rounded-2xl bg-surface-strong p-3">
       <section className="space-y-2">
         <h3 className="text-sm font-semibold">{personaId ? t.voiceGeneric : t.voice}</h3>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t.voice}>
@@ -203,7 +203,7 @@ export function MediaPicker({
             ))}
         </section>
       )}
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-danger">{error}</p>}
     </div>
   );
 }
@@ -249,7 +249,7 @@ function FaceCard({
         // eslint-disable-next-line @next/next/no-img-element -- korumalı uçtan gelen geçici blob adresi
         <img src={src} alt="" className="aspect-[2/3] w-full rounded-lg object-cover" />
       ) : (
-        <span className="flex aspect-[2/3] w-full items-center justify-center rounded-lg bg-white/10 text-lg font-semibold">
+        <span className="flex aspect-[2/3] w-full items-center justify-center rounded-lg bg-surface-strong text-lg font-semibold">
           {label.slice(0, 1)}
         </span>
       )}

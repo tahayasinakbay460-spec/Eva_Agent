@@ -96,7 +96,10 @@ export function Recipients({
       ) : (
         <ul className="space-y-2">
           {grants.map((g) => (
-            <li key={g.id} className="flex items-center gap-3 rounded-xl bg-white/5 p-3 text-sm">
+            <li
+              key={g.id}
+              className="flex items-center gap-3 rounded-xl bg-surface-strong p-3 text-sm"
+            >
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{g.recipient_email}</span>
                 <span className="block text-xs text-muted">{t.status[g.status]}</span>
@@ -105,7 +108,7 @@ export function Recipients({
                 <button
                   type="button"
                   onClick={() => void revoke(g.id)}
-                  className={`shrink-0 text-xs ${confirming === g.id ? "text-red-300" : "text-muted underline"}`}
+                  className={`shrink-0 text-xs ${confirming === g.id ? "text-danger" : "text-muted underline"}`}
                 >
                   {confirming === g.id ? t.revokeConfirm : t.revoke}
                 </button>
@@ -116,7 +119,7 @@ export function Recipients({
       )}
 
       {canSend && consent && (
-        <form onSubmit={send} className="space-y-3 rounded-2xl bg-white/5 p-3">
+        <form onSubmit={send} className="space-y-3 rounded-2xl bg-surface-strong p-3">
           <TextField
             label={t.recipientEmail}
             type="email"
@@ -147,7 +150,7 @@ export function Recipients({
         >
           <div className="w-full max-w-md space-y-4 rounded-3xl border border-border bg-bg-0 p-5">
             <h2 className="text-lg font-semibold">{t.keyTitle}</h2>
-            <p className="select-all break-all rounded-xl bg-white/5 p-3 font-mono text-sm">
+            <p className="select-all break-all rounded-xl bg-surface-strong p-3 font-mono text-sm">
               {shownKey}
             </p>
             <p className="text-xs text-muted">{t.keyOnce}</p>

@@ -129,6 +129,15 @@ export const passwordLoginStart = (email: string, password: string) =>
 export const passwordLoginFinish = (flowId: string, code: string) =>
   finishWithCode("/auth/password/login/verify", flowId, code);
 
+/** Bu cihazdaki oturumu kapatır; sunucuya ulaşılamasa bile token burada silinir. */
+export async function logout(): Promise<void> {
+  try {
+    await post<void>("/auth/logout", {});
+  } finally {
+    tokenStore.clear();
+  }
+}
+
 export const passwordResetStart = (email: string, locale: PasswordSignUpForm["locale"]) =>
   post<CodeFlow>("/auth/password/reset", { email, locale });
 export const passwordResetFinish = (flowId: string, code: string, newPassword: string) =>

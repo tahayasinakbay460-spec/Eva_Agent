@@ -1,18 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { useState, type ComponentType, type ReactNode } from "react";
+import { AppShell, initials } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
-import { BottomNav } from "@/components/BottomNav";
 import {
   ChevronRight,
   HeartIcon,
   InfinityIcon,
-  LockIcon,
+  LogoutIcon,
   MicIcon,
+  MoonIcon,
+  ShieldIcon,
+  SunIcon,
   UserIcon,
 } from "@/components/icons";
 import { useSession } from "@/hooks/useSession";
 import { messages } from "@/i18n";
+import { logout, type User } from "@/lib/api/client";
+import { getTheme, setTheme, type Theme } from "@/lib/theme";
 
 const t = messages();
 
@@ -20,9 +26,17 @@ export default function Page() {
   const { state, signedIn } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
   if (state.status !== "ready") return null;
-  const user = state.user;
+  return (
+    <AppShell user={state.user}>
+      <Profile user={state.user} />
+    </AppShell>
+  );
+}
 
-  const items = [
+type Item = { href: string; title: string; body: string; Icon: ComponentType<{ size?: number }> };
+
+function Profile({ user }: { user: User }) {
+  const account: Item[] = [
     {
       href: "/profil/ses-yuz",
       title: t.profile.mediaTitle,
@@ -48,38 +62,114 @@ export default function Page() {
             href: "/yonetim",
             title: t.profile.reviewTitle,
             body: t.profile.reviewBody,
-            Icon: LockIcon,
+            Icon: ShieldIcon,
           },
         ]
       : []),
   ];
 
+  async function signOut() {
+    await logout().catch(() => undefined);
+    // Sayfayı tamamen yenile: bellekteki oturum bilgisi de temizlensin.
+    window.location.assign(window.location.origin);
+  }
+
   return (
-    <>
-      <main className="min-h-[calc(100dvh-72px)] space-y-4 px-4 py-6">
-        <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-2 text-lg font-bold">
-            {user.display_name.slice(0, 1).toUpperCase()}
-          </span>
-          <div>
-            <h1 className="text-xl font-semibold">{user.display_name}</h1>
-            {user.email && <p className="text-xs text-muted">{user.email}</p>}
-          </div>
+    <main className="flex-1 space-y-6 px-4 pb-8 pt-6 lg:px-6">
+      <h1 className="font-serif text-2xl font-semibold lg:text-3xl">{t.profile.title}</h1>
+
+      <section className="card flex items-center gap-4 p-5">
+        <span className="btn-primary flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-xl font-semibold">
+          {initials(user.display_name)}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate font-serif text-xl font-semibold">{user.display_name}</p>
+          {user.email && <p className="truncate text-sm text-muted">{user.email}</p>}
         </div>
-        {items.map(({ href, title, body, Icon }) => (
-          <Link key={href} href={href} className="card flex items-center gap-3 p-4">
-            <span className="rounded-full bg-white/5 p-2 text-accent">
-              <Icon />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-semibold">{title}</span>
-              <span className="block text-xs text-muted">{body}</span>
-            </span>
-            <ChevronRight className="text-muted" />
-          </Link>
+      </section>
+
+      <Section title={t.profile.sectionAccount}>
+        {account.map((item) => (
+          <Row key={item.href} {...item} />
         ))}
-      </main>
-      <BottomNav />
-    </>
+      </Section>
+
+      <Section title={t.profile.sectionAppearance}>
+        <ThemePicker />
+      </Section>
+
+      <button
+        type="button"
+        onClick={() => void signOut()}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-border py-3 text-sm font-semibold text-muted hover:text-text"
+      >
+        <LogoutIcon size={18} /> {t.profile.logout}
+      </button>
+    </main>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-[0.15em] text-muted">
+        {title}
+      </h2>
+      <div className="card divide-y divide-border overflow-hidden">{children}</div>
+    </section>
+  );
+}
+
+function Row({ href, title, body, Icon }: Item) {
+  return (
+    <Link href={href} className="flex items-center gap-3 p-4 hover:bg-surface-strong">
+      <span className="rounded-full bg-surface-strong p-2 text-accent">
+        <Icon size={20} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-xs text-muted">{body}</span>
+      </span>
+      <ChevronRight size={18} className="text-muted" />
+    </Link>
+  );
+}
+
+function ThemePicker() {
+  // Seçim tarayıcıda saklı. Bu ekran oturum yüklendikten sonra yalnızca tarayıcıda çizilir.
+  const [theme, setChoice] = useState<Theme>(() =>
+    typeof window === "undefined" ? "system" : getTheme(),
+  );
+
+  const options: { value: Theme; label: string; Icon: ComponentType<{ size?: number }> }[] = [
+    { value: "system", label: t.profile.themeSystem, Icon: UserIcon },
+    { value: "dark", label: t.profile.themeDark, Icon: MoonIcon },
+    { value: "light", label: t.profile.themeLight, Icon: SunIcon },
+  ];
+  return (
+    <div
+      role="radiogroup"
+      aria-label={t.profile.sectionAppearance}
+      className="grid grid-cols-3 gap-2 p-2"
+    >
+      {options.map(({ value, label, Icon }) => (
+        <button
+          key={value}
+          type="button"
+          role="radio"
+          aria-checked={theme === value}
+          onClick={() => {
+            setTheme(value);
+            setChoice(value);
+          }}
+          className={`flex flex-col items-center gap-1 rounded-xl py-3 text-xs ${
+            theme === value ? "bg-surface-strong font-semibold text-text" : "text-muted"
+          }`}
+        >
+          <Icon size={20} />
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }

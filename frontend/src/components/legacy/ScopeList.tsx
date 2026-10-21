@@ -38,7 +38,7 @@ export function ScopeList({
       {memories.map((m) => {
         const included = m.legacy_scope === "included";
         return (
-          <li key={m.id} className="flex items-start gap-3 rounded-xl bg-white/5 p-3">
+          <li key={m.id} className="flex items-start gap-3 rounded-xl bg-surface-strong p-3">
             <span className="min-w-0 flex-1 text-sm">
               {m.content}
               {m.sensitivity === "sensitive" && (
@@ -60,7 +60,7 @@ export function ScopeList({
           </li>
         );
       })}
-      {error && <li className="text-xs text-red-300">{t.errors.generic}</li>}
+      {error && <li className="text-xs text-danger">{t.errors.generic}</li>}
     </ul>
   );
 }

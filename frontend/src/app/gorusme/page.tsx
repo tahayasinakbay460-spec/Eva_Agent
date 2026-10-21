@@ -11,7 +11,7 @@
  * ve yüzü seçilir (hazır sesler/yüzler ya da kullanıcının kendi onaylı sesi/fotoğrafı).
  */
 
-import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ConnectionState,
   Room,
@@ -23,7 +23,10 @@ import {
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { AuthScreen } from "@/components/auth/AuthScreen";
 import { MediaPicker } from "@/components/MediaPicker";
-import { ArrowLeft, MicIcon, MicOffIcon, PhoneOffIcon, VideoIcon } from "@/components/icons";
+import { AppShell, PageHeader } from "@/components/AppShell";
+import { CharacterFace } from "@/components/characters/CharacterFace";
+import { EvaPortrait } from "@/components/EvaPortrait";
+import { MicIcon, MicOffIcon, PhoneOffIcon, VideoIcon } from "@/components/icons";
 import { usePersonaParam } from "@/hooks/usePersonaParam";
 import { useSession } from "@/hooks/useSession";
 import { messages } from "@/i18n";
@@ -53,9 +56,11 @@ export default function CallPage() {
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
   if (state.status !== "ready") return null;
   return (
-    <Suspense fallback={null}>
-      <VoiceCall />
-    </Suspense>
+    <AppShell user={state.user} mobileNav={false}>
+      <Suspense fallback={null}>
+        <VoiceCall />
+      </Suspense>
+    </AppShell>
   );
 }
 
@@ -63,6 +68,7 @@ export default function CallPage() {
  * Miras'ta ses ve yüz her zaman sahibinindir; seçici gösterilmez, varsayılan görüntülü. */
 function VoiceCall() {
   const { personaId, kind, name, character } = usePersonaParam();
+  const wantsVideo = useSearchParams().get("mod") === "video";
 
   const [phase, setPhase] = useState<Phase>("idle");
   const [mode, setMode] = useState<CallMode>("voice");
@@ -81,7 +87,7 @@ function VoiceCall() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // Yüzü olan karakterle ve Miras'la görüntülü görüşme daha doğal: varsayılan o olsun.
-  const prefersVideo = kind === "legacy" || Boolean(character?.has_face);
+  const prefersVideo = wantsVideo || kind === "legacy" || Boolean(character?.has_face);
   const [videoDefaulted, setVideoDefaulted] = useState(false);
   if (prefersVideo && !videoDefaulted) {
     setVideoDefaulted(true);
@@ -276,54 +282,74 @@ function VoiceCall() {
             ? t.call.listening
             : t.call.waitingAgent;
 
+  const live = phase === "in_call" || phase === "connecting";
+  const showVideo = hasVideo && phase === "in_call";
+  const chatHref = personaId
+    ? `/chat?${kind === "legacy" ? "miras" : "karakter"}=${personaId}`
+    : "/chat";
+
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-border bg-bg-0/80 px-3 py-3 backdrop-blur-xl">
-        <Link href="/" aria-label="Geri" className="rounded-full p-1 text-muted hover:text-white">
-          <ArrowLeft />
-        </Link>
-        <span className="flex-1 font-semibold">
-          {mode === "video" ? t.call.titleVideo : t.call.title}
-        </span>
+    <div className="flex flex-1 flex-col">
+      <PageHeader title={mode === "video" ? t.call.titleVideo : t.call.title} back={chatHref}>
         {/* Her zaman görünen "AI simülasyonu" rozeti (CLAUDE.md §7). */}
         <span className="rounded-full border border-amber/40 bg-amber/10 px-2 py-0.5 text-[10px] font-medium text-amber">
           {t.app.aiBadge}
         </span>
-      </header>
+      </PageHeader>
 
-      <main className="flex flex-1 flex-col items-center px-4 py-6">
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          className={`w-full max-w-md rounded-2xl bg-black ${hasVideo && phase === "in_call" ? "" : "hidden"}`}
-        />
-        {!(hasVideo && phase === "in_call") && (
-          <Orb active={phase === "in_call"} speaking={agentState === "speaking"} />
-        )}
-        {mode === "video" && phase === "in_call" && !hasVideo && agentState && (
-          <p className="mt-2 max-w-md text-center text-xs text-amber">{t.call.mockAvatar}</p>
-        )}
-        <p className="mt-4 text-lg font-semibold">{name}</p>
-        {phase === "in_call" || phase === "connecting" ? (
-          <p className="text-sm text-muted" aria-live="polite">
-            {muted ? t.call.muted : statusText}
-            {secondsLeft !== null && (
-              <span className="ml-2 tabular-nums">
-                · {formatTime(secondsLeft)} {t.call.timeLeft}
-              </span>
+      <main className="flex flex-1 flex-col gap-5 px-4 pb-6 pt-4 lg:px-6">
+        <section className="card-raised relative overflow-hidden">
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            className={`aspect-[3/4] w-full bg-black object-cover sm:aspect-video ${showVideo ? "" : "hidden"}`}
+          />
+          {!showVideo && (
+            <Stage
+              character={character}
+              name={kind === "eva" ? null : name}
+              active={phase === "in_call"}
+              speaking={agentState === "speaking"}
+            />
+          )}
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-5 pb-5 pt-16 text-center text-white">
+            <p className="font-serif text-2xl font-semibold">{name}</p>
+            {live ? (
+              <p
+                className="mt-1 flex items-center justify-center gap-2 text-sm text-white/80"
+                aria-live="polite"
+              >
+                {agentState === "speaking" && !muted && <Waveform />}
+                {muted ? t.call.muted : statusText}
+                {secondsLeft !== null && (
+                  <span className="tabular-nums">
+                    · {formatTime(secondsLeft)} {t.call.timeLeft}
+                  </span>
+                )}
+              </p>
+            ) : (
+              phase === "ended" && <p className="mt-1 text-sm text-white/80">{t.call.ended}</p>
             )}
+          </div>
+        </section>
+
+        {mode === "video" && phase === "in_call" && !hasVideo && agentState && (
+          <p className="text-center text-xs text-amber">{t.call.mockAvatar}</p>
+        )}
+
+        {error && (
+          <p role="alert" className="text-center text-sm text-danger">
+            {error}
           </p>
-        ) : (
-          phase === "ended" && <p className="text-sm text-muted">{t.call.ended}</p>
         )}
 
         {lines.length > 0 && (
-          <div className="mt-6 w-full max-w-md flex-1 space-y-2 overflow-y-auto">
+          <div className="card max-h-48 space-y-2 overflow-y-auto p-4">
             {lines.map((line) => (
               <p
                 key={line.id}
-                className={`text-[15px] leading-snug ${line.who === "user" ? "text-right text-white/80" : "text-cyan"} ${line.final ? "" : "opacity-70"}`}
+                className={`text-[15px] leading-snug ${line.who === "user" ? "text-right text-muted" : "text-text"} ${line.final ? "" : "opacity-70"}`}
               >
                 <span className="mr-1 text-[11px] text-muted">
                   {line.who === "user" ? t.call.you : name}
@@ -335,15 +361,12 @@ function VoiceCall() {
           </div>
         )}
 
-        {error && (
-          <p role="alert" className="mt-6 max-w-md text-center text-sm text-red-300">
-            {error}
-          </p>
-        )}
-
         {(phase === "idle" || phase === "ended") && (
-          <div className="mt-8 w-full max-w-md space-y-4">
-            <div className="grid grid-cols-2 gap-2 rounded-2xl bg-white/5 p-1" role="radiogroup">
+          <div className="space-y-4">
+            <div
+              className="grid grid-cols-2 gap-2 rounded-2xl bg-surface-strong p-1"
+              role="radiogroup"
+            >
               {(["voice", "video"] as const).map((m) => (
                 <button
                   key={m}
@@ -351,60 +374,61 @@ function VoiceCall() {
                   role="radio"
                   aria-checked={mode === m}
                   onClick={() => setMode(m)}
-                  className={`rounded-xl py-2 text-sm font-semibold ${mode === m ? "bg-white/15" : "text-muted"}`}
+                  className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold ${mode === m ? "bg-surface text-text shadow-sm" : "text-muted"}`}
                 >
+                  {m === "voice" ? <MicIcon size={16} /> : <VideoIcon size={16} />}
                   {m === "voice" ? t.call.modeVoice : t.call.modeVideo}
                 </button>
               ))}
             </div>
-            {kind !== "legacy" && (
-              <MediaPicker
-                mode={mode}
-                personaId={personaId ?? undefined}
-                personaName={character?.name}
-              />
-            )}
             <button
               type="button"
               onClick={start}
-              className="glow-ring flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-accent to-accent-2 py-4 text-lg font-semibold text-white"
+              className="btn-primary glow-ring flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-lg font-semibold"
             >
               {mode === "video" ? <VideoIcon /> : <MicIcon />}{" "}
               {phase === "ended" ? t.call.callAgain : t.call.start}
             </button>
             <p className="text-center text-xs text-muted">{t.call.startHint}</p>
-            {phase === "ended" && (
-              <Link
-                href={
-                  personaId
-                    ? `/chat?${kind === "legacy" ? "miras" : "karakter"}=${personaId}`
-                    : "/chat"
-                }
-                className="block text-center text-sm text-muted underline"
-              >
-                {t.call.backToChat}
-              </Link>
+            {kind !== "legacy" && (
+              <details className="card p-4">
+                <summary className="cursor-pointer text-sm font-semibold">
+                  {t.call.chooseMedia}
+                </summary>
+                <div className="mt-3">
+                  <MediaPicker
+                    mode={mode}
+                    personaId={personaId ?? undefined}
+                    personaName={character?.name}
+                  />
+                </div>
+              </details>
             )}
-            <LatencyBoard report={report} />
+            <details className="card p-4">
+              <summary className="cursor-pointer text-sm font-semibold">
+                {t.call.latencyTitle}
+              </summary>
+              <LatencyBoard report={report} />
+            </details>
           </div>
         )}
       </main>
 
       {phase === "in_call" && (
-        <footer className="sticky bottom-0 flex justify-center gap-6 border-t border-border bg-bg-0/85 px-3 pb-[max(16px,env(safe-area-inset-bottom))] pt-4 backdrop-blur-xl">
+        <footer className="sticky bottom-0 flex items-center justify-center gap-8 border-t border-border bg-bg-0/90 px-3 pb-[max(16px,env(safe-area-inset-bottom))] pt-4 backdrop-blur-xl">
           <button
             type="button"
             onClick={toggleMute}
             aria-label={muted ? t.call.unmute : t.call.mute}
-            className={`flex h-14 w-14 items-center justify-center rounded-full border border-border ${muted ? "bg-white text-bg-0" : "bg-white/10 text-white"}`}
+            className={`flex h-16 w-16 items-center justify-center rounded-full ${muted ? "border border-border bg-surface-strong text-text" : "btn-primary glow-ring"}`}
           >
-            {muted ? <MicOffIcon /> : <MicIcon />}
+            {muted ? <MicOffIcon size={26} /> : <MicIcon size={26} />}
           </button>
           <button
             type="button"
             onClick={() => void hangUp()}
             aria-label={t.call.hangUp}
-            className="flex h-14 w-14 items-center justify-center rounded-full bg-red-500 text-white"
+            className="flex h-14 w-14 items-center justify-center rounded-full bg-danger text-white"
           >
             <PhoneOffIcon />
           </button>
@@ -429,18 +453,54 @@ function formatTime(seconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-function Orb({ active, speaking }: { active: boolean; speaking: boolean }) {
+function Stage({
+  character,
+  name,
+  active,
+  speaking,
+}: {
+  character: ReturnType<typeof usePersonaParam>["character"];
+  // EVA için null: onun portresi gösterilir; Miras'ta adın baş harfi.
+  name: string | null;
+  active: boolean;
+  speaking: boolean;
+}) {
   return (
-    <div className="relative mt-6 flex h-40 w-40 items-center justify-center">
-      <span
-        className={`absolute inset-0 rounded-full bg-gradient-to-br from-accent to-accent-2 opacity-30 blur-2xl transition-transform duration-500 ${speaking ? "scale-125" : active ? "scale-100" : "scale-75"}`}
-      />
-      <span
-        className={`relative flex h-32 w-32 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-2 text-4xl font-bold transition-transform duration-300 ${speaking ? "scale-110" : "scale-100"}`}
-      >
-        E
-      </span>
+    <div className="relative aspect-[3/4] w-full sm:aspect-video">
+      {character ? (
+        <CharacterFace
+          id={character.id}
+          name={character.name}
+          hasFace={character.has_face}
+          className="absolute inset-0 h-full w-full text-6xl"
+        />
+      ) : name ? (
+        <span className="btn-primary absolute inset-0 flex items-center justify-center font-serif text-7xl">
+          {name.slice(0, 1).toUpperCase()}
+        </span>
+      ) : (
+        <EvaPortrait className="absolute inset-0" />
+      )}
+      {active && (
+        <span
+          className={`pointer-events-none absolute inset-0 rounded-[24px] ring-4 ring-inset transition-opacity duration-300 ${speaking ? "opacity-100 ring-accent/70" : "opacity-40 ring-accent/30"}`}
+        />
+      )}
     </div>
+  );
+}
+
+function Waveform() {
+  return (
+    <span className="flex h-4 items-center gap-[3px]" aria-hidden="true">
+      {[0.5, 0.9, 0.7, 1, 0.6].map((h, i) => (
+        <span
+          key={i}
+          className="wave-bar w-[3px] rounded-full bg-white"
+          style={{ height: `${h * 16}px`, animationDelay: `${i * 0.12}s` }}
+        />
+      ))}
+    </span>
   );
 }
 
@@ -456,9 +516,8 @@ function LatencyBoard({ report }: { report: LatencyReport | null }) {
   const e2e = report?.stages["e2e_ms"];
   const target = report?.targets_ms["e2e_ms"]?.["p50"] ?? 800;
   return (
-    <section className="card p-4">
-      <h2 className="text-sm font-semibold">{t.call.latencyTitle}</h2>
-      <p className="mt-0.5 text-xs text-muted">{t.call.latencyHint}</p>
+    <section className="mt-2">
+      <p className="text-xs text-muted">{t.call.latencyHint}</p>
       {!e2e || e2e.count === 0 ? (
         <p className="mt-3 text-xs text-muted">{t.call.latencyEmpty}</p>
       ) : (
@@ -478,7 +537,7 @@ function LatencyBoard({ report }: { report: LatencyReport | null }) {
               return (
                 <tr key={stage} className={stage === "e2e_ms" ? "font-semibold" : ""}>
                   <td className="py-0.5">{t.call.stages[stage]}</td>
-                  <td className={`text-right tabular-nums ${slow ? "text-red-300" : ""}`}>
+                  <td className={`text-right tabular-nums ${slow ? "text-danger" : ""}`}>
                     {fmtMs(s.p50)}
                   </td>
                   <td className="text-right tabular-nums">{fmtMs(s.p95)}</td>

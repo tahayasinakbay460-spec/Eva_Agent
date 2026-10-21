@@ -7,8 +7,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { AppShell, PageHeader } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
-import { ArrowLeft, HeartIcon, InfinityIcon, MicIcon, SendIcon } from "@/components/icons";
+import { HeartIcon, InfinityIcon, MicIcon, SendIcon } from "@/components/icons";
 import { Posthumous } from "@/components/legacy/Posthumous";
 import { DraftEditor } from "@/components/legacy/DraftEditor";
 import { Recipients, legacyError } from "@/components/legacy/Recipients";
@@ -39,7 +40,11 @@ export default function LegacyPage() {
   const { state, signedIn } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
   if (state.status !== "ready") return null;
-  return <Legacy />;
+  return (
+    <AppShell user={state.user}>
+      <Legacy />
+    </AppShell>
+  );
 }
 
 function Legacy() {
@@ -151,7 +156,7 @@ function Legacy() {
       {error && <ErrorText>{error}</ErrorText>}
       {notice && <p className="text-sm text-mint">{notice}</p>}
 
-      <div className="rounded-2xl bg-white/5 p-3">
+      <div className="rounded-2xl bg-surface-strong p-3">
         <h2 className="text-lg font-semibold">{t.foundationTitle}</h2>
         <p className="text-xs text-muted">{t.foundationHint}</p>
       </div>
@@ -203,7 +208,7 @@ function Legacy() {
         {persona.status === "not_enough_data" && (
           <p className="text-sm text-amber">{t.notEnoughData}</p>
         )}
-        {persona.status === "failed" && <p className="text-sm text-red-300">{t.synthesisFailed}</p>}
+        {persona.status === "failed" && <p className="text-sm text-danger">{t.synthesisFailed}</p>}
         <button
           type="button"
           disabled={pending}
@@ -237,14 +242,14 @@ function Legacy() {
           <div className="flex gap-2">
             <Link
               href={`/chat?miras=${persona.id}`}
-              className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-white/10 py-2 text-sm font-semibold"
+              className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-surface-strong py-2 text-sm font-semibold"
             >
               <SendIcon size={14} /> {t.previewChat}
             </Link>
             {mediaReady && (
               <Link
                 href={`/gorusme?miras=${persona.id}`}
-                className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-accent to-accent-2 py-2 text-sm font-semibold"
+                className="flex flex-1 items-center justify-center gap-1 rounded-xl btn-primary py-2 text-sm font-semibold"
               >
                 <MicIcon size={14} /> {t.previewCall}
               </Link>
@@ -297,17 +302,8 @@ function Legacy() {
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-dvh">
-      <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-border bg-bg-0/80 px-3 py-3 backdrop-blur-xl">
-        <Link
-          href="/profil"
-          aria-label="Geri"
-          className="rounded-full p-1 text-muted hover:text-white"
-        >
-          <ArrowLeft />
-        </Link>
-        <span className="flex-1 font-semibold">{t.title}</span>
-      </header>
+    <div className="flex-1 pb-6">
+      <PageHeader title={t.title} />
       <main className="mx-auto max-w-md space-y-5 px-4 py-5">{children}</main>
     </div>
   );
@@ -362,7 +358,7 @@ function Progress({ label, value, goal }: { label: string; value: number; goal: 
         </span>
       </div>
       <div
-        className="h-2 overflow-hidden rounded-full bg-white/10"
+        className="h-2 overflow-hidden rounded-full bg-surface-strong"
         role="progressbar"
         aria-label={label}
         aria-valuenow={pct}
@@ -370,7 +366,7 @@ function Progress({ label, value, goal }: { label: string; value: number; goal: 
         aria-valuemax={100}
       >
         <div
-          className={`h-full rounded-full ${pct >= 100 ? "bg-mint" : "bg-gradient-to-r from-accent to-accent-2"}`}
+          className={`h-full rounded-full ${pct >= 100 ? "bg-mint" : "btn-primary"}`}
           style={{ width: `${pct}%` }}
         />
       </div>

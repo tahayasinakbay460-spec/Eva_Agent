@@ -107,12 +107,14 @@ eva/
 │   └── tests/               # soft_authenticator.py: testler için yazılımsal passkey cihazı
 ├── frontend/                # Next.js (App Router, Tailwind v4) – mobil-öncelikli web
 │   └── src/
-│       ├── app/             # sayfalar: / (ana sayfa), /chat, /anilar, /gorusme (sesli/görüntülü),
-│       │                    # /profil, /profil/ses-yuz (rızalı kayıt), /yonetim (admin inceleme), /analiz,
+│       ├── app/             # sayfalar: / (ana sayfa), /chat, /anilar, /gorusme (sesli/görüntülü; ?mod=video),
+│       │                    # /profil (tema, çıkış), /profil/ses-yuz (rızalı kayıt), /yonetim (admin inceleme),
 │       │                    # /kesfet (karakterler; Karakterlerim'de 'Seninle paylaşılanlar'), /kesfet/yeni,
 │       │                    # /miras (sahip: temel + 'Yaşarken paylaş' + 'Vefat sonrası'), /miras/anahtar (alıcı);
 │       │                    # /chat ve /gorusme ?karakter=<id> ya da ?miras=<id> alır (hooks/usePersonaParam)
-│       ├── components/      # auth/, memories/, StepUpSheet (adım-yukarı penceresi), ui.tsx, BottomNav, icons
+│       ├── components/      # AppShell (geniş ekranda yan menü + üst çubuk, telefonda alt menü), EvaPortrait
+│       │                    # (public/eva.jpg yoksa siluet), auth/, memories/, StepUpSheet, ui.tsx, icons
+│       │                    # Tema: globals.css'te koyu + açık (krem) değişkenler, lib/theme.ts (data-theme)
 │       ├── hooks/           # useSession, useRecorder (mikrofon/kamera kaydı)
 │       ├── i18n/            # tr.ts (varsayılan), en.ts – UI metinleri koda gömülmez
 │       └── lib/             # api/ (openapi.json + üretilen schema.d.ts + client.ts), webauthn.ts, sse.ts

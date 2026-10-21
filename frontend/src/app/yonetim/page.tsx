@@ -6,10 +6,9 @@
  * (her açılış denetim kaydına yazılır), dört maddeyi tek tek işaretler ve karar verir.
  */
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { AppShell, PageHeader } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
-import { ArrowLeft } from "@/components/icons";
 import { DeathReportsReview } from "@/components/legacy/DeathReportsReview";
 import { StepUpCancelled, useStepUp } from "@/components/StepUpSheet";
 import { Checkbox, ErrorText } from "@/components/ui";
@@ -32,7 +31,11 @@ export default function Page() {
   const { state, signedIn } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
   if (state.status !== "ready") return null;
-  return <Review myId={state.user.id} />;
+  return (
+    <AppShell user={state.user}>
+      <Review myId={state.user.id} />
+    </AppShell>
+  );
 }
 
 function Review({ myId }: { myId: string }) {
@@ -64,17 +67,8 @@ function Review({ myId }: { myId: string }) {
   }, []);
 
   return (
-    <div className="min-h-dvh pb-10">
-      <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-border bg-bg-0/80 px-3 py-3 backdrop-blur-xl">
-        <Link
-          href="/profil"
-          aria-label="Geri"
-          className="rounded-full p-1 text-muted hover:text-white"
-        >
-          <ArrowLeft />
-        </Link>
-        <span className="font-semibold">{t.review.title}</span>
-      </header>
+    <div className="flex-1 pb-10">
+      <PageHeader title={t.review.title} back="/profil" />
       <main className="space-y-4 px-4 py-4">
         <p className="text-xs text-muted">{t.review.subtitle}</p>
         {notice && (
@@ -157,7 +151,7 @@ function ReviewCard({
       {mine && <p className="text-xs text-amber">{t.review.selfNote}</p>}
       <div>
         <p className="text-xs text-muted">{t.review.expected}</p>
-        <blockquote className="mt-1 rounded-xl bg-white/5 p-3 text-sm">
+        <blockquote className="mt-1 rounded-xl bg-surface-strong p-3 text-sm">
           {item.consent_sentence}
         </blockquote>
       </div>
@@ -216,7 +210,7 @@ function ReviewCard({
             .then(onDecided)
             .catch(() => undefined)
         }
-        className="w-full rounded-xl bg-mint/80 py-2.5 font-semibold text-bg-0 disabled:opacity-40"
+        className="w-full rounded-xl bg-mint/80 py-2.5 font-semibold text-on-accent disabled:opacity-40"
       >
         {t.review.approve}
       </button>
@@ -241,7 +235,7 @@ function ReviewCard({
               .then(onDecided)
               .catch(() => undefined)
           }
-          className="shrink-0 rounded-xl bg-red-500 px-4 py-2.5 text-sm font-semibold disabled:opacity-40"
+          className="shrink-0 rounded-xl bg-danger px-4 py-2.5 text-sm font-semibold disabled:opacity-40"
         >
           {t.review.reject}
         </button>

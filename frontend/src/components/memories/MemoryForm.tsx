@@ -62,7 +62,7 @@ export function MemoryForm({
             aria-checked={kind === value}
             onClick={() => setKind(value)}
             className={`flex-1 rounded-lg px-3 py-2 text-sm transition ${
-              kind === value ? "bg-white/15 font-semibold text-white" : "text-muted"
+              kind === value ? "bg-surface font-semibold text-text shadow-sm" : "text-muted"
             }`}
           >
             {value === "episode" ? t.kindEpisode : t.kindFact}
@@ -113,7 +113,7 @@ export function MemoryForm({
                   onClick={() => setEmotion(emotion === value ? null : value)}
                   className={`rounded-full border px-3 py-1 text-xs ${
                     emotion === value
-                      ? "border-accent bg-accent/20 text-white"
+                      ? "border-accent bg-accent/15 text-text"
                       : "border-border text-muted"
                   }`}
                 >

@@ -144,7 +144,7 @@ export function CharacterForm({
               className="h-20 w-20 rounded-2xl"
             />
           ) : (
-            <span className="flex h-20 w-20 items-center justify-center rounded-2xl bg-white/10 text-2xl font-semibold">
+            <span className="flex h-20 w-20 items-center justify-center rounded-2xl bg-surface-strong text-2xl font-semibold">
               {name.slice(0, 1).toUpperCase() || "?"}
             </span>
           )}
@@ -212,7 +212,7 @@ export function CharacterForm({
         onChange={setSpeakingStyle}
       />
 
-      <section className="space-y-2 rounded-2xl bg-white/5 p-3">
+      <section className="space-y-2 rounded-2xl bg-surface-strong p-3">
         <span className="text-sm text-muted">{t.exampleTitle}</span>
         <TextField
           label={t.exampleUser}

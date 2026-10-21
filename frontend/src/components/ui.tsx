@@ -49,7 +49,7 @@ export function PrimaryButton({
     <button
       type="button"
       {...props}
-      className="w-full rounded-xl bg-gradient-to-r from-accent to-accent-2 py-3 font-semibold text-white disabled:opacity-50"
+      className="w-full btn-primary rounded-xl py-3 font-semibold disabled:opacity-50"
     >
       {children}
     </button>
@@ -73,7 +73,7 @@ export function SecondaryButton({
 
 export function ErrorText({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="text-xs text-red-300">
+    <p role="alert" className="text-xs text-danger">
       {children}
     </p>
   );
@@ -82,7 +82,7 @@ export function ErrorText({ children }: { children: ReactNode }) {
 export function Heading({ title, body }: { title: string; body?: string }) {
   return (
     <div>
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      <h1 className="font-serif text-2xl font-semibold lg:text-3xl">{title}</h1>
       {body && <p className="mt-1 text-sm text-muted">{body}</p>}
     </div>
   );

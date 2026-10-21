@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { AppShell, PageHeader } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
 import { CharacterForm } from "@/components/characters/CharacterForm";
-import { ArrowLeft } from "@/components/icons";
 import { ErrorText } from "@/components/ui";
 import { useSession } from "@/hooks/useSession";
 import { messages } from "@/i18n";
@@ -18,9 +17,11 @@ export default function NewCharacterPage() {
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
   if (state.status !== "ready") return null;
   return (
-    <Suspense fallback={null}>
-      <CharacterEditor />
-    </Suspense>
+    <AppShell user={state.user}>
+      <Suspense fallback={null}>
+        <CharacterEditor />
+      </Suspense>
+    </AppShell>
   );
 }
 
@@ -51,17 +52,8 @@ function CharacterEditor() {
   }, [id]);
 
   return (
-    <div className="min-h-dvh">
-      <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-border bg-bg-0/80 px-3 py-3 backdrop-blur-xl">
-        <Link
-          href="/kesfet"
-          aria-label={t.back}
-          className="rounded-full p-1 text-muted hover:text-white"
-        >
-          <ArrowLeft />
-        </Link>
-        <span className="flex-1 font-semibold">{id ? t.editTitle : t.newTitle}</span>
-      </header>
+    <div className="flex-1 pb-6">
+      <PageHeader title={id ? t.editTitle : t.newTitle} back="/kesfet" />
       <main className="mx-auto max-w-md px-4 py-5">
         {error && <ErrorText>{error}</ErrorText>}
         {loaded && !error && (
