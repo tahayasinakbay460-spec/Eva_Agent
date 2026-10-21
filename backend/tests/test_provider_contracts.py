@@ -270,7 +270,7 @@ def test_repo_config_resolves_every_interface() -> None:
     assert registry.avatar("realtime").name == "mock"
     assert registry.avatar_enrollment().name == "mock"
     assert registry.embedding("memory").dimensions > 0
-    assert registry.moderation().name == "mock"
+    assert registry.moderation().name == "openai", "crisis classifier is on (falls back offline)"
     assert registry.messaging().name == "dev_mailbox", "local codes go to backend/dev_mailbox"
 
 

@@ -39,6 +39,25 @@ MEMORY_RETRIEVAL = _meter.create_histogram(
 )
 
 
+CRISIS = _meter.create_counter(
+    "eva.safety.crisis", description="Crisis signals by category and channel (no content)"
+)
+CRISIS_DEGRADED = _meter.create_counter(
+    "eva.safety.crisis_degraded",
+    description="Crisis checks where the classifier was late or failed (phrase list decided)",
+)
+
+
+def record_crisis(categories: frozenset[str], *, channel: str) -> None:
+    """Kriz olayı anonim sayılır (§11.6): yalnızca kategori ve kanal, kim/ne yazdı asla."""
+    for category in sorted(categories):
+        CRISIS.add(1, {"category": category, "channel": channel})
+
+
+def record_crisis_degraded(reason: str) -> None:
+    CRISIS_DEGRADED.add(1, {"reason": reason})
+
+
 def record_memory_retrieval(elapsed_ms: float, *, candidates: int) -> None:
     """Sohbet sırasında anı aramanın süresi (§4.4 hedef: p50 < 20 ms). İçerik kaydedilmez."""
     MEMORY_RETRIEVAL.record(elapsed_ms, {"candidates_bucket": _bucket(candidates)})

@@ -54,6 +54,8 @@ function Chat() {
   // Anıya çevrilmek üzere seçilen mesaj metni (pencere açıkken dolu).
   const [saving, setSaving] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  // Kriz bekçisi bir sinyal gördüyse yardım bandı bu konuşma boyunca açık kalır (§11.6).
+  const [crisis, setCrisis] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -136,6 +138,8 @@ function Chat() {
                     : m,
               ),
             );
+          } else if (ev.type === "crisis") {
+            setCrisis(true);
           } else if (ev.type === "delta") {
             setBubbles((b) =>
               b.map((m) =>
@@ -193,6 +197,7 @@ function Chat() {
     setConversationId(created.id);
     setBubbles([]);
     setError(null);
+    setCrisis(false);
   }
 
   const title = name || (kind === "legacy" ? t.legacy.genericName : "");
@@ -202,61 +207,64 @@ function Chat() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-bg-0/85 px-3 py-3 backdrop-blur-xl lg:px-6">
-        <Link
-          href="/"
-          aria-label={t.nav.back}
-          className="rounded-full p-1 text-muted hover:text-text lg:hidden"
-        >
-          <ArrowLeft />
-        </Link>
-        <span className="relative shrink-0">
-          {character ? (
-            <CharacterFace
-              id={character.id}
-              name={character.name}
-              hasFace={character.has_face}
-              className="h-11 w-11 rounded-full text-sm"
-            />
-          ) : (
-            <EvaPortrait className="h-11 w-11 rounded-full" />
-          )}
-          <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-bg-0 bg-mint" />
-        </span>
-        <span className="ml-1 min-w-0 flex-1 leading-tight">
-          <span className="block truncate font-serif text-lg font-semibold">{title}</span>
-          <span className="text-xs text-mint">{streaming ? t.chat.typing : t.chat.online}</span>
-        </span>
-        {/* Her zaman görünen "AI simülasyonu" rozeti (CLAUDE.md §7): yapay zekâ bildirimi diyalogda değil, arayüzde yapılır. */}
-        <span className="hidden rounded-full border border-amber/40 bg-amber/10 px-2 py-0.5 text-[10px] font-medium text-amber sm:inline">
+      <div className="sticky top-0 z-10">
+        <header className="flex items-center gap-2 border-b border-border bg-bg-0/85 px-3 py-3 backdrop-blur-xl lg:px-6">
+          <Link
+            href="/"
+            aria-label={t.nav.back}
+            className="rounded-full p-1 text-muted hover:text-text lg:hidden"
+          >
+            <ArrowLeft />
+          </Link>
+          <span className="relative shrink-0">
+            {character ? (
+              <CharacterFace
+                id={character.id}
+                name={character.name}
+                hasFace={character.has_face}
+                className="h-11 w-11 rounded-full text-sm"
+              />
+            ) : (
+              <EvaPortrait className="h-11 w-11 rounded-full" />
+            )}
+            <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-bg-0 bg-mint" />
+          </span>
+          <span className="ml-1 min-w-0 flex-1 leading-tight">
+            <span className="block truncate font-serif text-lg font-semibold">{title}</span>
+            <span className="text-xs text-mint">{streaming ? t.chat.typing : t.chat.online}</span>
+          </span>
+          {/* Her zaman görünen "AI simülasyonu" rozeti (CLAUDE.md §7): yapay zekâ bildirimi diyalogda değil, arayüzde yapılır. */}
+          <span className="hidden rounded-full border border-amber/40 bg-amber/10 px-2 py-0.5 text-[10px] font-medium text-amber sm:inline">
+            {t.app.aiBadge}
+          </span>
+          <Link
+            href={callHref}
+            aria-label={t.call.title}
+            className="rounded-full p-2 text-muted hover:bg-surface-strong hover:text-text"
+          >
+            <PhoneIcon size={20} />
+          </Link>
+          <Link
+            href={videoHref}
+            aria-label={t.call.titleVideo}
+            className="rounded-full p-2 text-muted hover:bg-surface-strong hover:text-text"
+          >
+            <VideoIcon size={20} />
+          </Link>
+          <button
+            onClick={startNew}
+            title={t.chat.newConversation}
+            aria-label={t.chat.newConversation}
+            className="rounded-full p-2 text-muted hover:bg-surface-strong hover:text-text"
+          >
+            <PlusIcon size={20} />
+          </button>
+        </header>
+        <p className="border-b border-border bg-amber/10 px-4 py-1 text-center text-[11px] text-amber sm:hidden">
           {t.app.aiBadge}
-        </span>
-        <Link
-          href={callHref}
-          aria-label={t.call.title}
-          className="rounded-full p-2 text-muted hover:bg-surface-strong hover:text-text"
-        >
-          <PhoneIcon size={20} />
-        </Link>
-        <Link
-          href={videoHref}
-          aria-label={t.call.titleVideo}
-          className="rounded-full p-2 text-muted hover:bg-surface-strong hover:text-text"
-        >
-          <VideoIcon size={20} />
-        </Link>
-        <button
-          onClick={startNew}
-          title={t.chat.newConversation}
-          aria-label={t.chat.newConversation}
-          className="rounded-full p-2 text-muted hover:bg-surface-strong hover:text-text"
-        >
-          <PlusIcon size={20} />
-        </button>
-      </header>
-      <p className="border-b border-border bg-amber/10 px-4 py-1 text-center text-[11px] text-amber sm:hidden">
-        {t.app.aiBadge}
-      </p>
+        </p>
+        {crisis && <CrisisBanner />}
+      </div>
 
       <main className="flex-1 space-y-3 px-4 py-5 lg:px-6">
         {bubbles.length === 0 && (
@@ -336,6 +344,28 @@ function Chat() {
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** Kriz anında görünen, kapatılamayan yardım bandı. Persona ne derse desin ürün katmanı
+ * gerçek yardımı gösterir; numara ülkeye göre i18n'den gelir. */
+function CrisisBanner() {
+  return (
+    <div
+      role="alert"
+      className="flex items-center gap-3 border-b border-danger/30 bg-surface px-4 py-3 lg:px-6"
+    >
+      <span className="min-w-0 flex-1 text-sm leading-snug">
+        <span className="block font-semibold">{t.crisis.title}</span>
+        <span className="block text-muted">{t.crisis.body}</span>
+      </span>
+      <a
+        href={`tel:${t.crisis.number}`}
+        className="flex shrink-0 items-center gap-2 rounded-full bg-danger px-4 py-2 text-sm font-semibold text-white"
+      >
+        <PhoneIcon size={16} /> {t.crisis.call}
+      </a>
     </div>
   );
 }

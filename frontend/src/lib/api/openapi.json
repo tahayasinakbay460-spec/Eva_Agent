@@ -2189,7 +2189,7 @@
         },
         "responses": {
           "200": {
-            "description": "SSE stream. Events: message_start (SSEMessageStart), delta (SSEDelta), done (SSEDone), error (SSEError).",
+            "description": "SSE stream. Events: message_start (SSEMessageStart), crisis (SSECrisis), delta (SSEDelta), done (SSEDone), error (SSEError).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6158,6 +6158,28 @@
         ],
         "title": "RejectRequest"
       },
+      "SSECrisis": {
+        "properties": {
+          "categories": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "self_harm",
+                "abuse",
+                "medical_emergency"
+              ]
+            },
+            "type": "array",
+            "title": "Categories"
+          }
+        },
+        "type": "object",
+        "required": [
+          "categories"
+        ],
+        "title": "SSECrisis",
+        "description": "Kriz bekçisi bir sinyal gördü; istemci yardım bandını (112) gösterir. İçerik taşımaz."
+      },
       "SSEDelta": {
         "properties": {
           "text": {
@@ -6206,6 +6228,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/SSEMessageStart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "crisis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SSECrisis"
               },
               {
                 "type": "null"

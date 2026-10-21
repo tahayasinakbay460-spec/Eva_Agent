@@ -46,6 +46,12 @@ class SSEMessageStart(BaseModel):
     assistant_message_id: uuid.UUID
 
 
+class SSECrisis(BaseModel):
+    """Kriz bekçisi bir sinyal gördü; istemci yardım bandını (112) gösterir. İçerik taşımaz."""
+
+    categories: list[Literal["self_harm", "abuse", "medical_emergency"]]
+
+
 class SSEDelta(BaseModel):
     text: str
 
@@ -66,6 +72,7 @@ class SSEEnvelope(BaseModel):
     tiplerini alsın. Her olayın ``data`` alanında bunlardan tam olarak biri bulunur."""
 
     message_start: SSEMessageStart | None = None
+    crisis: SSECrisis | None = None
     delta: SSEDelta | None = None
     done: SSEDone | None = None
     error: SSEError | None = None

@@ -162,6 +162,12 @@ export const tr = {
     sidebarNote: "Seni tanıyan, hatırlayan bir dost.",
     back: "Geri",
   },
+  crisis: {
+    title: "Yalnız değilsin.",
+    body: "Zor bir an yaşıyorsan güvendiğin biriyle konuş. Acil bir durumdaysan hemen 112'yi ara.",
+    number: "112",
+    call: "112'yi ara",
+  },
   chat: {
     starters: ["Bugün nasıl geçti, anlatayım", "Biraz moral lazım", "Bana bir soru sor"],
     notAvailable: "Bu sohbet artık açık değil (Miras erişimi kapatılmış olabilir).",

@@ -32,6 +32,7 @@ from app.providers.base import (
 )
 from app.providers.registry import ProviderRegistry
 from app.services import legacy_service, memory_extraction, memory_retrieval, persona_service
+from app.services.crisis import NO_CRISIS, CrisisGuard, CrisisSignal
 
 # --- iletim katmanına (SSE router'ı) gönderilen olaylar --------------------------
 
@@ -60,7 +61,14 @@ class Error:
     retryable: bool
 
 
-ChatEvent = MessageStart | Delta | Done | Error
+@dataclass(frozen=True, slots=True)
+class CrisisNotice:
+    """Kriz bekçisi bir sinyal gördü: ekran yardım bandını göstersin (§11.6)."""
+
+    categories: frozenset[str]
+
+
+ChatEvent = MessageStart | CrisisNotice | Delta | Done | Error
 
 
 class ConversationNotFoundError(LookupError):
@@ -74,6 +82,7 @@ class ChatService:
         self._registry = registry
         self._compiler = compiler
         self._settings = settings
+        self.crisis = CrisisGuard(registry, timeout_s=settings.crisis_check_timeout_s)
 
     # --- konuşmalar ----------------------------------------------------------------
 
@@ -180,12 +189,19 @@ class ChatService:
         assistant_id = new_id()
         yield MessageStart(user_msg.id, assistant_id)
 
-        # Sıcak yoldaki tek hafıza sorgusu (§4.3): mesaja göre ilgili anılar.
-        memories = await memory_retrieval.retrieve(
-            db, user_id=user.id, persona_id=persona_row.id, query_text=content
+        # Sıcak yoldaki tek hafıza sorgusu (§4.3) ve kriz kontrolü (§11.6) aynı anda çalışır;
+        # kriz kontrolü süre sınırlı olduğu için cevabı en fazla o kadar geciktirebilir.
+        recent = [m.content for m in history if m.role == "user"]
+        memories, crisis = await asyncio.gather(
+            memory_retrieval.retrieve(
+                db, user_id=user.id, persona_id=persona_row.id, query_text=content
+            ),
+            self.crisis.check(content, key=str(conversation.id), recent=recent, channel="text"),
         )
+        if crisis.active:
+            yield CrisisNotice(crisis.categories)
         request = self.build_request(
-            persona_row, user, history, content, memories, definition=definition
+            persona_row, user, history, content, memories, definition=definition, crisis=crisis
         )
         provider, feature_cfg = self._registry.llm("chat")
         timer = TurnTimer(provider=provider.name, model=feature_cfg.model)
@@ -222,6 +238,11 @@ class ChatService:
 
         await self._save_assistant(db, conversation, assistant_id, user_created_at, parts, False)
         record_turn(timer, outcome="ok", stop_reason=stop_reason, output_tokens=output_tokens)
+        # Sınıflandırıcı cevap başlarken yetişmediyse sonucu şimdi gelebilir: kriz görürse ekran
+        # yardım bandını göstersin (sonraki turlar zaten kriz modunda üretilir).
+        late = await self.crisis.late_categories(crisis)
+        if late:
+            yield CrisisNotice(crisis.categories | late)
         yield Done(assistant_id, stop_reason, interrupted)
 
     # --- yardımcılar ---------------------------------------------------------------
@@ -274,6 +295,7 @@ class ChatService:
         feature: str = "chat",
         channel: Channel = "text",
         definition: PersonaDefinition | None = None,
+        crisis: CrisisSignal = NO_CRISIS,
     ) -> LLMRequest:
         """Persona + ilişki + anılar + geçmiş + yeni mesaj -> LLM isteği. Sesli görüşme de
         aynı yolu kullanır (``feature="realtime"``, ``channel="voice"``)."""
@@ -281,7 +303,11 @@ class ChatService:
             definition = persona_service.definition_of(persona_row)
         relationship = RelationshipState(stage="introduction", user_display_name=user.display_name)
         prompt = self._compiler.compile(
-            definition, relationship=relationship, retrieved_memories=memories, channel=channel
+            definition,
+            relationship=relationship,
+            retrieved_memories=memories,
+            channel=channel,
+            crisis=sorted(crisis.categories),
         )
         _, feature_cfg = self._registry.llm(feature)
         turns = [(m.role, m.content) for m in history]

@@ -72,11 +72,16 @@ class Settings(BaseSettings):
     llm_provider_override: str | None = None
     # E-posta/SMS adaptörünü zorlar (testler "mock" kullanır; dev varsayılanı providers.yaml'da).
     messaging_provider_override: str | None = None
+    # Kriz/güvenlik sınıflandırıcısını zorlar (testler "mock" kullanır; ağa çıkılmaz).
+    moderation_provider_override: str | None = None
 
     session_ttl_hours: int = 24 * 7
     # Sohbet bu kadar saniye sessiz kalınca konuşmadan anı çıkarılır (§6.2).
     memory_extract_idle_s: int = 600
     chat_history_turns: int = 20
+    # Kriz kontrolünün (§11.6) uzak sınıflandırıcıyı cevaptan önce en fazla bu kadar beklemesi.
+    # Yetişmezse cevap yerel ifade listesiyle başlar, sınıflandırıcı arkada biter (services/crisis).
+    crisis_check_timeout_s: float = 0.25
 
     # WebAuthn "relying party" = passkey'lerin güvendiği site, yani biz (ADR 0002). RP ID,
     # passkey'lerin bağlandığı alan adıdır; prod'da değişirse kayıtlı tüm passkey'ler bozulur.

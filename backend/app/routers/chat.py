@@ -19,6 +19,7 @@ from app.schemas.chat import (
     ConversationOut,
     MessageOut,
     SendMessageRequest,
+    SSECrisis,
     SSEDelta,
     SSEDone,
     SSEEnvelope,
@@ -29,6 +30,7 @@ from app.services import legacy_service, persona_service
 from app.services.chat_service import (
     ChatService,
     ConversationNotFoundError,
+    CrisisNotice,
     Delta,
     Done,
     Error,
@@ -119,8 +121,8 @@ def _sse(event: str, payload: BaseModel) -> str:
                 "text/event-stream": {"schema": {"$ref": "#/components/schemas/SSEEnvelope"}}
             },
             "description": (
-                "SSE stream. Events: message_start (SSEMessageStart), delta (SSEDelta), "
-                "done (SSEDone), error (SSEError)."
+                "SSE stream. Events: message_start (SSEMessageStart), crisis (SSECrisis), "
+                "delta (SSEDelta), done (SSEDone), error (SSEError)."
             ),
         }
     },
@@ -155,6 +157,11 @@ async def send_message(
                             user_message_id=ev.user_message_id,
                             assistant_message_id=ev.assistant_message_id,
                         ),
+                    )
+                elif isinstance(ev, CrisisNotice):
+                    yield _sse(
+                        "crisis",
+                        SSECrisis.model_validate({"categories": sorted(ev.categories)}),
                     )
                 elif isinstance(ev, Delta):
                     yield _sse("delta", SSEDelta(text=ev.text))

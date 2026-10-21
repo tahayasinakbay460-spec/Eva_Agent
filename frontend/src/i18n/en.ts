@@ -164,6 +164,12 @@ export const en: Messages = {
     sidebarNote: "A friend who knows and remembers you.",
     back: "Back",
   },
+  crisis: {
+    title: "You're not alone.",
+    body: "If things are hard, talk to someone you trust. If you're in danger, call 112 right now.",
+    number: "112",
+    call: "Call 112",
+  },
   chat: {
     starters: ["Let me tell you about my day", "I could use a pick-me-up", "Ask me something"],
     notAvailable: "This conversation is no longer available (Legacy access may have been closed).",

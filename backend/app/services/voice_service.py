@@ -14,6 +14,7 @@
 Sıcak yol kuralı aynı: bir geçmiş okuma, bir hafıza sorgusu, bir LLM akışı (§2.7).
 """
 
+import asyncio
 import json
 import secrets
 import statistics
@@ -54,6 +55,7 @@ from app.services import (
     persona_service,
 )
 from app.services.chat_service import ChatService
+from app.services.crisis import NO_CRISIS
 from app.storage.encrypted import EncryptedStore
 
 CallMode = Literal["voice", "video"]
@@ -498,13 +500,19 @@ class CallTurns:
             else:
                 history = [m for m in history if m.id != already.id]
             content = user_text
-        memories = (
-            await memory_retrieval.retrieve(
-                db, user_id=user.id, persona_id=persona.id, query_text=user_text
+        memories: list[str] = []
+        crisis = NO_CRISIS
+        if user_text:
+            # Metin sohbetindeki gibi: anı araması ve kriz kontrolü (§11.6) aynı anda.
+            recent = [m.content for m in history if m.role == "user"]
+            memories, crisis = await asyncio.gather(
+                memory_retrieval.retrieve(
+                    db, user_id=user.id, persona_id=persona.id, query_text=user_text
+                ),
+                self._chat.crisis.check(
+                    user_text, key=str(conversation.id), recent=recent, channel="voice"
+                ),
             )
-            if user_text
-            else []
-        )
         definition = await legacy_service.prompt_definition(db, persona, user)
         return self._chat.build_request(
             persona,
@@ -515,6 +523,7 @@ class CallTurns:
             feature="realtime",
             channel="voice",
             definition=definition,
+            crisis=crisis,
         )
 
     async def save_reply(

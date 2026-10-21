@@ -36,6 +36,7 @@ def make_settings(tmp_path: Path, **overrides: Any) -> Settings:
         "database_url": TEST_DATABASE_URL or f"sqlite+aiosqlite:///{tmp_path / 'test.db'}",
         "llm_provider_override": "mock",
         "messaging_provider_override": "mock",
+        "moderation_provider_override": "mock",
         "cors_origins": ["http://localhost:3000"],
         "storage_dir": tmp_path / "storage",
         "dev_master_key_file": tmp_path / "dev_master_key",

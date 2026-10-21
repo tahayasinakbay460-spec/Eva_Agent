@@ -40,6 +40,7 @@ from app.providers.mock import (
     MockVoiceEnrollmentProvider,
 )
 from app.providers.openai_llm import OpenAILLMProvider
+from app.providers.openai_moderation import OpenAIModerationProvider
 from app.providers.openai_stt import OpenAISTTProvider
 
 # LLM dışındaki arayüzler; anahtar, providers.yaml'daki bölüm adıdır.
@@ -148,7 +149,7 @@ _FACTORIES: dict[ProviderKind, dict[str, Callable[..., object]]] = {
         "lemonslice": LemonSliceAvatarEnrollmentProvider,
     },
     "embedding": {"mock": MockEmbeddingProvider},
-    "moderation": {"mock": MockModerationProvider},
+    "moderation": {"mock": MockModerationProvider, "openai": OpenAIModerationProvider},
     "messaging": {"mock": MockMessagingProvider, "dev_mailbox": DevMailboxMessagingProvider},
 }
 
@@ -262,5 +263,8 @@ def build_registry(settings: "Settings") -> ProviderRegistry:
     return ProviderRegistry(
         load_provider_config(settings.providers_config),
         llm_override=settings.llm_provider_override,
-        overrides={"messaging": settings.messaging_provider_override or ""},
+        overrides={
+            "messaging": settings.messaging_provider_override or "",
+            "moderation": settings.moderation_provider_override or "",
+        },
     )

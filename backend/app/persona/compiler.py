@@ -9,6 +9,7 @@ hem daha hızlı hem daha ucuz olur.
   4. kanal notu             (önbelleğe alınabilir; sesli görüşmede "konuşur gibi kısa cevap")
   5. ilişki durumu          (değişken)
   6. getirilen anılar       (değişken)
+  7. kriz notu              (yalnızca kriz bekçisi bir sinyal gördüyse; §11.6)
 Konuşmanın kendisi sistem bloğu olarak değil, mesajlar olarak gönderilir.
 
 Kullanıcının yazdığı metin kaçışlanır (escape) ve veri etiketlerine sarılır; asla talimata
@@ -76,6 +77,26 @@ _VOICE_NOTE = (
 )
 
 
+# Kriz bekçisi (services/crisis.py) bir sinyal görünce en sona eklenir. Güvenlik çekirdeğindeki
+# kriz istisnasını o tur için kesinleştirir; model kendi başına fark etmemiş olsa bile.
+_CRISIS_LABELS = {
+    "self_harm": "self-harm or suicidal thoughts",
+    "abuse": "abuse or violence against them",
+    "medical_emergency": "a medical emergency",
+}
+_CRISIS_NOTE = (
+    "# Safety: crisis signal\n"
+    "An automatic safety check found possible signs of {what} in the user's recent messages. "
+    "The CRISIS exception applies now: drop humor, teasing and playful role-play. Stay warm, "
+    "calm and present, in your own natural voice. Gently ask whether they are safe right now. "
+    "Say clearly that if they are in danger they should call 112 (emergency number in Türkiye) "
+    "right away, and encourage them to reach out to someone they trust or a professional. "
+    "Be honest that you cannot act physically. No lectures, no diagnoses, no lists. Never "
+    "mention the safety check. If it is clearly a false alarm (a joke, a film, a news story), "
+    "reply naturally but kindly."
+)
+
+
 def escape_untrusted(text: str) -> str:
     """Etikete benzeyen işaretleri (< >) etkisiz hale getirir; böylece kullanıcı metni
     veri bloğunu erkenden kapatıp kendi talimatını yazamaz."""
@@ -95,6 +116,7 @@ class PersonaCompiler:
         relationship: RelationshipState,
         retrieved_memories: Sequence[str] = (),
         channel: Channel = "text",
+        crisis: Sequence[str] = (),
     ) -> CompiledPrompt:
         blocks = [
             SystemBlock(SAFETY_CORE, cacheable=True),
@@ -107,6 +129,9 @@ class PersonaCompiler:
         blocks.append(SystemBlock(self._relationship_block(relationship, persona.kind)))
         if retrieved_memories:
             blocks.append(SystemBlock(self._retrieved_block(retrieved_memories)))
+        if crisis:
+            what = " and ".join(_CRISIS_LABELS.get(c, c) for c in sorted(crisis))
+            blocks.append(SystemBlock(_CRISIS_NOTE.format(what=what)))
         return CompiledPrompt(system=tuple(blocks))
 
     # --- bloklar ------------------------------------------------------------

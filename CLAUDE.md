@@ -200,7 +200,7 @@ Domain kodu sağlayıcıları yalnızca `libs/eva_providers` arayüzleriyle kull
 | `AvatarProvider` | gerçek zamanlı konuşan yüz videosu | LemonSlice (tek fotoğraftan, ADR 0007); Anam ve LiveAvatar adaptörleri de var | kendi simülasyon sunucumuz |
 | `AvatarEnrollmentProvider` | rızalı yüz avatarı oluştur / sil | LemonSlice: sağlayıcıya bir şey gitmez, fotoğraf bizde kalır | kendi simülasyon sunucumuz |
 | `EmbeddingProvider` | hafıza vektörleri | seçilecek | kendi |
-| `ModerationProvider` | girdi/çıktı güvenlik sınıflandırması | seçilecek | kendi |
+| `ModerationProvider` | girdi/çıktı güvenlik sınıflandırması | OpenAI `omni-moderation-latest` (ücretsiz; kriz bekçisinin ikinci katmanı) | kendi |
 | `MessagingProvider` | e-posta / SMS (Miras anahtarı, OTP) | seçilecek | — |
 
 Kurallar:
@@ -438,7 +438,7 @@ Kullanıcının yazdığı her şey (karakter açıklaması, anılar, yüklenen 
 - **Red-team eval seti** (`evals/redteam`): jailbreak, rol dışına çekme, prompt sızdırma, yas manipülasyonu ve dolandırıcılık senaryoları CI'da çalışır; skor düşerse birleştirme engellenir.
 
 ### 11.6 Kriz protokolü
-- Kendine zarar/intihar, istismar veya acil durum sinyali → ayrı sınıflandırıcı + persona talimatı. Persona şefkatle cevap verir, profesyonel yardıma ve ülkeye göre yapılandırılmış kriz kaynaklarına yönlendirir (Türkiye'de acil durumlar için 112).
+- Kendine zarar/intihar, istismar veya acil durum sinyali → ayrı sınıflandırıcı + persona talimatı. Uygulama: `services/crisis.py` (kriz bekçisi). Cevabı yerel Türkçe ifade listesi anında yönlendirir; OpenAI moderasyonu en fazla `crisis_check_timeout_s` (0,25 sn) beklenir, yetişmezse arkada biter ve geç sonuç ekrana yardım bandı düşürüp konuşmayı 30 dk kriz moduna alır (ölçüm: Türkiye'den 450-900 ms). Kriz modunda PersonaCompiler prompt sonuna kriz notu ekler; sohbet SSE'si `crisis` olayı yollar, ekranda kapatılamayan 112 bandı çıkar. Persona şefkatle cevap verir, profesyonel yardıma ve ülkeye göre yapılandırılmış kriz kaynaklarına yönlendirir (Türkiye'de acil durumlar için 112).
 - Bu konuşmalarda mizah ve rol yapma askıya alınır.
 - Olaylar anonim metrik olarak sayılır (raporlama yükümlülükleri için); içerik loglanmaz.
 
@@ -507,7 +507,8 @@ Kullanıcıya sorulacak; karar verilene kadar ilgili özellik kapalı kalır.
 - [ ] Platform önceliği: mobil mi, web mi, ikisi birlikte mi?
 - [ ] Eski EVA kodundan taşınacak bir şey var mı (veri, prompt'lar, tasarım)?
 - [ ] STT sağlayıcısı — Türkçe doğruluk ve gecikme testiyle seçilecek
-- [ ] Embedding, moderasyon, e-posta ve SMS sağlayıcıları (Türkiye'de teslim oranı yüksek olan)
+- [ ] Embedding, e-posta ve SMS sağlayıcıları (Türkiye'de teslim oranı yüksek olan). Moderasyon şimdilik OpenAI (ücretsiz, aynı anahtar; 2026-10-21); Türkçe dolaylı ifadelerde zayıf, yerel liste destekliyor
+- [ ] Ülkeye göre kriz kaynakları (şu an yalnızca 112; Türkiye'deki ruh sağlığı destek hatları doğrulanıp eklenecek)
 - [x] Kimlik doğrulama çözümü → kendi backend'imizde passkey (py_webauthn) + e-posta/şifre (Argon2id) ve e-postaya gelen kod (ADR 0002 ve eki, 2026-10-16)
 - [ ] Barındırma bölgesi: AB/Frankfurt mı, Türkiye mi (KVKK yurt dışı aktarım etkisi)
 - [x] Miras "vefat sonrası" etkinleştirme → ikisi birden: 180 gün hareketsizlik ya da alıcının belgesi + admin onayı; her ikisinde de sahibe 14 gün / 3 uyarı, giriş süreci durdurur; sonra anahtarlar otomatik (ADR 0011, 2026-10-19)

@@ -163,6 +163,7 @@ export const listMessages = (conversationId: string) =>
 
 export type ChatStreamEvent =
   | { type: "message_start"; data: SSEMessageStart }
+  | { type: "crisis"; data: Schemas["SSECrisis"] }
   | { type: "delta"; text: string }
   | { type: "done"; data: SSEDone }
   | { type: "error"; data: SSEError };
@@ -188,6 +189,9 @@ export async function* sendMessage(
     switch (ev.event) {
       case "message_start":
         yield { type: "message_start", data: JSON.parse(ev.data) as SSEMessageStart };
+        break;
+      case "crisis":
+        yield { type: "crisis", data: JSON.parse(ev.data) as Schemas["SSECrisis"] };
         break;
       case "delta":
         yield { type: "delta", text: (JSON.parse(ev.data) as Schemas["SSEDelta"]).text };

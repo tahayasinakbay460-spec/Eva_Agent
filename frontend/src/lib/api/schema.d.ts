@@ -2271,6 +2271,14 @@ export interface components {
              */
             reason: "not_adult" | "different_person" | "code_mismatch" | "poor_quality" | "not_consenting" | "other";
         };
+        /**
+         * SSECrisis
+         * @description Kriz bekçisi bir sinyal gördü; istemci yardım bandını (112) gösterir. İçerik taşımaz.
+         */
+        SSECrisis: {
+            /** Categories */
+            categories: ("self_harm" | "abuse" | "medical_emergency")[];
+        };
         /** SSEDelta */
         SSEDelta: {
             /** Text */
@@ -2298,6 +2306,7 @@ export interface components {
          */
         SSEEnvelope: {
             message_start?: components["schemas"]["SSEMessageStart"] | null;
+            crisis?: components["schemas"]["SSECrisis"] | null;
             delta?: components["schemas"]["SSEDelta"] | null;
             done?: components["schemas"]["SSEDone"] | null;
             error?: components["schemas"]["SSEError"] | null;
@@ -4059,7 +4068,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description SSE stream. Events: message_start (SSEMessageStart), delta (SSEDelta), done (SSEDone), error (SSEError). */
+            /** @description SSE stream. Events: message_start (SSEMessageStart), crisis (SSECrisis), delta (SSEDelta), done (SSEDone), error (SSEError). */
             200: {
                 headers: {
                     [name: string]: unknown;
