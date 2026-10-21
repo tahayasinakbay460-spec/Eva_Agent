@@ -165,6 +165,27 @@ export const en: Messages = {
     sidebarNote: "A friend who knows and remembers you.",
     back: "Back",
   },
+  friendship: {
+    kicker: "Your friendship with EVA",
+    stages: {
+      introduction: "Just met",
+      acquaintance: "Acquaintances",
+      close: "Close friends",
+      best_friend: "Best friends",
+    },
+    descriptions: {
+      introduction:
+        "EVA is getting to know you; she asks more questions and keeps the teasing light.",
+      acquaintance: "EVA knows you a bit; she naturally refers back to what you've told her.",
+      close: "You get along well: warmer, funnier, with callbacks to shared moments.",
+      best_friend: "Fully at ease: inside jokes, and honest pushback when you need it.",
+    },
+    toNext: "To become {stage}:",
+    messages: "Messages",
+    days: "Days you talked",
+    memories: "Memories you shared",
+    note: "It grows as you talk; friendship never goes backwards.",
+  },
   history: {
     title: "Past conversations",
     searchPlaceholder: "Search conversations…",

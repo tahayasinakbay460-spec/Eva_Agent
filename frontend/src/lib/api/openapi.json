@@ -856,6 +856,55 @@
         ]
       }
     },
+    "/personas/{persona_id}/relationship": {
+      "get": {
+        "tags": [
+          "personas"
+        ],
+        "summary": "Relationship",
+        "description": "Bu personayla arkadaşlığın nerede olduğu. Yalnızca görebildiği personalar için.",
+        "operationId": "relationship_personas__persona_id__relationship_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "persona_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Persona Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationshipOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/characters": {
       "get": {
         "tags": [
@@ -6564,6 +6613,82 @@
           "reason"
         ],
         "title": "RejectRequest"
+      },
+      "RelationshipCounts": {
+        "properties": {
+          "messages": {
+            "type": "integer",
+            "title": "Messages"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "memories": {
+            "type": "integer",
+            "title": "Memories"
+          }
+        },
+        "type": "object",
+        "required": [
+          "messages",
+          "days",
+          "memories"
+        ],
+        "title": "RelationshipCounts"
+      },
+      "RelationshipOut": {
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "introduction",
+              "acquaintance",
+              "close",
+              "best_friend"
+            ],
+            "title": "Stage"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RelationshipCounts"
+          },
+          "next_stage": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "introduction",
+                  "acquaintance",
+                  "close",
+                  "best_friend"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Stage"
+          },
+          "next_needs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RelationshipCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage",
+          "counts",
+          "next_stage",
+          "next_needs"
+        ],
+        "title": "RelationshipOut",
+        "description": "Kullanıcı ile personanın ilişki evresi (§5.2) ve bir sonraki evreye ne kaldığı."
       },
       "SSECrisis": {
         "properties": {

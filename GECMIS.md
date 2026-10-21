@@ -4,6 +4,31 @@ Ne yaptık, nerede kaldık, nasıl çalıştırılır. Her oturum sonunda günce
 
 ---
 
+## 21 Ekim 2026 (9. oturum, ikinci kısım) — Güvenlik açıkları ve ürün iyileştirmeleri
+
+Senin isteğin: hukuk kısmı sonra; önce güvenlik açıkları, sonra ürün tarafı.
+
+### Güvenlik
+1. **Giriş anahtarı artık JavaScript'in okuyamadığı güvenli çerezde.** Eskiden tarayıcı belleğindeydi; sitede bir açık olsa çalınabilirdi. Artık 15 dakikalık kısa bir anahtar ve her kullanımda değişen bir yenileme anahtarı var. Eski yenileme anahtarı tekrar kullanılırsa (çalınma işareti) oturum hemen kapanıyor. Tarayıcıda denendi: sayfa çerezi göremiyor.
+2. **Sahte istek koruması (CSRF):** başka bir site senin adına EVA'ya istek gönderemiyor.
+3. **Cihazlarım (Profil):** hangi cihazlarda girişli olduğunu görürsün, istediğinden ya da hepsinden çıkış yaptırırsın. Yeni bir cihazdan girişte e-postana bildirim gider.
+4. **Hız sınırı artık kişiye göre.** Aynı evdeki iki kişi birbirinin hakkını yemiyor. Giriş ve kod denemeleri ise saldırıya karşı hâlâ internet adresine göre sınırlı.
+5. **Canlıya çıkış kontrolü:** sunucu, sahte servislerle ya da "localhost" ayarlarıyla canlıda açılmayı reddediyor ve eksikleri tek seferde listeliyor.
+
+### Ürün
+1. **İlişki evresi çalışıyor.** EVA artık herkese "yeni tanışmış" gibi davranmıyor. Konuştukça (mesaj sayısı, farklı günler, paylaştığın anılar) tanışma → tanıdık → yakın → en yakın arkadaş oluyor. Ana sayfada **"EVA ile arkadaşlığınız"** kartı: hangi evredesiniz, bir sonrakine ne kaldı. Arkadaşlık geri gitmiyor.
+2. **Geçmiş sohbetler ve arama:** sohbet ekranındaki saat simgesi. Eski sohbetler kaybolmuyor; içinde kelime arayabiliyorsun.
+3. **Görüntülü görüşmede avatar açılamazsa** görüşme kapanmıyor, sesli devam ediyor ve ekranda bunu söylüyor. **İnternet kısa süre koparsa** "yeniden bağlanıyor" diyor, görüşmeyi bitirmiyor.
+4. **Görüşmede kriz bandı:** sesli görüşmede de kriz görülürse ekranda 112 bandı çıkıyor.
+5. **Boş beyaz ekran yok:** yüklenirken EVA logosu, bağlantı yoksa "Tekrar dene"; olmayan sayfa ve beklenmedik hata için düzgün ekranlar var.
+
+496 backend + 12 ajan testi yeşil. Kararlar: ADR 0012 (oturumlar), tehdit modeli §9.
+
+### Bilinçli olarak bekleyenler
+- Anıların ve mesajların veritabanında kullanıcıya özel şifrelenmesi: kelime aramasını bozuyor, ayrı bir tasarım kararı gerekiyor.
+- "Unut" dediğin anının Miras taslağından da düşmesi.
+- Hukuki işler (KVKK metinleri, bildir/engelle, karakter fotoğrafı onayı, yapay zekâ filigranı).
+
 ## 21 Ekim 2026 (9. oturum) — Yeni tasarım, kriz bekçisi, hesap silme
 
 ### 1. Yeni tasarım (senin gönderdiğin iki resme göre)

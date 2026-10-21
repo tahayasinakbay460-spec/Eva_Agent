@@ -272,6 +272,11 @@ async function blobUrl(path: string, method: "GET" | "POST" = "GET"): Promise<st
   return URL.createObjectURL(await res.blob());
 }
 
+/* İlişki evresi (§5.2). */
+export type Relationship = Schemas["RelationshipOut"];
+export const getRelationship = (personaId: string) =>
+  request<Relationship>(`/personas/${personaId}/relationship`);
+
 /* Geçmiş sohbetler ve arama (§10). */
 export type HistoryItem = Schemas["HistoryItemOut"];
 export const chatHistory = (q?: string, personaId?: string) => {

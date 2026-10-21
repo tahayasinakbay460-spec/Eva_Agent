@@ -6,6 +6,7 @@ import { AppShell, initials } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
 import { SessionFallback } from "@/components/SessionFallback";
 import { EvaPortrait } from "@/components/EvaPortrait";
+import { FriendshipCard } from "@/components/FriendshipCard";
 import {
   ChatIcon,
   ChevronRight,
@@ -53,6 +54,7 @@ function Home({ user }: { user: User }) {
           <RecentMemories />
         </div>
         <aside className="mt-6 space-y-6 lg:mt-0">
+          <FriendshipCard />
           <ControlCard />
           <QuoteCard />
         </aside>

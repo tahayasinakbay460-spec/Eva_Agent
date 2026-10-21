@@ -424,6 +424,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/personas/{persona_id}/relationship": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Relationship
+         * @description Bu personayla arkadaşlığın nerede olduğu. Yalnızca görebildiği personalar için.
+         */
+        get: operations["relationship_personas__persona_id__relationship_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters": {
         parameters: {
             query?: never;
@@ -2464,6 +2484,30 @@ export interface components {
              */
             reason: "not_adult" | "different_person" | "code_mismatch" | "poor_quality" | "not_consenting" | "other";
         };
+        /** RelationshipCounts */
+        RelationshipCounts: {
+            /** Messages */
+            messages: number;
+            /** Days */
+            days: number;
+            /** Memories */
+            memories: number;
+        };
+        /**
+         * RelationshipOut
+         * @description Kullanıcı ile personanın ilişki evresi (§5.2) ve bir sonraki evreye ne kaldığı.
+         */
+        RelationshipOut: {
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "introduction" | "acquaintance" | "close" | "best_friend";
+            counts: components["schemas"]["RelationshipCounts"];
+            /** Next Stage */
+            next_stage: ("introduction" | "acquaintance" | "close" | "best_friend") | null;
+            next_needs: components["schemas"]["RelationshipCounts"] | null;
+        };
         /**
          * SSECrisis
          * @description Kriz bekçisi bir sinyal gördü; istemci yardım bandını (112) gösterir. İçerik taşımaz.
@@ -3357,6 +3401,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonaOut"][];
+                };
+            };
+        };
+    };
+    relationship_personas__persona_id__relationship_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelationshipOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

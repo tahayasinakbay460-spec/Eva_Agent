@@ -47,6 +47,11 @@ class Stats:
     memories: int
 
 
+def next_stage(stage: RelationshipStage) -> RelationshipStage | None:
+    i = STAGES.index(stage)
+    return STAGES[i + 1] if i + 1 < len(STAGES) else None
+
+
 def stage_for(stats: Stats) -> RelationshipStage:
     reached: RelationshipStage = "introduction"
     for stage in STAGES[1:]:

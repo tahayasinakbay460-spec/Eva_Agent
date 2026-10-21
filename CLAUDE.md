@@ -110,7 +110,8 @@ eva/
 │   └── src/
 │       ├── app/             # sayfalar: / (ana sayfa), /chat, /anilar, /gorusme (sesli/görüntülü; ?mod=video),
 │       │                    # /profil (tema, çıkış), /profil/ses-yuz (rızalı kayıt), /yonetim (admin inceleme),
-│       │                    # /kesfet (karakterler; Karakterlerim'de 'Seninle paylaşılanlar'), /kesfet/yeni,
+│       │                    # /chat/gecmis (geçmiş sohbetler + arama), /kesfet (karakterler; Karakterlerim'de
+│       │                    # 'Seninle paylaşılanlar'), /kesfet/yeni,
 │       │                    # /miras (sahip: temel + 'Yaşarken paylaş' + 'Vefat sonrası'), /miras/anahtar (alıcı);
 │       │                    # /chat ve /gorusme ?karakter=<id> ya da ?miras=<id> alır (hooks/usePersonaParam)
 │       ├── components/      # AppShell (geniş ekranda yan menü + üst çubuk, telefonda alt menü), EvaPortrait
@@ -269,7 +270,7 @@ Tek soyutlama: **Persona.** EVA, karakterler ve Miras personaları aynı boru ha
 - **Dil:** varsayılan Türkçe; kullanıcı hangi dilde konuşursa o dilde.
 
 ### 5.2 İlişki evresi
-`relationship_stage`: tanışma → tanıdık → yakın → en yakın arkadaş. Worker; sohbet süresi, derinliği ve kullanıcının paylaşımlarından hesaplar. Evre yükseldikçe samimiyet, takılma dozu ve iç şakalar artar; ilk evrede EVA daha çok soru sorar ve kullanıcıyı tanımaya çalışır.
+`relationship_stage`: tanışma → tanıdık → yakın → en yakın arkadaş. Worker; sohbet süresi, derinliği ve kullanıcının paylaşımlarından hesaplar (`services/relationship_service.py`: mesaj, farklı gün, anı eşiklerinin üçü de; evre yalnızca ileri gider; anı çıkarma işinden sonra; `GET /personas/{id}/relationship`, ana sayfada arkadaşlık kartı). Evre yükseldikçe samimiyet, takılma dozu ve iç şakalar artar; ilk evrede EVA daha çok soru sorar ve kullanıcıyı tanımaya çalışır.
 
 ### 5.3 Kanallar
 Metin, sesli ve görüntülü sohbet aynı persona, hafıza ve ilişki geçmişini kullanır; kanal değişince konuşma kaldığı yerden sürer.

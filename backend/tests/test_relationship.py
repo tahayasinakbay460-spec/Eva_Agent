@@ -141,3 +141,27 @@ async def test_stage_is_per_user(app: FastAPI, client: httpx.AsyncClient) -> Non
         db.add(Relationship(user_id=taha, persona_id=eva, stage="best_friend"))
         await db.commit()
         assert await relationship_service.stage_of(db, ayse, eva) == "introduction"
+
+
+async def test_relationship_endpoint_shows_progress(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    headers = await login(client, "taha")
+    user_id, eva = await _ids(app, "taha")
+    await _history(app, user_id, eva, days=1, per_day=5, memories=1)
+    r = await client.get(f"/personas/{eva}/relationship", headers=headers)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["stage"] == "introduction"
+    assert body["counts"] == {"messages": 5, "days": 1, "memories": 1}
+    assert body["next_stage"] == "acquaintance"
+    assert body["next_needs"] == {"messages": 30, "days": 2, "memories": 3}
+
+
+async def test_relationship_of_a_hidden_persona_is_404(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    headers = await login(client, "taha")
+    assert (
+        await client.get(f"/personas/{uuid.uuid4()}/relationship", headers=headers)
+    ).status_code == 404

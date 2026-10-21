@@ -163,6 +163,26 @@ export const tr = {
     sidebarNote: "Seni tanıyan, hatırlayan bir dost.",
     back: "Geri",
   },
+  friendship: {
+    kicker: "EVA ile arkadaşlığınız",
+    stages: {
+      introduction: "Yeni tanışıyoruz",
+      acquaintance: "Tanıdık",
+      close: "Yakın arkadaş",
+      best_friend: "En yakın arkadaş",
+    },
+    descriptions: {
+      introduction: "EVA seni tanımaya çalışıyor; daha çok soru soruyor, şakaları henüz hafif.",
+      acquaintance: "EVA seni biraz tanıyor; anlattıklarına doğal göndermeler yapıyor.",
+      close: "Aranız iyi: daha sıcak, daha esprili, ortak anılarınıza dönüyor.",
+      best_friend: "Tam rahatsınız: iç şakalar var ve gerektiğinde sana dürüstçe karşı çıkıyor.",
+    },
+    toNext: "{stage} olmaya:",
+    messages: "Sohbet",
+    days: "Farklı günlerde konuşma",
+    memories: "Paylaştığın anılar",
+    note: "Konuştukça ilerler; arkadaşlık geri gitmez.",
+  },
   history: {
     title: "Geçmiş sohbetler",
     searchPlaceholder: "Sohbetlerde ara…",
