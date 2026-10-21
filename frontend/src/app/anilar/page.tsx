@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
+import { SessionFallback } from "@/components/SessionFallback";
 import { MemoryCard } from "@/components/memories/MemoryCard";
 import { MemoryForm } from "@/components/memories/MemoryForm";
 import { ErrorText, Heading } from "@/components/ui";
@@ -27,9 +28,9 @@ type Filter = "all" | MemoryKind;
 type Editing = null | "new" | Memory;
 
 export default function MemoriesPage() {
-  const { state, signedIn } = useSession();
+  const { state, signedIn, retry } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
-  if (state.status !== "ready") return null;
+  if (state.status !== "ready") return <SessionFallback state={state} retry={retry} />;
   return (
     <AppShell user={state.user}>
       <Suspense fallback={null}>

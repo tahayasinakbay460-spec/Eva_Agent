@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AuthScreen } from "@/components/auth/AuthScreen";
+import { SessionFallback } from "@/components/SessionFallback";
 import { CharacterFace } from "@/components/characters/CharacterFace";
 import { AppShell } from "@/components/AppShell";
 import { CrisisBanner } from "@/components/CrisisBanner";
@@ -39,9 +40,9 @@ const CONVERSATION_KEY = "eva.conversation";
 type Bubble = Pick<Message, "id" | "role" | "content" | "interrupted"> & { pending?: boolean };
 
 export default function ChatPage() {
-  const { state, signedIn } = useSession();
+  const { state, signedIn, retry } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
-  if (state.status !== "ready") return null;
+  if (state.status !== "ready") return <SessionFallback state={state} retry={retry} />;
   return (
     <AppShell user={state.user} mobileNav={false}>
       <Suspense fallback={null}>

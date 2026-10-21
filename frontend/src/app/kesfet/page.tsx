@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
+import { SessionFallback } from "@/components/SessionFallback";
 import { CharacterFace } from "@/components/characters/CharacterFace";
 import { MicIcon, SendIcon } from "@/components/icons";
 import { ErrorText, Heading } from "@/components/ui";
@@ -22,9 +23,9 @@ const t = messages().characters;
 type Scope = "public" | "mine";
 
 export default function ExplorePage() {
-  const { state, signedIn } = useSession();
+  const { state, signedIn, retry } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
-  if (state.status !== "ready") return null;
+  if (state.status !== "ready") return <SessionFallback state={state} retry={retry} />;
   return (
     <AppShell user={state.user}>
       <Explore />

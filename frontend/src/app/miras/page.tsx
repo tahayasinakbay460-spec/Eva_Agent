@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AppShell, PageHeader } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
+import { SessionFallback } from "@/components/SessionFallback";
 import { HeartIcon, InfinityIcon, MicIcon, SendIcon } from "@/components/icons";
 import { Posthumous } from "@/components/legacy/Posthumous";
 import { DraftEditor } from "@/components/legacy/DraftEditor";
@@ -37,9 +38,9 @@ const t = messages().legacy;
 const POLL_MS = 3000;
 
 export default function LegacyPage() {
-  const { state, signedIn } = useSession();
+  const { state, signedIn, retry } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
-  if (state.status !== "ready") return null;
+  if (state.status !== "ready") return <SessionFallback state={state} retry={retry} />;
   return (
     <AppShell user={state.user}>
       <Legacy />

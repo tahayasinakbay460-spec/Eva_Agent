@@ -172,6 +172,16 @@ export const en: Messages = {
     noMatch: "Nothing found for that.",
     loadFailed: "Couldn't load conversations. Try again.",
   },
+  offline: {
+    title: "I can't reach EVA right now.",
+    body: "Check your internet connection and try again. Nothing you wrote is lost.",
+    retry: "Try again",
+    notFoundTitle: "This page doesn't exist.",
+    notFoundBody: "It may have moved or never existed.",
+    home: "Back to home",
+    errorTitle: "Something went wrong.",
+    errorBody: "Try reloading the page while we fix it.",
+  },
   crisis: {
     title: "You're not alone.",
     body: "If things are hard, talk to someone you trust. If you're in danger, call 112 right now.",

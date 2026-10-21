@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppShell, PageHeader } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
+import { SessionFallback } from "@/components/SessionFallback";
 import { DeathReportsReview } from "@/components/legacy/DeathReportsReview";
 import { StepUpCancelled, useStepUp } from "@/components/StepUpSheet";
 import { Checkbox, ErrorText } from "@/components/ui";
@@ -28,9 +29,9 @@ const CHECKS = ["adult", "same_person", "code_matches", "consent_is_clear"] as c
 const REASONS = Object.keys(t.media.reasons) as RejectReason[];
 
 export default function Page() {
-  const { state, signedIn } = useSession();
+  const { state, signedIn, retry } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
-  if (state.status !== "ready") return null;
+  if (state.status !== "ready") return <SessionFallback state={state} retry={retry} />;
   return (
     <AppShell user={state.user}>
       <Review myId={state.user.id} />

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { AppShell, initials } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
+import { SessionFallback } from "@/components/SessionFallback";
 import {
   ChevronRight,
   HeartIcon,
@@ -25,9 +26,9 @@ import { getTheme, setTheme, type Theme } from "@/lib/theme";
 const t = messages();
 
 export default function Page() {
-  const { state, signedIn } = useSession();
+  const { state, signedIn, retry } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
-  if (state.status !== "ready") return null;
+  if (state.status !== "ready") return <SessionFallback state={state} retry={retry} />;
   return (
     <AppShell user={state.user}>
       <Profile user={state.user} />

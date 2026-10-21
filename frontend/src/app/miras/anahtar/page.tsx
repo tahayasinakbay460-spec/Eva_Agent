@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { AppShell, PageHeader } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
+import { SessionFallback } from "@/components/SessionFallback";
 import { MicIcon, SendIcon } from "@/components/icons";
 import { HeirReports } from "@/components/legacy/HeirReports";
 import { PosthumousDelete } from "@/components/legacy/PosthumousDelete";
@@ -29,9 +30,9 @@ import {
 const t = messages().legacy;
 
 export default function RedeemPage() {
-  const { state, signedIn } = useSession();
+  const { state, signedIn, retry } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
-  if (state.status !== "ready") return null;
+  if (state.status !== "ready") return <SessionFallback state={state} retry={retry} />;
   return (
     <AppShell user={state.user}>
       <Redeem />

@@ -22,6 +22,7 @@ import {
 } from "livekit-client";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { AuthScreen } from "@/components/auth/AuthScreen";
+import { SessionFallback } from "@/components/SessionFallback";
 import { MediaPicker } from "@/components/MediaPicker";
 import { AppShell, PageHeader } from "@/components/AppShell";
 import { CharacterFace } from "@/components/characters/CharacterFace";
@@ -53,9 +54,9 @@ type AgentState = "initializing" | "listening" | "thinking" | "speaking" | "idle
 type Line = { id: string; who: "user" | "eva"; text: string; final: boolean };
 
 export default function CallPage() {
-  const { state, signedIn } = useSession();
+  const { state, signedIn, retry } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
-  if (state.status !== "ready") return null;
+  if (state.status !== "ready") return <SessionFallback state={state} retry={retry} />;
   return (
     <AppShell user={state.user} mobileNav={false}>
       <Suspense fallback={null}>

@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { AppShell, PageHeader } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
+import { SessionFallback } from "@/components/SessionFallback";
 import { CharacterForm } from "@/components/characters/CharacterForm";
 import { ErrorText } from "@/components/ui";
 import { useSession } from "@/hooks/useSession";
@@ -13,9 +14,9 @@ import { getCharacter, type Character } from "@/lib/api/client";
 const t = messages().characters;
 
 export default function NewCharacterPage() {
-  const { state, signedIn } = useSession();
+  const { state, signedIn, retry } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
-  if (state.status !== "ready") return null;
+  if (state.status !== "ready") return <SessionFallback state={state} retry={retry} />;
   return (
     <AppShell user={state.user}>
       <Suspense fallback={null}>

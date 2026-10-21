@@ -170,6 +170,16 @@ export const tr = {
     noMatch: "Bununla ilgili bir şey bulamadım.",
     loadFailed: "Sohbetler yüklenemedi. Tekrar dene.",
   },
+  offline: {
+    title: "EVA'ya şu an ulaşamıyorum.",
+    body: "İnternet bağlantını kontrol edip tekrar dene. Yazdıkların kaybolmadı.",
+    retry: "Tekrar dene",
+    notFoundTitle: "Bu sayfa yok.",
+    notFoundBody: "Aradığın şey taşınmış ya da hiç olmamış olabilir.",
+    home: "Ana sayfaya dön",
+    errorTitle: "Bir şeyler ters gitti.",
+    errorBody: "Biz düzeltene kadar sayfayı yenilemeyi dene.",
+  },
   crisis: {
     title: "Yalnız değilsin.",
     body: "Zor bir an yaşıyorsan güvendiğin biriyle konuş. Acil bir durumdaysan hemen 112'yi ara.",

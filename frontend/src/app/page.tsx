@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppShell, initials } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
+import { SessionFallback } from "@/components/SessionFallback";
 import { EvaPortrait } from "@/components/EvaPortrait";
 import {
   ChatIcon,
@@ -29,9 +30,8 @@ const t = messages();
 export default function HomePage() {
   const { state, signedIn, retry } = useSession();
 
-  if (state.status === "loading") return <Splash />;
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
-  if (state.status === "offline") return <Offline message={state.message} onRetry={retry} />;
+  if (state.status !== "ready") return <SessionFallback state={state} retry={retry} />;
 
   return (
     <AppShell user={state.user} width="wide">
@@ -371,29 +371,6 @@ function QuoteCard() {
         <LeafIcon size={18} className="mt-4 text-amber" />
       </div>
     </section>
-  );
-}
-
-/* ---------------------------------------------------------------- durum ekranları */
-
-function Splash() {
-  return (
-    <main className="flex min-h-dvh items-center justify-center">
-      <div className="wordmark animate-pulse text-5xl">EVA</div>
-    </main>
-  );
-}
-
-function Offline({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
-      <div className="wordmark text-4xl">EVA</div>
-      <p className="text-sm text-muted">{t.chat.errorRetryable}</p>
-      <code className="max-w-full truncate text-[10px] text-muted/60">{message}</code>
-      <button onClick={onRetry} className="btn-primary rounded-xl px-5 py-2 text-sm font-semibold">
-        ↻
-      </button>
-    </main>
   );
 }
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppShell, PageHeader } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
+import { SessionFallback } from "@/components/SessionFallback";
 import { ChatIcon, ChevronRight } from "@/components/icons";
 import { ErrorText } from "@/components/ui";
 import { useSession } from "@/hooks/useSession";
@@ -13,9 +14,9 @@ import { chatHistory, type HistoryItem } from "@/lib/api/client";
 const t = messages();
 
 export default function HistoryPage() {
-  const { state, signedIn } = useSession();
+  const { state, signedIn, retry } = useSession();
   if (state.status === "needs_onboarding") return <AuthScreen onSignedIn={signedIn} />;
-  if (state.status !== "ready") return null;
+  if (state.status !== "ready") return <SessionFallback state={state} retry={retry} />;
   return (
     <AppShell user={state.user}>
       <History />
