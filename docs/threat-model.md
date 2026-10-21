@@ -199,3 +199,15 @@ kilitlenir ve dosyalar kripto-silinir; sağlayıcı silmeleri ve satır silme ar
 Açık madde: rıza kanıtının (rıza kaydı + özetler) hesap silindikten sonra saklanma süresi
 hukukçu görüşüne bağlı (§15). Şimdilik `consent_records` satırları kullanıcıyla birlikte silinir;
 `audit_log` satırları kalır (kullanıcı bağı `SET NULL`, içerik yok).
+
+## 9. Oturum güvenliği (ADR 0012) — 2026-10-21
+
+| STRIDE | Tehdit | Önlem | Test |
+|---|---|---|---|
+| Bilgi sızması | Sayfaya sızan betiğin (XSS) oturum token'ını çalması | Token'lar httpOnly çerezde; JS okuyamaz; çerezle yenilemede token gövdede dönmez | `test_login_sets_httponly_strict_cookies`, `test_access_token_expires_and_refresh_rotates` |
+| Kimlik sahtekârlığı | Başka bir sitenin kullanıcının çereziyle istek attırması (CSRF) | `SameSite=Strict` + veri değiştiren çerezli isteklerde `X-EVA-CSRF` başlığı | `test_cookie_auth_needs_csrf_header_for_writes` |
+| Kimlik sahtekârlığı | Çalınmış yenileme token'ının kullanılması | Her yenilemede yeni token; eskisi tekrar gelirse oturum kapanır | `test_reused_refresh_token_revokes_the_session`, `test_two_tabs_refreshing_at_once_is_not_theft` |
+| Kimlik sahtekârlığı | Fark edilmeyen yabancı giriş | Yeni cihazdan girişte e-posta; Cihazlarım'dan uzaktan çıkış | `test_new_device_sign_in_sends_notice`, `test_sessions_list_and_remote_sign_out` |
+| Yetki yükseltme | Başkasının oturumunu kapatmak (IDOR) | Oturum kapatma kullanıcıya kapsamlı; yoksa 404 | `test_cannot_sign_out_someone_elses_session` |
+| Hizmet engelleme | Aynı IP'deki kullanıcıların birbirinin kotasını yemesi / yeni oturumla giriş sınırını sıfırlamak | Sınır oturuma göre; giriş ve kod denemeleri her zaman IP'ye göre | `test_rate_limit_is_per_session_not_per_ip`, `test_auth_rate_limit` |
+| Kurcalama | Sahte servisler ya da yerel ayarlarla canlıya çıkmak | Açılışta tüm sorunlar listelenir, uygulama açılmaz | `test_production_guard_lists_every_unsafe_setting` |

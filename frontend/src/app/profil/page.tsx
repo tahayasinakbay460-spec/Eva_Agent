@@ -18,6 +18,7 @@ import {
 import { useSession } from "@/hooks/useSession";
 import { messages } from "@/i18n";
 import { AccountSection } from "@/components/AccountSection";
+import { DevicesSection } from "@/components/DevicesSection";
 import { logout, type User } from "@/lib/api/client";
 import { getTheme, setTheme, type Theme } from "@/lib/theme";
 
@@ -97,6 +98,10 @@ function Profile({ user }: { user: User }) {
 
       <Section title={t.profile.sectionAppearance}>
         <ThemePicker />
+      </Section>
+
+      <Section title={t.devices.title}>
+        <DevicesSection />
       </Section>
 
       <Section title={t.account.title}>

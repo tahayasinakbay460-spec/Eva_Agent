@@ -51,7 +51,7 @@ default_limit = Depends(rate_limited("default", "rate_limit_default_per_minute")
 synthesis_limit = Depends(rate_limited("legacy_synthesis", "rate_limit_call_per_minute"))
 # Anahtar uçları sıkı: tahmin denemelerine karşı (hesap başına ayrıca 24 saat kilit var).
 grant_limit = Depends(rate_limited("legacy_grant", "rate_limit_call_per_minute"))
-redeem_limit = Depends(rate_limited("legacy_redeem", "rate_limit_call_per_minute"))
+redeem_limit = Depends(rate_limited("legacy_redeem", "rate_limit_call_per_minute", per_ip=True))
 # Vefat bildirimi belge yükler: sıkı sınır.
 report_limit = Depends(rate_limited("legacy_report", "rate_limit_call_per_minute"))
 

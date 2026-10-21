@@ -19,7 +19,7 @@ from app.core.telemetry import setup_telemetry
 from app.database import create_engine, create_session_factory
 from app.legacy.keys import LegacyConfigError, pepper_from_settings
 from app.persona.compiler import PersonaCompiler
-from app.providers.registry import ProviderRegistry, build_registry
+from app.providers.registry import ProviderKind, ProviderRegistry, build_registry
 from app.routers import (
     account,
     admin,
@@ -61,12 +61,47 @@ async def schedule_background(app: FastAPI) -> None:
         await db.commit()
 
 
+# Staging/prod'da sahte (mock) olamayacak özellikler: kullanıcıya gerçek cevap, ses, görüntü
+# ve güvenlik kontrolü bunlarla geliyor.
+_REAL_REQUIRED: tuple[tuple[ProviderKind, str], ...] = (
+    ("stt", "realtime"),
+    ("tts", "realtime"),
+    ("avatar", "realtime"),
+    ("moderation", "default"),
+    ("embedding", "memory"),
+)
+_LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
+
+
+def production_problems(settings: Settings, registry: ProviderRegistry) -> list[str]:
+    """Canlıya çıkmaya engel ayarlar (boşsa sorun yok). Hepsi birden listelenir ki tek tek
+    deneyerek bulmak gerekmesin."""
+    problems: list[str] = []
+    if registry.provider_name("messaging", "default") in DEV_ONLY_MESSAGING:
+        problems.append("a real messaging provider is required outside dev/test")
+    if settings.llm_provider_override == "mock" or any(
+        registry.llm(feature)[0].name == "mock" for feature in ("chat", "realtime", "background")
+    ):
+        problems.append("llm must not be mock")
+    for kind, feature in _REAL_REQUIRED:
+        if registry.provider_name(kind, feature) == "mock":
+            problems.append(f"{kind}.{feature} must not be mock")
+    if settings.webauthn_rp_id in _LOCAL_HOSTS:
+        problems.append("EVA_WEBAUTHN_RP_ID must be the real domain")
+    for origin in [*settings.cors_origins, *settings.webauthn_origins]:
+        if not origin.startswith("https://") or any(h in origin for h in _LOCAL_HOSTS):
+            problems.append(f"origin {origin!r} must be an https production origin")
+    return problems
+
+
 def check_production_providers(app: FastAPI) -> None:
-    """Staging/prod, hiçbir şey teslim etmeyen sahte adaptörlerle açılmasın diye durdurur."""
+    """Staging/prod, sahte adaptörlerle ya da yerel ayarlarla açılmasın diye durdurur."""
     settings: Settings = app.state.settings
     registry: ProviderRegistry = app.state.registry
-    if not settings.is_dev and registry.provider_name("messaging", "default") in DEV_ONLY_MESSAGING:
-        raise RuntimeError("a real messaging provider is required outside dev/test")
+    if not settings.is_dev:
+        problems = production_problems(settings, registry)
+        if problems:
+            raise RuntimeError("refusing to start: " + "; ".join(problems))
     check_storage(app.state.store)
     if app.state.legacy_pepper is None:
         raise LegacyConfigError("EVA_LEGACY_KEY_PEPPER is required outside dev/test")
@@ -130,7 +165,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-EVA-CSRF"],
     )
     app.add_middleware(RequestContextMiddleware, hsts=not settings.is_dev)
 

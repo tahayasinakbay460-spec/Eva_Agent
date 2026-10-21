@@ -1,4 +1,5 @@
 export const tr = {
+  locale: "tr-TR",
   app: {
     name: "EVA",
     tagline: "Her zaman yanında…",
@@ -266,6 +267,16 @@ export const tr = {
     failed: "Doğrulanamadı. Tekrar dene.",
     noMethod:
       "Bu hesapta passkey ya da şifre yok. Hassas işlemler için passkey ya da e-posta + şifreyle giriş yapmış olman gerekiyor.",
+  },
+  devices: {
+    title: "Cihazlarım",
+    thisDevice: "Bu cihaz",
+    lastUsed: "Son kullanım: {when}",
+    unknownDevice: "Bilinmeyen cihaz",
+    signOut: "Çıkış yaptır",
+    signOutOthers: "Diğer tüm cihazlardan çıkış yap",
+    loadFailed: "Cihazlar yüklenemedi.",
+    failed: "Olmadı, tekrar dene.",
   },
   account: {
     title: "Gizlilik ve hesap",

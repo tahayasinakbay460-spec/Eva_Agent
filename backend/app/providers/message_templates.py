@@ -51,6 +51,12 @@ _TEXTS: dict[str, dict[MessageTemplate, tuple[str, str]]] = {
             "EVA şifren az önce değiştirildi ve tüm cihazlardaki oturumların kapatıldı.\n\n"
             "Bunu sen yapmadıysan hemen 'Şifremi unuttum' ile şifreni yeniden belirle.",
         ),
+        "new_device_login": (
+            "EVA hesabına yeni bir cihazdan giriş yapıldı",
+            "EVA hesabına yeni bir cihazdan giriş yapıldı.\n\nCihaz: {device}\nZaman: {when}\n\n"
+            "Bu sendin ise bir şey yapmana gerek yok. Sen değilsen EVA'da Profil → Cihazlarım'dan "
+            "o oturumu kapat ve şifreni değiştir.",
+        ),
         "legacy_key_delivery": (
             "{owner_name} seninle EVA'da bir Miras paylaştı",
             "{owner_name}, EVA'daki dijital Miras'ını seninle paylaştı.\n\n"
@@ -130,6 +136,12 @@ _TEXTS: dict[str, dict[MessageTemplate, tuple[str, str]]] = {
             "Your EVA password was changed",
             "Your EVA password was just changed and you were signed out everywhere.\n\n"
             "If this wasn't you, reset your password now with 'Forgot password'.",
+        ),
+        "new_device_login": (
+            "New sign-in to your EVA account",
+            "Your EVA account was just signed in from a new device.\n\nDevice: {device}\n"
+            "Time: {when}\n\nIf this was you, there's nothing to do. If not, sign that session "
+            "out in EVA under Profile → My devices and change your password.",
         ),
         "legacy_key_delivery": (
             "{owner_name} shared an EVA Legacy with you",

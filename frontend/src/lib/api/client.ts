@@ -4,8 +4,9 @@
  * asla düzenlenmez.
  *
  * Giriş passkey ile ya da e-posta + şifre + e-postaya gelen kodla yapılır (ADR 0002).
- * Şimdilik oturum token'ı localStorage'da duruyor; bir sonraki adım onu JavaScript'in
- * okuyamadığı httpOnly bir çereze taşımak ve yenileme token'ını döndürmek (§11.2).
+ * Oturum token'ları JavaScript'in okuyamadığı httpOnly çerezlerde durur (ADR 0012): bu dosya
+ * token görmez ve saklamaz. Erişim token'ı 15 dakikada dolar; bir istek 401 alınca çerezdeki
+ * yenileme token'ıyla bir kez yenilenir ve istek tekrarlanır.
  */
 
 import { readSSE } from "../sse";
@@ -22,31 +23,38 @@ export type SSEMessageStart = Schemas["SSEMessageStart"];
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-const TOKEN_KEY = "eva.token";
+let refreshing: Promise<boolean> | null = null;
 
-export const tokenStore = {
-  get: (): string | null => {
+/** Oturumu çerezdeki yenileme token'ıyla tazeler. Aynı anda gelen istekler tek yenilemeyi
+ * paylaşır. Başka bir sekme az önce yenilediyse (409) çerezler zaten günceldir. */
+function refreshSession(): Promise<boolean> {
+  refreshing ??= (async () => {
     try {
-      return localStorage.getItem(TOKEN_KEY);
+      const res = await apiFetch("/auth/refresh", { method: "POST" });
+      return res.ok || res.status === 409;
     } catch {
-      return null;
+      return false;
+    } finally {
+      refreshing = null;
     }
-  },
-  set: (token: string) => {
-    try {
-      localStorage.setItem(TOKEN_KEY, token);
-    } catch {
-      /* gizli sekmede localStorage hata verebilir; görmezden gel */
-    }
-  },
-  clear: () => {
-    try {
-      localStorage.removeItem(TOKEN_KEY);
-    } catch {
-      /* hata olursa görmezden gel */
-    }
-  },
-};
+  })();
+  return refreshing;
+}
+
+/** Bütün API çağrılarının geçtiği yer: çerezleri gönderir, CSRF başlığını ekler, süresi
+ * dolmuş oturumu bir kez yenileyip isteği tekrarlar. */
+export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const send = () => {
+    const headers = new Headers(init.headers);
+    // Çerezle kimlik doğrulanan isteklerde zorunlu başlık (CSRF koruması): başka bir site
+    // bunu ekleyemez.
+    headers.set("X-EVA-CSRF", "1");
+    return fetch(`${API_URL}${path}`, { ...init, headers, credentials: "include" });
+  };
+  const res = await send();
+  if (res.status !== 401 || path.startsWith("/auth/refresh")) return res;
+  return (await refreshSession()) ? send() : res;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -60,9 +68,7 @@ export class ApiError extends Error {
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
-  const token = tokenStore.get();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetch(`${API_URL}${path}`, { ...init, headers });
+  const res = await apiFetch(path, { ...init, headers });
   if (!res.ok) throw new ApiError(res.status, await res.text());
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -81,7 +87,6 @@ async function finishPasskey(
     method: "POST",
     body: JSON.stringify(body),
   });
-  tokenStore.set(out.access_token);
   return out.user;
 }
 
@@ -115,7 +120,6 @@ const post = <T>(path: string, body: unknown) =>
 
 async function finishWithCode(path: string, flowId: string, code: string): Promise<User> {
   const out = await post<Schemas["TokenOut"]>(path, { flow_id: flowId, code });
-  tokenStore.set(out.access_token);
   return out.user;
 }
 
@@ -134,7 +138,6 @@ export async function logout(): Promise<void> {
   try {
     await post<void>("/auth/logout", {});
   } finally {
-    tokenStore.clear();
   }
 }
 
@@ -175,9 +178,7 @@ export async function* sendMessage(
   signal?: AbortSignal,
 ): AsyncGenerator<ChatStreamEvent> {
   const headers = new Headers({ "Content-Type": "application/json", Accept: "text/event-stream" });
-  const token = tokenStore.get();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetch(`${API_URL}/chat/conversations/${conversationId}/messages`, {
+  const res = await apiFetch(`/chat/conversations/${conversationId}/messages`, {
     method: "POST",
     headers,
     body: JSON.stringify({ content, idempotency_key: idempotencyKey }),
@@ -266,12 +267,17 @@ export const setMediaPreference = (
 
 async function blobUrl(path: string, method: "GET" | "POST" = "GET"): Promise<string> {
   const headers = new Headers();
-  const token = tokenStore.get();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetch(`${API_URL}${path}`, { method, headers });
+  const res = await apiFetch(path, { method, headers });
   if (!res.ok) throw new ApiError(res.status, await res.text());
   return URL.createObjectURL(await res.blob());
 }
+
+/* Cihazlarım (§11.2): açık oturumlar ve uzaktan çıkış. */
+export type SessionInfo = Schemas["SessionOut"];
+export const listSessions = () => request<SessionInfo[]>("/auth/sessions");
+export const revokeSession = (id: string) =>
+  request<void>(`/auth/sessions/${id}`, { method: "DELETE" });
+export const revokeOtherSessions = () => post<void>("/auth/sessions/revoke-others", {});
 
 /* Hesap (§6.4): ikisi de adım-yukarı doğrulama ister. */
 
@@ -280,7 +286,6 @@ export const exportAccountUrl = () => blobUrl("/account/export");
 /** Hesabı siler: oturum o an biter, kalan silme arka planda tamamlanır. */
 export async function deleteAccount(): Promise<void> {
   await post<void>("/account/delete", { confirm: true });
-  tokenStore.clear();
 }
 
 /** Hazır bir sesi sabit bir cümleyle dinletir; çalınabilir bir adres döner. */
@@ -316,12 +321,11 @@ export const characterFaceUrl = (id: string) =>
 /** Yüz görselini ham gövde olarak yükler; kullanıcı hak / 18+ beyanını onaylamış olmalı. */
 export async function uploadCharacterFace(id: string, file: Blob): Promise<Character> {
   const headers = new Headers({ "Content-Type": file.type || "application/octet-stream" });
-  const token = tokenStore.get();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetch(
-    `${API_URL}/characters/${encodeURIComponent(id)}/face?rights_confirmed=true`,
-    { method: "PUT", headers, body: file },
-  );
+  const res = await apiFetch(`/characters/${encodeURIComponent(id)}/face?rights_confirmed=true`, {
+    method: "PUT",
+    headers,
+    body: file,
+  });
   if (!res.ok) throw new ApiError(res.status, await res.text());
   return (await res.json()) as Character;
 }
@@ -385,9 +389,7 @@ export const listHeirOf = () => request<HeirOf[]>("/legacy/heir-of");
 /** Vefat belgesini ham gövde olarak yükler (PDF ya da fotoğraf). */
 export async function reportDeath(ownerId: string, file: Blob): Promise<void> {
   const headers = new Headers({ "Content-Type": file.type || "application/octet-stream" });
-  const token = tokenStore.get();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetch(`${API_URL}/legacy/heir-of/${encodeURIComponent(ownerId)}/report`, {
+  const res = await apiFetch(`/legacy/heir-of/${encodeURIComponent(ownerId)}/report`, {
     method: "POST",
     headers,
     body: file,
@@ -479,14 +481,12 @@ export async function uploadEnrollmentFile(
   durationS?: number,
 ): Promise<EnrollmentFile> {
   const headers = new Headers({ "Content-Type": blob.type || "application/octet-stream" });
-  const token = tokenStore.get();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
   // Fotoğrafın süresi yok; yalnızca ses/video kayıtlarında gönderilir.
   const params = new URLSearchParams({ role });
   if (durationS !== undefined) {
     params.set("duration_s", String(Math.max(1, Math.round(durationS))));
   }
-  const res = await fetch(`${API_URL}/biometrics/enrollments/${id}/files?${params}`, {
+  const res = await apiFetch(`/biometrics/enrollments/${id}/files?${params}`, {
     method: "POST",
     headers,
     body: blob,
@@ -500,9 +500,7 @@ export const previewSentences = () => request<string[]>("/biometrics/voice/previ
 /** Kendi klon sesinle sabit bir cümle; çalınabilir bir adres döner (indirme düğmesi yok). */
 export async function voicePreview(sentence: number): Promise<string> {
   const headers = new Headers({ "Content-Type": "application/json" });
-  const token = tokenStore.get();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetch(`${API_URL}/biometrics/voice/preview`, {
+  const res = await apiFetch(`/biometrics/voice/preview`, {
     method: "POST",
     headers,
     body: JSON.stringify({ sentence }),
@@ -530,9 +528,7 @@ export const rejectEnrollment = (id: string, reason: RejectReason) =>
 /** İnceleme için bir dosyayı açar (her açılış denetim kaydına yazılır). */
 export async function reviewFileUrl(id: string, fileId: string): Promise<string> {
   const headers = new Headers();
-  const token = tokenStore.get();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetch(`${API_URL}/admin/biometrics/enrollments/${id}/files/${fileId}`, {
+  const res = await apiFetch(`/admin/biometrics/enrollments/${id}/files/${fileId}`, {
     headers,
   });
   if (!res.ok) throw new ApiError(res.status, await res.text());

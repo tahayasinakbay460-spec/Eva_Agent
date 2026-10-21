@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { me, tokenStore, type User } from "@/lib/api/client";
+import { me, type User } from "@/lib/api/client";
 
 export type SessionState =
   | { status: "loading" }
@@ -9,7 +9,7 @@ export type SessionState =
   | { status: "ready"; user: User }
   | { status: "offline"; message: string };
 
-/** Kayıtlı oturumu geri yükler; giriş ekranı yeni bir girişi `signedIn` ile bildirir. */
+/** Çerezdeki oturumu sorar (yoksa giriş ekranı); giriş ekranı yeni bir girişi `signedIn` ile bildirir. */
 export function useSession(): {
   state: SessionState;
   signedIn: (user: User) => void;
@@ -20,11 +20,13 @@ export function useSession(): {
 
   useEffect(() => {
     let cancelled = false;
+    // Eski sürüm token'ı tarayıcı belleğinde tutuyordu; kalmışsa sil (artık çerezde).
+    try {
+      localStorage.removeItem("eva.token");
+    } catch {
+      /* depolama kapalıysa zaten yok */
+    }
     (async () => {
-      if (!tokenStore.get()) {
-        setState({ status: "needs_onboarding" });
-        return;
-      }
       try {
         const user = await me();
         if (!cancelled) setState({ status: "ready", user });
@@ -32,7 +34,6 @@ export function useSession(): {
         if (cancelled) return;
         const status = (err as { status?: number }).status;
         if (status === 401) {
-          tokenStore.clear();
           setState({ status: "needs_onboarding" });
         } else {
           setState({ status: "offline", message: String(err) });

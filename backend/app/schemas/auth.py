@@ -23,6 +23,8 @@ class UserOut(BaseModel):
 
 class TokenOut(BaseModel):
     access_token: str
+    # Mobil istemci için; web istemcisi token'ları saklamaz, çerezler kullanılır (ADR 0012).
+    refresh_token: str
     token_type: str = "bearer"  # noqa: S105
     user: UserOut
 
@@ -106,3 +108,24 @@ class StepUpStatusOut(BaseModel):
 
 class StepUpPasswordRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
+
+
+class SessionOut(BaseModel):
+    id: uuid.UUID
+    device_label: str | None
+    created_at: datetime
+    last_used_at: datetime | None
+    current: bool
+
+
+class RefreshRequest(BaseModel):
+    """Mobil istemci yenileme token'ını gövdede yollar; web göndermez (çerez kullanılır)."""
+
+    refresh_token: str | None = Field(default=None, min_length=20, max_length=128)
+
+
+class RefreshOut(BaseModel):
+    user: UserOut
+    # Yalnızca gövdeyle yenileyen (mobil) istemciye döner; web'de çerezdedir.
+    access_token: str | None = None
+    refresh_token: str | None = None

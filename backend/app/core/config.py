@@ -75,7 +75,13 @@ class Settings(BaseSettings):
     # Kriz/güvenlik sınıflandırıcısını zorlar (testler "mock" kullanır; ağa çıkılmaz).
     moderation_provider_override: str | None = None
 
-    session_ttl_hours: int = 24 * 7
+    # Oturumlar (ADR 0012): kısa ömürlü erişim token'ı + her kullanımda değişen yenileme token'ı.
+    # Oturum, son yenilemeden bu kadar saat sonra biter (kullanılan oturum uzar).
+    session_ttl_hours: int = 24 * 30
+    access_ttl_s: int = 15 * 60
+    # Aynı tarayıcının iki sekmesi aynı anda yenilerse ikincisi eski token'la gelir; bu kadar
+    # saniye içindeyse çalınma sayılmaz (409, istemci yeni çerezle tekrar dener).
+    refresh_grace_s: int = 60
     # Sohbet bu kadar saniye sessiz kalınca konuşmadan anı çıkarılır (§6.2).
     memory_extract_idle_s: int = 600
     chat_history_turns: int = 20

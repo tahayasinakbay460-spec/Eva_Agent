@@ -4,18 +4,25 @@ Passkey ile kayıt/giriş (ADR 0002) de öncekiyle aynı opak oturum token'ını
 ``/auth/dev-login`` yalnızca ``EVA_ENV`` dev/test iken vardır.
 """
 
+import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ratelimit import rate_limited
 from app.core.security import (
+    REFRESH_COOKIE,
     CurrentUser,
+    IssuedTokens,
+    RefreshRaceError,
+    clear_session_cookies,
     current_auth_session,
-    issue_session,
-    revoke_session,
+    require_csrf_header,
+    revoke_session_by_id,
+    rotate_refresh,
+    set_session_cookies,
     step_up_valid_until,
 )
 from app.database import get_db, utcnow
@@ -32,17 +39,40 @@ from app.schemas.auth import (
     PasswordResetRequest,
     PasswordResetVerifyRequest,
     PasswordSignUpRequest,
+    RefreshOut,
+    RefreshRequest,
+    SessionOut,
     StepUpPasswordRequest,
     StepUpStatusOut,
     TokenOut,
     UserOut,
 )
-from app.services import auth_service, password_auth_service
+from app.services import auth_service, password_auth_service, session_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 DB = Annotated[AsyncSession, Depends(get_db)]
-AUTH_LIMIT = [Depends(rate_limited("auth", "rate_limit_auth_per_minute"))]
+AUTH_LIMIT = [Depends(rate_limited("auth", "rate_limit_auth_per_minute", per_ip=True))]
+DEFAULT_LIMIT = [Depends(rate_limited("default", "rate_limit_default_per_minute"))]
+
+
+async def _signed_in(
+    db: AsyncSession, request: Request, response: Response, user: User
+) -> TokenOut:
+    """Her başarılı girişin ortak sonu: oturum, httpOnly çerezler, yeni cihaz bildirimi.
+    Token'lar gövdede de döner (mobil istemci için); web istemcisi onları saklamaz."""
+    tokens = await session_service.start(
+        db, request, response, user, messaging=request.app.state.registry.messaging()
+    )
+    return _token_out(tokens, user)
+
+
+def _token_out(tokens: IssuedTokens, user: User) -> TokenOut:
+    return TokenOut(
+        access_token=tokens.access_token,
+        refresh_token=tokens.refresh_token,
+        user=UserOut.model_validate(user),
+    )
 
 
 def _auth_failed() -> HTTPException:
@@ -60,14 +90,15 @@ async def passkey_register_options(
 
 
 @router.post("/passkey/register/verify", response_model=TokenOut, dependencies=AUTH_LIMIT)
-async def passkey_register_verify(request: Request, body: PasskeyVerifyRequest, db: DB) -> TokenOut:
+async def passkey_register_verify(
+    request: Request, response: Response, body: PasskeyVerifyRequest, db: DB
+) -> TokenOut:
     settings = request.app.state.settings
     try:
         user = await auth_service.finish_registration(db, settings, body.flow_id, body.credential)
     except auth_service.AuthFailedError as exc:
         raise _auth_failed() from exc
-    token = await issue_session(db, user, settings.session_ttl_hours)
-    return TokenOut(access_token=token, user=UserOut.model_validate(user))
+    return await _signed_in(db, request, response, user)
 
 
 @router.post("/passkey/login/options", response_model=PasskeyOptionsOut, dependencies=AUTH_LIMIT)
@@ -77,22 +108,25 @@ async def passkey_login_options(request: Request, db: DB) -> PasskeyOptionsOut:
 
 
 @router.post("/passkey/login/verify", response_model=TokenOut, dependencies=AUTH_LIMIT)
-async def passkey_login_verify(request: Request, body: PasskeyVerifyRequest, db: DB) -> TokenOut:
+async def passkey_login_verify(
+    request: Request, response: Response, body: PasskeyVerifyRequest, db: DB
+) -> TokenOut:
     settings = request.app.state.settings
     try:
         user = await auth_service.finish_login(db, settings, body.flow_id, body.credential)
     except auth_service.AuthFailedError as exc:
         raise _auth_failed() from exc
-    token = await issue_session(db, user, settings.session_ttl_hours)
-    return TokenOut(access_token=token, user=UserOut.model_validate(user))
+    return await _signed_in(db, request, response, user)
 
 
 @router.post(
     "/dev-login",
     response_model=TokenOut,
-    dependencies=[Depends(rate_limited("auth", "rate_limit_auth_per_minute"))],
+    dependencies=[Depends(rate_limited("auth", "rate_limit_auth_per_minute", per_ip=True))],
 )
-async def dev_login(request: Request, body: DevLoginRequest, db: DB) -> TokenOut:
+async def dev_login(
+    request: Request, response: Response, body: DevLoginRequest, db: DB
+) -> TokenOut:
     settings = request.app.state.settings
     if not settings.is_dev:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
@@ -102,18 +136,85 @@ async def dev_login(request: Request, body: DevLoginRequest, db: DB) -> TokenOut
         user = User(handle=body.handle, display_name=body.display_name)
         db.add(user)
         await db.commit()
-    token = await issue_session(db, user, settings.session_ttl_hours)
-    return TokenOut(access_token=token, user=UserOut.model_validate(user))
+    return await _signed_in(db, request, response, user)
 
 
-@router.get("/me", response_model=UserOut)
+@router.get("/me", response_model=UserOut, dependencies=DEFAULT_LIMIT)
 async def me(user: CurrentUser) -> UserOut:
     return UserOut.model_validate(user)
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(request: Request, user: CurrentUser, db: DB) -> None:
-    await revoke_session(db, request.state.session_token)
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, dependencies=DEFAULT_LIMIT)
+async def logout(request: Request, response: Response, user: CurrentUser, db: DB) -> None:
+    await revoke_session_by_id(db, request.state.auth_session_id)
+    clear_session_cookies(response, request.app.state.settings)
+
+
+@router.post("/refresh", response_model=RefreshOut, dependencies=AUTH_LIMIT)
+async def refresh(
+    request: Request, response: Response, db: DB, body: RefreshRequest | None = None
+) -> RefreshOut:
+    """Erişim token'ını yeniler; yenileme token'ı da her seferinde değişir (ADR 0012).
+
+    Web: token çerezden gelir, yenileri çereze yazılır ve gövdede **dönmez** (sayfadaki bir
+    betik okuyamasın). Mobil: token gövdede gelir, yenileri gövdede döner."""
+    settings = request.app.state.settings
+    body_token = body.refresh_token if body is not None else None
+    from_cookie = body_token is None
+    presented = request.cookies.get(REFRESH_COOKIE) if from_cookie else body_token
+    if from_cookie:
+        require_csrf_header(request)
+    if not presented:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    try:
+        tokens = await rotate_refresh(db, presented, settings)
+    except RefreshRaceError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="refresh_race") from exc
+    except LookupError as exc:
+        clear_session_cookies(response, settings)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers=dict(response.headers),
+        ) from exc
+    user = tokens.session.user
+    if from_cookie:
+        set_session_cookies(response, tokens, settings)
+        return RefreshOut(user=UserOut.model_validate(user))
+    return RefreshOut(
+        user=UserOut.model_validate(user),
+        access_token=tokens.access_token,
+        refresh_token=tokens.refresh_token,
+    )
+
+
+# --- cihazlarım (açık oturumlar, §11.2) -------------------------------------------
+
+
+@router.get("/sessions", response_model=list[SessionOut], dependencies=DEFAULT_LIMIT)
+async def list_sessions(request: Request, user: CurrentUser, db: DB) -> list[SessionOut]:
+    views = await session_service.list_active(db, user, request.state.auth_session_id)
+    return [SessionOut.model_validate(v, from_attributes=True) for v in views]
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=DEFAULT_LIMIT,
+)
+async def revoke_session(session_id: uuid.UUID, user: CurrentUser, db: DB) -> None:
+    """Kendi oturumlarından birini kapatır. Başkasının oturumu "yok" sayılır (404)."""
+    if not await session_service.revoke(db, user, session_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+
+
+@router.post(
+    "/sessions/revoke-others",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=DEFAULT_LIMIT,
+)
+async def revoke_other_sessions(request: Request, user: CurrentUser, db: DB) -> None:
+    await session_service.revoke_others(db, user, request.state.auth_session_id)
 
 
 # --- e-posta + şifre, e-postayla gelen kodla onaylanır (tehdit modeli §2) ----------
@@ -151,13 +252,14 @@ async def password_register(request: Request, body: PasswordSignUpRequest, db: D
 
 
 @router.post("/password/register/verify", response_model=TokenOut, dependencies=AUTH_LIMIT)
-async def password_register_verify(request: Request, body: CodeVerifyRequest, db: DB) -> TokenOut:
+async def password_register_verify(
+    request: Request, response: Response, body: CodeVerifyRequest, db: DB
+) -> TokenOut:
     try:
         user = await password_auth_service.finish_signup(db, body.flow_id, body.code)
     except auth_service.AuthFailedError as exc:
         raise _auth_failed() from exc
-    token = await issue_session(db, user, request.app.state.settings.session_ttl_hours)
-    return TokenOut(access_token=token, user=UserOut.model_validate(user))
+    return await _signed_in(db, request, response, user)
 
 
 @router.post("/password/login", response_model=CodeFlowOut, dependencies=AUTH_LIMIT)
@@ -172,13 +274,14 @@ async def password_login(request: Request, body: PasswordLoginRequest, db: DB) -
 
 
 @router.post("/password/login/verify", response_model=TokenOut, dependencies=AUTH_LIMIT)
-async def password_login_verify(request: Request, body: CodeVerifyRequest, db: DB) -> TokenOut:
+async def password_login_verify(
+    request: Request, response: Response, body: CodeVerifyRequest, db: DB
+) -> TokenOut:
     try:
         user = await password_auth_service.finish_login(db, body.flow_id, body.code)
     except auth_service.AuthFailedError as exc:
         raise _auth_failed() from exc
-    token = await issue_session(db, user, request.app.state.settings.session_ttl_hours)
-    return TokenOut(access_token=token, user=UserOut.model_validate(user))
+    return await _signed_in(db, request, response, user)
 
 
 @router.post(
@@ -236,7 +339,7 @@ async def _mark_stepped_up(request: Request, user: User, db: AsyncSession) -> St
     return await _step_up_status(request, user, db)
 
 
-@router.get("/step-up", response_model=StepUpStatusOut)
+@router.get("/step-up", response_model=StepUpStatusOut, dependencies=DEFAULT_LIMIT)
 async def step_up_status(request: Request, user: CurrentUser, db: DB) -> StepUpStatusOut:
     return await _step_up_status(request, user, db)
 

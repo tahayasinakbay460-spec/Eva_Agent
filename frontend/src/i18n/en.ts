@@ -1,6 +1,7 @@
 import type { Messages } from "./types";
 
 export const en: Messages = {
+  locale: "en-US",
   app: {
     name: "EVA",
     tagline: "Always by your side…",
@@ -269,6 +270,16 @@ export const en: Messages = {
     failed: "Could not confirm. Try again.",
     noMethod:
       "This account has no passkey or password. Sensitive actions need a passkey or email + password sign-in.",
+  },
+  devices: {
+    title: "My devices",
+    thisDevice: "This device",
+    lastUsed: "Last used: {when}",
+    unknownDevice: "Unknown device",
+    signOut: "Sign out",
+    signOutOthers: "Sign out of all other devices",
+    loadFailed: "Couldn't load devices.",
+    failed: "That didn't work, try again.",
   },
   account: {
     title: "Privacy and account",

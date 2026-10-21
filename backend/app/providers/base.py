@@ -366,6 +366,7 @@ MessageTemplate = Literal[
     "password_reset_code",
     "account_exists",
     "password_changed",
+    "new_device_login",
     "step_up_code",
     "legacy_key_delivery",
     "legacy_redeem_code",
