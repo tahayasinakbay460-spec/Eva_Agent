@@ -132,6 +132,15 @@ def voice_key_valid(settings: Settings, registry: ProviderRegistry, key: str) ->
     return key in _available_keys(catalog(settings), _providers(registry), "voice")
 
 
+def avatar_ready(settings: Settings, registry: ProviderRegistry, key: str) -> bool:
+    """Görüntülü görüşmede bu katalog yüzü şu anki avatar sağlayıcısıyla gösterilebilir mi?
+    Kendi fotoğrafı ve karakterin yüzü ayrıca kontrol edilir; sahte (mock) avatar yüz istemez."""
+    providers = _providers(registry)
+    if key in (OWN, PERSONA_FACE) or providers.avatar == "mock":
+        return True
+    return key in _available_keys(catalog(settings), providers, "avatar")
+
+
 def _defaults(cat: MediaCatalog, persona: Persona, providers: _Providers) -> Choice:
     slug = persona.slug or "eva"
     try:

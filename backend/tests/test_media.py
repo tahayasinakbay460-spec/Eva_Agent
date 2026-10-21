@@ -188,3 +188,39 @@ async def test_browser_may_save_the_choice(client: httpx.AsyncClient) -> None:
     )
     assert r.status_code == 200
     assert "PUT" in r.headers["access-control-allow-methods"]
+
+
+async def test_video_call_is_refused_when_the_face_is_missing_for_the_avatar_provider(
+    tmp_path: Path,
+) -> None:
+    """Seçili yüzün avatar sağlayıcısında karşılığı yoksa görüşme hiç açılmaz; yoksa ajan
+    kurulumda düşer ve kullanıcı ekranda boşuna bekler."""
+    providers = (Path(__file__).parents[2] / "config" / "providers.yaml").read_text(
+        encoding="utf-8"
+    )
+    old = "avatar:\n  realtime: { provider: mock }"
+    assert old in providers
+    (tmp_path / "providers.yaml").write_text(
+        providers.replace(old, "avatar:\n  realtime: { provider: lemonslice }"), encoding="utf-8"
+    )
+    (tmp_path / "media.yaml").write_text(CATALOG, encoding="utf-8")  # eva'nın lemonslice yüzü yok
+    application = await build_app(
+        make_settings(
+            tmp_path,
+            providers_config=tmp_path / "providers.yaml",
+            media_config=tmp_path / "media.yaml",
+            **LK,
+        )
+    )
+    try:
+        transport = httpx.ASGITransport(app=application)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            headers = await login(c, "ayse")
+            r = await c.post("/voice/calls", headers=headers, json={"mode": "video"})
+            assert r.status_code == 409
+            assert r.json() == {"detail": "persona_media_not_configured"}
+            # Sesli görüşme yüz istemez.
+            r = await c.post("/voice/calls", headers=headers, json={"mode": "voice"})
+            assert r.status_code == 201
+    finally:
+        await application.state.engine.dispose()

@@ -29,6 +29,7 @@ import { useSession } from "@/hooks/useSession";
 import { messages } from "@/i18n";
 import {
   ApiError,
+  callStatus,
   endCall,
   errorCode,
   latencyReport,
@@ -41,6 +42,9 @@ import {
 const t = messages();
 
 type Phase = "idle" | "connecting" | "in_call" | "ended";
+
+// Ajan normalde birkaç saniyede katılır; ilk kurulumda modeller yüklenirken biraz uzayabilir.
+const AGENT_JOIN_TIMEOUT_MS = 25_000;
 type AgentState = "initializing" | "listening" | "thinking" | "speaking" | "idle";
 type Line = { id: string; who: "user" | "eva"; text: string; final: boolean };
 
@@ -149,6 +153,16 @@ function VoiceCall() {
     return () => clearInterval(id);
   }, [phase, deadline, hangUp]);
 
+  // Ajan (EVA) belli bir süre içinde odaya katılmazsa sonsuza kadar bekletme.
+  useEffect(() => {
+    if (phase !== "in_call" || agentState !== null) return;
+    const id = setTimeout(() => {
+      setError(t.call.agentMissing);
+      void hangUp();
+    }, AGENT_JOIN_TIMEOUT_MS);
+    return () => clearTimeout(id);
+  }, [phase, agentState, hangUp]);
+
   async function start() {
     setError(null);
     setLines([]);
@@ -193,7 +207,16 @@ function VoiceCall() {
         if (value) setAgentState(value as AgentState);
       })
       .on(RoomEvent.Disconnected, () => {
-        if (roomRef.current === room) void hangUp();
+        if (roomRef.current !== room) return;
+        void (async () => {
+          // Ajan kurulumda düşerse odayı siler; sebebini sunucudan öğrenip kullanıcıya söyle.
+          try {
+            if ((await callStatus(call.call_id)).end_reason === "error") setError(t.call.failed);
+          } catch {
+            /* durum alınamazsa yalnızca "görüşme bitti" görünür */
+          }
+          await hangUp();
+        })();
       });
 
     // Canlı yazı: ajan hem kullanıcının hem EVA'nın sözlerini "lk.transcription" akışıyla yollar.

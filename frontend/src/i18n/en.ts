@@ -182,6 +182,8 @@ export const en: Messages = {
     quotaExceeded: "You have used today's video call time. Try again tomorrow.",
     micDenied: "Microphone permission was denied. Allow it in your browser settings and try again.",
     failed: "Could not connect. Try again.",
+    agentMissing:
+      "EVA could not join the call. The voice agent may not be running (see the run steps in GECMIS.md).",
     latencyTitle: "Latency board",
     latencyHint: "From when you stop talking to when EVA starts (target: 0.8 s).",
     latencyEmpty: "No measurements yet; they appear here after a call.",

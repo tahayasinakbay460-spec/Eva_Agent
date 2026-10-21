@@ -180,6 +180,8 @@ export const tr = {
     quotaExceeded: "Bugünkü görüntülü görüşme süren doldu. Yarın tekrar deneyebilirsin.",
     micDenied: "Mikrofon izni verilmedi. Tarayıcı ayarlarından izin verip tekrar dene.",
     failed: "Bağlantı kurulamadı. Tekrar dene.",
+    agentMissing:
+      "EVA görüşmeye katılamadı. Ses ajanı çalışmıyor olabilir (GECMIS.md'deki çalıştırma adımlarına bak).",
     latencyTitle: "Gecikme panosu",
     latencyHint: "Sen sustuktan sonra EVA'nın konuşmaya başlaması (hedef: 0,8 sn).",
     latencyEmpty: "Henüz ölçüm yok; bir görüşme yapınca burada görünecek.",

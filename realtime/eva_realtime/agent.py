@@ -125,15 +125,21 @@ async def entrypoint(ctx: JobContext) -> None:
         call = await rt.turns.open(db, call_id)
         # Sahte (mock) avatar görüntü üretmez: o durumda görüntülü görüşme sesli devam eder.
         use_avatar = call.mode == "video" and avatar_provider.name != "mock"
-        media = await rt.turns.call_media(
-            db,
-            call_id,
-            media_config=rt.settings.media_config,
-            tts_provider=tts_provider.name,
-            avatar_provider=avatar_provider.name if use_avatar else None,
-            avatar_accepts_image=use_avatar and avatar_provider.accepts_image,
-            store=rt.store,
-        )
+        try:
+            media = await rt.turns.call_media(
+                db,
+                call_id,
+                media_config=rt.settings.media_config,
+                tts_provider=tts_provider.name,
+                avatar_provider=avatar_provider.name if use_avatar else None,
+                avatar_accepts_image=use_avatar and avatar_provider.accepts_image,
+                store=rt.store,
+            )
+        except Exception:
+            log.exception("call media could not be prepared")
+            await rt.turns.close(db, call_id, "error")
+            await _drop_room(ctx)
+            return
 
     async def prepare(item_id: str | None, text: str | None) -> LLMRequest:
         async with rt.session_factory() as db:
@@ -225,18 +231,27 @@ async def entrypoint(ctx: JobContext) -> None:
             room_name=ctx.room.name,
             agent_identity=ctx.room.local_participant.identity,
         )
-        avatar_session = await avatar_provider.start_session(
-            AvatarSessionRequest(
-                avatar_id=media.avatar_id,
-                room_name=ctx.room.name,
-                max_duration_s=call.max_duration_s,
-                idle_timeout_s=call.idle_timeout_s,
-                room=MediaRoom(
-                    url=str(rt.settings.livekit_url), token=token, session_id=await ctx.room.sid
-                ),
-                image=media.avatar_image,
+        try:
+            avatar_session = await avatar_provider.start_session(
+                AvatarSessionRequest(
+                    avatar_id=media.avatar_id,
+                    room_name=ctx.room.name,
+                    max_duration_s=call.max_duration_s,
+                    idle_timeout_s=call.idle_timeout_s,
+                    room=MediaRoom(
+                        url=str(rt.settings.livekit_url),
+                        token=token,
+                        session_id=await ctx.room.sid,
+                    ),
+                    image=media.avatar_image,
+                )
             )
-        )
+        except Exception:
+            # Ör. sağlayıcı anahtarı yok ya da kota doldu: görüşme hata olarak kapanır.
+            log.exception("avatar session could not be started")
+            end_reason[0] = "error"
+            await _drop_room(ctx)
+            return
         if avatar_session.audio_via_room:
             # Anam / LemonSlice: ses odanın avatar kanalından gider; oda kapanınca avatar çıkar.
             session.output.replace_audio_tail(room_avatar_output(ctx.room, avatar_session))
@@ -264,6 +279,15 @@ async def entrypoint(ctx: JobContext) -> None:
     guard = asyncio.create_task(max_duration_guard())
     ctx.add_shutdown_callback(lambda: _cancel(guard))
     session.generate_reply()  # açılış selamı
+
+
+async def _drop_room(ctx: JobContext) -> None:
+    """Kurulum başarısız oldu: odayı sil ki tarayıcı bağlantısı kopsun ve boşuna beklemesin."""
+    try:
+        await ctx.delete_room(ctx.job.room.name)
+    except Exception:
+        log.warning("room could not be deleted after failed setup")
+    ctx.shutdown("setup failed")
 
 
 async def _cancel(task: asyncio.Task[None]) -> None:

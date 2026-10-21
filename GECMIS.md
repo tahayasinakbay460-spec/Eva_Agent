@@ -422,7 +422,23 @@ cd C:\Users\HYPER\Desktop\EVA\frontend
 npm run dev
 ```
 
-Tarayıcıda `http://localhost:3000` aç. API'yi denemek için `http://localhost:8000/docs`.
+Tarayıcıda **mutlaka `http://localhost:3000`** aç. `npm run dev`'in yazdığı "Network" adresi
+(`http://192.168.x.x:3000`) ya da `127.0.0.1:3000` açılırsa sayfa ortada yalnızca "EVA" yazısıyla
+takılı kalır: Next.js geliştirme modu başka adresten gelen sayfaya JavaScript'i vermiyor (ayrıca
+passkey ve CORS ayarları da yalnızca `localhost` için). API'yi denemek için `http://localhost:8000/docs`.
+
+**Terminal 3 — ses ajanı (sesli ve görüntülü görüşme için şart):**
+```powershell
+cd C:\Users\HYPER\Desktop\EVA\realtime
+uv run python -m eva_realtime dev
+```
+"registered worker" yazısını görünce hazırdır. Bu terminal açık değilse görüşme ekranı
+"EVA geliyor…" der ve 25 sn sonra "EVA görüşmeye katılamadı" uyarısı verir. LiveKit artık
+LiveKit Cloud'da (`backend\.env`'deki `LIVEKIT_URL`); yerel LiveKit sunucusu açmaya gerek yok.
+
+**Görüntülü görüşme:** avatar sağlayıcısı `config\providers.local.yaml`'da LemonSlice. Çalışması için
+`backend\.env`'de `LEMONSLICE_API_KEY` ve EVA'nın yüzü (`config\media.local.yaml` → `avatars.eva.lemonslice`,
+ör. `"file:media/eva.png"`) gerekli. İkisi yoksa ekran "Seçtiğin ses ya da yüz henüz hazır değil" der.
 
 **Testler ve kontroller:**
 ```powershell
@@ -438,24 +454,14 @@ npm run lint; npm run typecheck; npm run format:check
 
 **Gerçek EVA cevabı için:** `backend\.env` dosyasına `OPENAI_API_KEY=...` ekle ve `EVA_LLM_PROVIDER_OVERRIDE=mock` satırını sil.
 
-**Sesli görüşmeyi denemek için (3 terminal daha):**
-
-1. LiveKit sunucusu (kuruldu; program yoksa betik kendisi indirir):
-   ```powershell
-   cd C:\Users\HYPER\Desktop\EVA
-   powershell -ExecutionPolicy Bypass -File infra\livekit\start.ps1
-   ```
-2. `backend\.env`'de LiveKit satırları hazır (`LIVEKIT_URL=ws://localhost:7880`, `devkey` / `secret`;
-   bunlar sadece bu bilgisayardaki geliştirme sunucusunun herkesçe bilinen anahtarları).
-   Backend açıksa yeniden başlat.
-3. Ses ajanı:
-   ```powershell
-   cd C:\Users\HYPER\Desktop\EVA\realtime
-   uv sync
-   uv run python -m livekit.agents download-files   # bir kere: ses modelleri
-   uv run python -m eva_realtime dev
-   ```
-4. Tarayıcıda Ana sayfa → "Sesli Görüşme" → "EVA'yı ara". Konuş, sus; EVA (mock'ta bip ile) cevap verir.
+**Ses ajanını yeni bir bilgisayarda ilk kez kuruyorsan (bir kere):**
+```powershell
+cd C:\Users\HYPER\Desktop\EVA\realtime
+uv sync
+uv run python -m livekit.agents download-files   # ses modelleri
+```
+İnternetsiz denemek istersen yerel LiveKit de hâlâ var: `powershell -ExecutionPolicy Bypass -File infra\livekit\start.ps1`
+ve `backend\.env`'de `LIVEKIT_URL=ws://localhost:7880` (`devkey` / `secret`); ama o zaman avatar çalışmaz.
 
 **Anahtarlar gelince** (`backend\.env` + `config\providers.yaml`'daki yorumlu satırlar):
 `OPENAI_API_KEY` (model + yazıya dökme), `ELEVENLABS_API_KEY` (ses), `LIVEAVATAR_API_KEY` (avatar).

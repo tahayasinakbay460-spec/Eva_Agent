@@ -143,6 +143,10 @@ async def start_call(
         and await biometric_service.active_asset(db, media_owner, "face") is None
     ):
         raise MediaNotReadyError("no_active_avatar")
+    # Seçilen yüz bu avatar sağlayıcısında tanımlı değilse görüşmeyi hiç açma: yoksa ajan
+    # kurulumda düşer ve kullanıcı ekranda boşuna bekler.
+    if mode == "video" and not media_service.avatar_ready(settings, registry, choice.avatar):
+        raise MediaNotReadyError("persona_media_not_configured")
 
     max_duration = settings.voice_max_duration_s
     if mode == "video":
