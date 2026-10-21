@@ -200,3 +200,50 @@ async def test_history_order_survives_a_frozen_clock(
         await client.get(f"/chat/conversations/{conversation_id}/messages", headers=auth_headers)
     ).json()
     assert [m["content"] for m in msgs] == ["bir", "ok", "iki", "ok", "üç", "ok"]
+
+
+# --- geçmiş ve arama (§10) ------------------------------------------------------------
+
+
+async def test_history_lists_my_conversations_with_preview(
+    client: httpx.AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    first = await _new_conversation(client, auth_headers)
+    await _send(client, auth_headers, first, "Bodrum tatilini anlatayım", "hist-0001")
+    second = await _new_conversation(client, auth_headers)
+    await _send(client, auth_headers, second, "Bugün sınavım vardı", "hist-0002")
+    await _new_conversation(client, auth_headers)  # boş sohbet listede görünmez
+
+    r = await client.get("/chat/history", headers=auth_headers)
+    assert r.status_code == 200
+    items = r.json()
+    assert [i["id"] for i in items] == [second, first], "newest first, empty ones hidden"
+    assert items[0]["preview"].startswith("Bugün sınavım")
+    assert items[0]["persona_name"] == "EVA"
+    assert items[0]["message_count"] == 2
+
+
+async def test_history_search_finds_text_and_quotes_it(
+    client: httpx.AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    a = await _new_conversation(client, auth_headers)
+    await _send(client, auth_headers, a, "Geçen yaz annemle Bodrum'a gittik", "srch-0001")
+    b = await _new_conversation(client, auth_headers)
+    await _send(client, auth_headers, b, "Kahveyi sütsüz içerim", "srch-0002")
+
+    items = (await client.get("/chat/history?q=bodrum", headers=auth_headers)).json()
+    assert [i["id"] for i in items] == [a]
+    assert "Bodrum" in items[0]["preview"]
+    # LIKE jokerleri harfiyen aranır: "%" her şeyi bulmamalı.
+    assert (await client.get("/chat/history?q=%25", headers=auth_headers)).json() == []
+
+
+async def test_history_never_shows_other_users(client: httpx.AsyncClient) -> None:
+    taha = await login(client, "taha")
+    ayse = await login(client, "ayse")
+    theirs = await _new_conversation(client, ayse)
+    await _send(client, ayse, theirs, "Ayşe'nin gizli planı", "priv-0001")
+    assert (await client.get("/chat/history?q=gizli", headers=taha)).json() == []
+    assert (await client.get("/chat/history", headers=taha)).json() == []
+    client.cookies.clear()
+    assert (await client.get("/chat/history")).status_code == 401

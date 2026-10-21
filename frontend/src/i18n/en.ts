@@ -165,6 +165,13 @@ export const en: Messages = {
     sidebarNote: "A friend who knows and remembers you.",
     back: "Back",
   },
+  history: {
+    title: "Past conversations",
+    searchPlaceholder: "Search conversations…",
+    empty: "No conversations yet.",
+    noMatch: "Nothing found for that.",
+    loadFailed: "Couldn't load conversations. Try again.",
+  },
   crisis: {
     title: "You're not alone.",
     body: "If things are hard, talk to someone you trust. If you're in danger, call 112 right now.",

@@ -6,7 +6,7 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +17,7 @@ from app.database import get_db
 from app.schemas.chat import (
     ConversationCreate,
     ConversationOut,
+    HistoryItemOut,
     MessageOut,
     SendMessageRequest,
     SSECrisis,
@@ -75,6 +76,19 @@ async def create_conversation(
 async def list_conversations(request: Request, user: CurrentUser, db: DB) -> list[ConversationOut]:
     items = await _service(request).list_conversations(db, user)
     return [ConversationOut.model_validate(c) for c in items]
+
+
+@router.get("/history", response_model=list[HistoryItemOut], dependencies=[default_limit])
+async def history(
+    request: Request,
+    user: CurrentUser,
+    db: DB,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    persona_id: uuid.UUID | None = None,
+) -> list[HistoryItemOut]:
+    """Geçmiş sohbetler ve arama (§10): yalnızca kullanıcının kendi sohbetleri."""
+    items = await _service(request).history(db, user, query=q, persona_id=persona_id)
+    return [HistoryItemOut.model_validate(i) for i in items]
 
 
 @router.get(

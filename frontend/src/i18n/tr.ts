@@ -163,6 +163,13 @@ export const tr = {
     sidebarNote: "Seni tanıyan, hatırlayan bir dost.",
     back: "Geri",
   },
+  history: {
+    title: "Geçmiş sohbetler",
+    searchPlaceholder: "Sohbetlerde ara…",
+    empty: "Henüz bir sohbetin yok.",
+    noMatch: "Bununla ilgili bir şey bulamadım.",
+    loadFailed: "Sohbetler yüklenemedi. Tekrar dene.",
+  },
   crisis: {
     title: "Yalnız değilsin.",
     body: "Zor bir an yaşıyorsan güvendiğin biriyle konuş. Acil bir durumdaysan hemen 112'yi ara.",

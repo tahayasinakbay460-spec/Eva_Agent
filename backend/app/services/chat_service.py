@@ -10,7 +10,7 @@ from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -81,6 +81,28 @@ class ConversationNotFoundError(LookupError):
     pass
 
 
+@dataclass(frozen=True, slots=True)
+class HistoryItem:
+    id: uuid.UUID
+    persona_id: uuid.UUID
+    persona_name: str
+    persona_type: str
+    updated_at: datetime
+    message_count: int
+    preview: str
+
+
+def _snippet(text: str, needle: str, width: int = 70) -> str:
+    """Eşleşmenin çevresinden kısa bir alıntı (aranan yoksa baştan)."""
+    flat = " ".join(text.split())
+    at = flat.lower().find(needle) if needle else -1
+    if at < 0:
+        return flat[: width * 2] + ("…" if len(flat) > width * 2 else "")
+    start = max(0, at - width)
+    end = min(len(flat), at + len(needle) + width)
+    return ("…" if start else "") + flat[start:end] + ("…" if end < len(flat) else "")
+
+
 class ChatService:
     def __init__(
         self, *, registry: ProviderRegistry, compiler: PersonaCompiler, settings: Settings
@@ -121,6 +143,72 @@ class ChatService:
             .order_by(Conversation.updated_at.desc())
         )
         return list(result.scalars().all())
+
+    async def history(
+        self,
+        db: AsyncSession,
+        user: User,
+        *,
+        query: str | None = None,
+        persona_id: uuid.UUID | None = None,
+        limit: int = 50,
+    ) -> list["HistoryItem"]:
+        """Geçmiş sohbetler (§10), en yenisi önce; ``query`` verilirse içinde o metin geçen
+        sohbetler ve eşleşen yerden kısa bir alıntı. Yalnızca kullanıcının kendi sohbetleri."""
+        needle = query.strip().lower() if query else ""
+        # % ve _ LIKE'ta joker; kullanıcının yazdığı metin harfiyen aransın.
+        escaped = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        contains = func.lower(Message.content).like(f"%{escaped}%", escape="\\")
+        matching = select(Message.conversation_id).where(contains) if needle else None
+        first_user_message = (
+            select(Message.content)
+            .where(Message.conversation_id == Conversation.id, Message.role == "user")
+            .order_by(Message.created_at)
+            .limit(1)
+            .scalar_subquery()
+        )
+        message_count = (
+            select(func.count(Message.id))
+            .where(Message.conversation_id == Conversation.id)
+            .scalar_subquery()
+        )
+        stmt = (
+            select(Conversation, Persona.name, Persona.type, first_user_message, message_count)
+            .join(Persona, Persona.id == Conversation.persona_id)
+            .where(Conversation.user_id == user.id, message_count > 0)
+            .order_by(Conversation.updated_at.desc())
+            .limit(limit)
+        )
+        if persona_id is not None:
+            stmt = stmt.where(Conversation.persona_id == persona_id)
+        if matching is not None:
+            stmt = stmt.where(Conversation.id.in_(matching))
+        rows = (await db.execute(stmt)).all()
+
+        snippets: dict[uuid.UUID, str] = {}
+        if needle and rows:
+            hits = await db.execute(
+                select(Message.conversation_id, Message.content)
+                .where(
+                    Message.conversation_id.in_([c.id for c, *_ in rows]),
+                    contains,
+                )
+                .order_by(Message.created_at.desc())
+            )
+            for conversation_id, content in hits.all():
+                snippets.setdefault(conversation_id, _snippet(content, needle))
+        return [
+            HistoryItem(
+                id=c.id,
+                persona_id=c.persona_id,
+                persona_name=name,
+                persona_type=kind,
+                updated_at=c.updated_at,
+                message_count=count or 0,
+                preview=snippets.get(c.id) or _snippet(first or "", ""),
+            )
+            for c, name, kind, first, count in rows
+        ]
 
     async def get_conversation(
         self, db: AsyncSession, user: User, conversation_id: uuid.UUID

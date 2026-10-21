@@ -20,6 +20,18 @@ class ConversationOut(BaseModel):
     updated_at: datetime
 
 
+class HistoryItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    persona_id: uuid.UUID
+    persona_name: str
+    persona_type: Literal["eva", "character", "legacy"]
+    updated_at: datetime
+    message_count: int
+    preview: str
+
+
 class MessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

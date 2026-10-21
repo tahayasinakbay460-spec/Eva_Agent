@@ -1,12 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AuthScreen } from "@/components/auth/AuthScreen";
 import { CharacterFace } from "@/components/characters/CharacterFace";
 import { AppShell } from "@/components/AppShell";
 import { EvaPortrait } from "@/components/EvaPortrait";
-import { ArrowLeft, HeartIcon, PhoneIcon, PlusIcon, SendIcon, VideoIcon } from "@/components/icons";
+import {
+  ArrowLeft,
+  ClockIcon,
+  HeartIcon,
+  PhoneIcon,
+  PlusIcon,
+  SendIcon,
+  VideoIcon,
+} from "@/components/icons";
 import { SaveMemorySheet } from "@/components/memories/SaveMemorySheet";
 import { usePersonaParam } from "@/hooks/usePersonaParam";
 import { useSession } from "@/hooks/useSession";
@@ -44,6 +53,8 @@ export default function ChatPage() {
 /** ``?karakter=<id>`` / ``?miras=<id>`` verilirse o personayla, yoksa EVA ile sohbet. */
 function Chat() {
   const { personaId, kind, name, character, failed } = usePersonaParam();
+  // Geçmiş sayfasından belirli bir sohbet açılabilir (?sohbet=<id>).
+  const requested = useSearchParams().get("sohbet");
   // Her personanın son sohbeti ayrı hatırlanır.
   const storageKey = personaId ? `${CONVERSATION_KEY}.${personaId}` : CONVERSATION_KEY;
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -63,9 +74,9 @@ function Chat() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      let id: string | null = null;
+      let id: string | null = requested;
       try {
-        id = localStorage.getItem(storageKey);
+        id ??= localStorage.getItem(storageKey);
       } catch {
         /* localStorage okunamazsa görmezden gel */
       }
@@ -89,8 +100,8 @@ function Chat() {
           localStorage.setItem(storageKey, created.id);
           setConversationId(created.id);
           setBubbles([]);
-        } catch (err) {
-          setError(String(err));
+        } catch {
+          setError(t.chat.errorRetryable);
         }
       }
     })();
@@ -98,7 +109,7 @@ function Chat() {
       cancelled = true;
       abortRef.current?.abort();
     };
-  }, [personaId, storageKey]);
+  }, [personaId, storageKey, requested]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -192,12 +203,16 @@ function Chat() {
 
   async function startNew() {
     abortRef.current?.abort();
-    const created = await createConversation(personaId ?? undefined);
-    localStorage.setItem(storageKey, created.id);
-    setConversationId(created.id);
-    setBubbles([]);
-    setError(null);
-    setCrisis(false);
+    try {
+      const created = await createConversation(personaId ?? undefined);
+      localStorage.setItem(storageKey, created.id);
+      setConversationId(created.id);
+      setBubbles([]);
+      setError(null);
+      setCrisis(false);
+    } catch {
+      setError(t.chat.errorRetryable);
+    }
   }
 
   const title = name || (kind === "legacy" ? t.legacy.genericName : "");
@@ -250,6 +265,14 @@ function Chat() {
             className="rounded-full p-2 text-muted hover:bg-surface-strong hover:text-text"
           >
             <VideoIcon size={20} />
+          </Link>
+          <Link
+            href="/chat/gecmis"
+            aria-label={t.history.title}
+            title={t.history.title}
+            className="rounded-full p-2 text-muted hover:bg-surface-strong hover:text-text"
+          >
+            <ClockIcon size={20} />
           </Link>
           <button
             onClick={startNew}

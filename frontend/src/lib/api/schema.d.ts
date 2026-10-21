@@ -809,6 +809,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * History
+         * @description Geçmiş sohbetler ve arama (§10): yalnızca kullanıcının kendi sohbetleri.
+         */
+        get: operations["history_chat_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/conversations/{conversation_id}": {
         parameters: {
             query?: never;
@@ -1839,6 +1859,35 @@ export interface components {
             owner_name: string;
             /** Open Report */
             open_report: boolean;
+        };
+        /** HistoryItemOut */
+        HistoryItemOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Persona Id
+             * Format: uuid
+             */
+            persona_id: string;
+            /** Persona Name */
+            persona_name: string;
+            /**
+             * Persona Type
+             * @enum {string}
+             */
+            persona_type: "eva" | "character" | "legacy";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Message Count */
+            message_count: number;
+            /** Preview */
+            preview: string;
         };
         /**
          * LatencyReportOut
@@ -4243,6 +4292,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    history_chat_history_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                persona_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryItemOut"][];
                 };
             };
             /** @description Validation Error */

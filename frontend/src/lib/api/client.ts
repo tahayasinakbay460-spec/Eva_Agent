@@ -272,6 +272,16 @@ async function blobUrl(path: string, method: "GET" | "POST" = "GET"): Promise<st
   return URL.createObjectURL(await res.blob());
 }
 
+/* Geçmiş sohbetler ve arama (§10). */
+export type HistoryItem = Schemas["HistoryItemOut"];
+export const chatHistory = (q?: string, personaId?: string) => {
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (personaId) params.set("persona_id", personaId);
+  const qs = params.toString();
+  return request<HistoryItem[]>(`/chat/history${qs ? `?${qs}` : ""}`);
+};
+
 /* Cihazlarım (§11.2): açık oturumlar ve uzaktan çıkış. */
 export type SessionInfo = Schemas["SessionOut"];
 export const listSessions = () => request<SessionInfo[]>("/auth/sessions");
