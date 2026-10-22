@@ -103,7 +103,7 @@ eva/
 │   │   │                    # openai_llm, openai_stt, elevenlabs (TTS + ses klonu), liveavatar (LITE),
 │   │   │                    # anam ve lemonslice (yalnızca yüz; sesi LiveKit odasından alır;
 │   │   │                    # lemonslice tek fotoğraftan çalışır, ADR 0007), anthropic,
-│   │   │                    # dev_mailbox
+│   │   │                    # dev_mailbox, brevo (e-posta), mock_payment (ödeme, ADR 0013)
 │   │   ├── storage/         # şifreli dosya deposu: kullanıcı başına veri anahtarı (AES-256-GCM), KMS arayüzü
 │   │   └── worker/          # arka plan işçisi (ADR 0001 eşlemesiyle `worker/` burada): queue, runner,
 │   │                        # handlers, jobs; `uv run python -m app.worker`
@@ -169,14 +169,14 @@ make eval         # cd backend && uv run python -m app.evals  (karakter bütünl
 Lokal geliştirmede veritabanı varsayılan olarak SQLite'tır (`backend/eva_dev.db`); Docker kurulunca
 `EVA_DATABASE_URL=postgresql+asyncpg://eva:eva@localhost:5432/eva` ile Postgres'e geçilir.
 `EVA_LLM_PROVIDER_OVERRIDE=mock` ağsız çalıştırır; gerçek cevap için `OPENAI_API_KEY` gerekir (ADR 0004).
-Arka plan işleri veritabanındaki `jobs` tablosunda (ADR 0003); Redis gelince `app/worker/queue.py` değişir. E-posta sağlayıcısı seçilene kadar mailler `backend/dev_mailbox/` klasörüne yazılır (staging/prod bu adaptörle açılmaz). Testler `EVA_TEST_DATABASE_URL` verilirse Postgres'te koşar (CI'da `backend-postgres` işi).
+Arka plan işleri veritabanındaki `jobs` tablosunda (ADR 0003); Redis gelince `app/worker/queue.py` değişir. E-posta sağlayıcısı Brevo (`providers/brevo.py`, `BREVO_API_KEY` + doğrulanmış gönderen adresi); anahtar girilene kadar mailler `backend/dev_mailbox/` klasörüne yazılır (staging/prod bu adaptörle açılmaz). Testler `EVA_TEST_DATABASE_URL` verilirse Postgres'te koşar (CI'da `backend-postgres` işi).
 Sesli görüşme LiveKit ister (`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`; Anam ve LemonSlice avatarları odaya kendisi katıldığı için `LIVEKIT_URL` internetten erişilebilir olmalı, ör. LiveKit Cloud); yoksa `POST /voice/calls` 503 `voice_not_configured` döner. Ajan `backend/.env`'i okur; göreli yollar (SQLite, config) her zaman `backend/`'e göre çözülür. Biyometrik dosyalar `backend/storage/` altında şifreli; dev ana anahtarı `backend/.dev_master_key` (git'e girmez; staging/prod'da KMS zorunlu, yoksa uygulama açılmaz). Hassas uçlar `require_step_up` ister (10 dk geçerli).
 Planlar ADR 0013: görüşme dakikaları ve günlük mesaj sınırı `config/plans.yaml`'dan; planı olmayan `free`'dir, admin sınırsızdır. Biten görüşmeler sonradan faturalanır (`billing_service.settle`). Satın alma: `POST /billing/checkout` sağlayıcının ödeme sayfasını açar; plan/paket yalnızca imzalı webhook (`/billing/webhooks/{sağlayıcı}`) ile açılır; sağlayıcı seçilene kadar `payment: mock` (dev'de `/odeme/deneme` sayfası, staging/prod açılmaz). Dakika biterse `POST /voice/calls` 402 `minutes_exhausted`, mesaj sınırı dolarsa 402 `chat_limit_reached`. `EVA_VIDEO_TOTAL_BUDGET_S` herkesin toplam görüntülü süresini sınırlar (sağlayıcı bakiyesi korunur; dolunca 503 `video_unavailable`).
 Giriş: passkey (`/auth/passkey/{register,login}/{options,verify}`) veya e-posta + şifre + e-postaya gelen kod (`/auth/password/...`), ADR 0002 ve eki. Oturumlar ADR 0012: web'de httpOnly çerezler (`eva_at` 15 dk, `eva_rt` dönen yenileme token'ı, yalnızca `/auth/refresh`), çerezli yazma istekleri `X-EVA-CSRF` başlığı ister; mobil/testler `Authorization: Bearer`. Cihazlarım: `/auth/sessions`. Frontend ve API aynı sitede olmalı (SameSite=Strict). WebAuthn RP ayarları `EVA_WEBAUTHN_RP_ID` ve `EVA_WEBAUTHN_ORIGINS`; frontend başka porttan açılırsa origin listesine eklenmeli. `POST /auth/dev-login` yalnızca `EVA_ENV=dev|test` için ve testlerde kalır; frontend kullanmaz. Testlerde passkey için `backend/tests/soft_authenticator.py` kullanılır.
 
 ### Ortam değişkenleri
 
-Sırlar yalnızca ortam değişkeni / secret manager'dan okunur. `backend/.env.example` sadece anahtar adlarını içerir: uygulama ayarları `EVA_` önekiyle (`EVA_ENV`, `EVA_DATABASE_URL`, `EVA_REDIS_URL`, `EVA_CORS_ORIGINS`, `EVA_LLM_PROVIDER_OVERRIDE`), sağlayıcı anahtarları öneksiz (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `LIVEAVATAR_API_KEY`, `ANAM_API_KEY`, `LEMONSLICE_API_KEY`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `KMS_KEY_ID`). `.env` git'e girmez; pre-commit'te gitleaks çalışır (kurulacak). Her ortamın (dev / staging / prod) anahtarları ayrıdır.
+Sırlar yalnızca ortam değişkeni / secret manager'dan okunur. `backend/.env.example` sadece anahtar adlarını içerir: uygulama ayarları `EVA_` önekiyle (`EVA_ENV`, `EVA_DATABASE_URL`, `EVA_REDIS_URL`, `EVA_CORS_ORIGINS`, `EVA_LLM_PROVIDER_OVERRIDE`), sağlayıcı anahtarları öneksiz (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `LIVEAVATAR_API_KEY`, `ANAM_API_KEY`, `LEMONSLICE_API_KEY`, `BREVO_API_KEY`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `KMS_KEY_ID`). `.env` git'e girmez; pre-commit'te gitleaks çalışır (kurulacak). Her ortamın (dev / staging / prod) anahtarları ayrıdır.
 
 ---
 
@@ -516,7 +516,7 @@ Kullanıcıya sorulacak; karar verilene kadar ilgili özellik kapalı kalır.
 - [ ] Platform önceliği: mobil mi, web mi, ikisi birlikte mi?
 - [ ] Eski EVA kodundan taşınacak bir şey var mı (veri, prompt'lar, tasarım)?
 - [ ] STT sağlayıcısı — Türkçe doğruluk ve gecikme testiyle seçilecek
-- [ ] Embedding, e-posta ve SMS sağlayıcıları (Türkiye'de teslim oranı yüksek olan). Moderasyon şimdilik OpenAI (ücretsiz, aynı anahtar; 2026-10-21); Türkçe dolaylı ifadelerde zayıf, yerel liste destekliyor
+- [ ] Embedding ve SMS sağlayıcıları. E-posta → Brevo (AB/Fransa, ücretsiz katman; sahip "e-postayı hallet" dedi, 2026-10-22); Türkiye'deki teslim oranı gerçek anahtarla ölçülecek. Moderasyon şimdilik OpenAI (ücretsiz, aynı anahtar; 2026-10-21); Türkçe dolaylı ifadelerde zayıf, yerel liste destekliyor
 - [ ] Ülkeye göre kriz kaynakları (şu an yalnızca 112; Türkiye'deki ruh sağlığı destek hatları doğrulanıp eklenecek)
 - [x] Kimlik doğrulama çözümü → kendi backend'imizde passkey (py_webauthn) + e-posta/şifre (Argon2id) ve e-postaya gelen kod (ADR 0002 ve eki, 2026-10-16); oturumlar httpOnly çerez + dönen yenileme token'ı (ADR 0012, 2026-10-21)
 - [ ] Barındırma bölgesi: AB/Frankfurt mı, Türkiye mi (KVKK yurt dışı aktarım etkisi)

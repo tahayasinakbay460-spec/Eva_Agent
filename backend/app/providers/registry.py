@@ -25,6 +25,7 @@ from app.providers.base import (
     TTSProvider,
     VoiceEnrollmentProvider,
 )
+from app.providers.brevo import BrevoMessagingProvider
 from app.providers.dev_mailbox import DevMailboxMessagingProvider
 from app.providers.elevenlabs import ElevenLabsTTSProvider, ElevenLabsVoiceEnrollmentProvider
 from app.providers.lemonslice import LemonSliceAvatarEnrollmentProvider, LemonSliceProvider
@@ -153,7 +154,11 @@ _FACTORIES: dict[ProviderKind, dict[str, Callable[..., object]]] = {
     },
     "embedding": {"mock": MockEmbeddingProvider},
     "moderation": {"mock": MockModerationProvider, "openai": OpenAIModerationProvider},
-    "messaging": {"mock": MockMessagingProvider, "dev_mailbox": DevMailboxMessagingProvider},
+    "messaging": {
+        "mock": MockMessagingProvider,
+        "dev_mailbox": DevMailboxMessagingProvider,
+        "brevo": BrevoMessagingProvider,
+    },
     "payment": {"mock": MockPaymentProvider},
 }
 
@@ -162,7 +167,7 @@ _FACTORIES: dict[ProviderKind, dict[str, Callable[..., object]]] = {
 # çalıştıramaz; onlar kendi sahte bağlantılı testlerinden ve anahtarla çalışan "integration"
 # testlerinden geçer.
 _NETWORK_ADAPTERS: frozenset[str] = frozenset(
-    {"openai", "elevenlabs", "liveavatar", "anam", "lemonslice"}
+    {"openai", "elevenlabs", "liveavatar", "anam", "lemonslice", "brevo"}
 )
 
 

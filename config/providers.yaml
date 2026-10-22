@@ -70,8 +70,12 @@ embedding:
 # Türkçe ifade listesiyle devam eder (services/crisis.py).
 moderation:
   default: { provider: openai, model: omni-moderation-latest, self_harm_threshold: 0.15 }
+# E-posta: Brevo (AB/Fransa; 2026-10-22). Anahtar gelene kadar dev_mailbox, e-postaları
+# backend/dev_mailbox/ klasörüne yazar (staging/prod bununla açılmaz). Anahtar gelince
+# (BREVO_API_KEY; gönderen adres Brevo panelinde doğrulanmış olmalı):
+#   messaging.default -> { provider: brevo, sender_email: "merhaba@<alan-adın>", sender_name: EVA }
 messaging:
-  default: { provider: dev_mailbox }   # §15'te sağlayıcı seçilene kadar e-postaları backend/dev_mailbox/ klasörüne yazar
+  default: { provider: dev_mailbox }
 # Ödeme (ADR 0013). Şirket kurulup sağlayıcı seçilene kadar sahte ödeme (para çekmez; staging/prod
 # bununla açılmaz). Türkiye için iyzico/PayTR, yurt dışı için Paddle gibi bir adaptör eklenecek.
 payment:
