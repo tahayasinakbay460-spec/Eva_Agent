@@ -11,6 +11,7 @@
  * ve yüzü seçilir (hazır sesler/yüzler ya da kullanıcının kendi onaylı sesi/fotoğrafı).
  */
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   ConnectionState,
@@ -359,6 +360,14 @@ function VoiceCall() {
         {error && (
           <p role="alert" className="text-center text-sm text-danger">
             {error}
+            {error === t.call.minutesExhausted && (
+              <>
+                {" "}
+                <Link href="/planlar" className="underline">
+                  {t.billing.seePlans}
+                </Link>
+              </>
+            )}
           </p>
         )}
 

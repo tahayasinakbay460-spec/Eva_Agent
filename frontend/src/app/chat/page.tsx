@@ -318,7 +318,17 @@ function Chat() {
           <BubbleView key={m.id} bubble={m} onSaveAsMemory={setSaving} />
         ))}
         {(error ?? (failed ? t.chat.errorFatal : null)) && (
-          <p className="text-center text-xs text-danger">{error ?? t.chat.errorFatal}</p>
+          <p className="text-center text-xs text-danger">
+            {error ?? t.chat.errorFatal}
+            {error === t.chat.limitReached && (
+              <>
+                {" "}
+                <Link href="/planlar" className="underline">
+                  {t.billing.seePlans}
+                </Link>
+              </>
+            )}
+          </p>
         )}
         {savedNotice && (
           <p role="status" className="text-center text-xs text-mint">

@@ -4173,6 +4173,212 @@
           }
         ]
       }
+    },
+    "/billing/checkout": {
+      "post": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "Create Checkout",
+        "description": "Ödeme sayfasını açar. Plan/paket burada açılmaz; sağlayıcının imzalı olayını bekler.",
+        "operationId": "create_checkout_billing_checkout_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_for_sale"
+          },
+          "409": {
+            "description": "already_subscribed"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/billing/payments/{payment_id}": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "Get Payment",
+        "operationId": "get_payment_billing_payments__payment_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "payment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Payment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/billing/subscription/cancel": {
+      "post": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "Cancel Subscription",
+        "description": "Abonelik dönem sonuna kadar sürer, sonra yenilenmez.",
+        "operationId": "cancel_subscription_billing_subscription_cancel_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no_active_subscription"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/billing/webhooks/{provider_name}": {
+      "post": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "Payment Webhook",
+        "description": "Ödeme sağlayıcısının sunucusu çağırır. Kimlik doğrulaması imzadır: imza tutmazsa hiçbir\nşey değişmez.",
+        "operationId": "payment_webhook_billing_webhooks__provider_name__post",
+        "parameters": [
+          {
+            "name": "provider_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider Name"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "invalid_webhook"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/billing/mock/pay": {
+      "post": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "Mock Pay",
+        "description": "Sahte ödeme sayfasındaki \"Öde\" düğmesi (yalnızca dev/test). Sahte sağlayıcı imzalı bir\nolay üretir ve gerçek webhook'la aynı yoldan işlenir.",
+        "operationId": "mock_pay_billing_mock_pay_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MockPayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "only in dev/test with the mock payment provider"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -4817,6 +5023,59 @@
           "builtin"
         ],
         "title": "CharacterOut"
+      },
+      "CheckoutCreate": {
+        "properties": {
+          "item_kind": {
+            "type": "string",
+            "enum": [
+              "plan",
+              "pack"
+            ],
+            "title": "Item Kind"
+          },
+          "item_key": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_]+$",
+            "title": "Item Key"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "TRY",
+              "USD"
+            ],
+            "title": "Currency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_kind",
+          "item_key",
+          "currency"
+        ],
+        "title": "CheckoutCreate"
+      },
+      "CheckoutOut": {
+        "properties": {
+          "payment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Payment Id"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payment_id",
+          "url"
+        ],
+        "title": "CheckoutOut"
       },
       "CodeFlowOut": {
         "properties": {
@@ -6342,6 +6601,20 @@
         ],
         "title": "MessageOut"
       },
+      "MockPayRequest": {
+        "properties": {
+          "payment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Payment Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payment_id"
+        ],
+        "title": "MockPayRequest"
+      },
       "OwnedPackOut": {
         "properties": {
           "pack_key": {
@@ -6617,6 +6890,53 @@
           "ai_disclosure_accepted"
         ],
         "title": "PasswordSignUpRequest"
+      },
+      "PaymentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "item_kind": {
+            "type": "string",
+            "enum": [
+              "plan",
+              "pack"
+            ],
+            "title": "Item Kind"
+          },
+          "item_key": {
+            "type": "string",
+            "title": "Item Key"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "title": "Amount Minor"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "TRY",
+              "USD"
+            ],
+            "title": "Currency"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "item_kind",
+          "item_key",
+          "amount_minor",
+          "currency",
+          "status"
+        ],
+        "title": "PaymentOut"
       },
       "PersonaOut": {
         "properties": {

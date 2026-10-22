@@ -6,6 +6,7 @@ import { AppShell, initials } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
 import { SessionFallback } from "@/components/SessionFallback";
 import {
+  CardIcon,
   ChevronRight,
   HeartIcon,
   InfinityIcon,
@@ -40,6 +41,12 @@ type Item = { href: string; title: string; body: string; Icon: ComponentType<{ s
 
 function Profile({ user }: { user: User }) {
   const account: Item[] = [
+    {
+      href: "/planlar",
+      title: t.billing.profileTitle,
+      body: t.billing.profileBody,
+      Icon: CardIcon,
+    },
     {
       href: "/profil/ses-yuz",
       title: t.profile.mediaTitle,

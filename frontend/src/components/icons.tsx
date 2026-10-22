@@ -174,3 +174,14 @@ export const ClockIcon = (p: IconProps) => (
     <path d="M12 7v5l3 2" />
   </svg>
 );
+export const CardIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="M3 10h18M7 15h3" />
+  </svg>
+);
+export const CheckIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="m5 12 5 5 9-10" />
+  </svg>
+);

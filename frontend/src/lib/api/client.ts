@@ -549,3 +549,29 @@ export async function reviewFileUrl(id: string, fileId: string): Promise<string>
   if (!res.ok) throw new ApiError(res.status, await res.text());
   return URL.createObjectURL(await res.blob());
 }
+
+/* Planlar, bakiye ve satın alma (ADR 0013). Plan/paket yalnızca ödeme sağlayıcısının imzalı
+ * olayıyla açılır; buradaki çağrılar ödeme sayfasını açar ve sonucu sorar. */
+export type BillingCatalog = Schemas["CatalogOut"];
+export type BillingPlan = Schemas["PlanOut"];
+export type BillingPack = Schemas["PackOut"];
+export type BillingSummary = Schemas["BillingSummaryOut"];
+export type Payment = Schemas["PaymentOut"];
+export type Currency = Schemas["CheckoutCreate"]["currency"];
+
+export const getBillingCatalog = () => request<BillingCatalog>("/billing/plans");
+export const getBillingSummary = () => request<BillingSummary>("/billing/me");
+export const startCheckout = (body: Schemas["CheckoutCreate"]) =>
+  request<Schemas["CheckoutOut"]>("/billing/checkout", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+export const getPayment = (id: string) => request<Payment>(`/billing/payments/${id}`);
+export const cancelSubscription = () =>
+  request<void>("/billing/subscription/cancel", { method: "POST" });
+/** Yalnızca geliştirmede: sahte ödeme sayfasındaki "Öde" düğmesi. */
+export const mockPay = (paymentId: string) =>
+  request<void>("/billing/mock/pay", {
+    method: "POST",
+    body: JSON.stringify({ payment_id: paymentId }),
+  });
