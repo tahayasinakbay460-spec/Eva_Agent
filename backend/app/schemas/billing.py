@@ -1,8 +1,10 @@
+import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.billing.catalog import Currency, UsageKind
+from app.providers.base import PaymentItemKind
 
 
 class PlanOut(BaseModel):
@@ -54,3 +56,29 @@ class BillingSummaryOut(BaseModel):
     messages_today: int
     chat_messages_per_day: int | None
     packs: list[OwnedPackOut]
+
+
+class CheckoutCreate(BaseModel):
+    item_kind: PaymentItemKind
+    item_key: str = Field(min_length=1, max_length=32, pattern=r"^[a-z0-9_]+$")
+    currency: Currency
+
+
+class CheckoutOut(BaseModel):
+    payment_id: uuid.UUID
+    # Sağlayıcının ödeme sayfası; tarayıcı buraya yönlendirilir.
+    url: str
+
+
+class PaymentOut(BaseModel):
+    id: uuid.UUID
+    item_kind: PaymentItemKind
+    item_key: str
+    amount_minor: int
+    currency: Currency
+    # pending | paid | failed | refunded
+    status: str
+
+
+class MockPayRequest(BaseModel):
+    payment_id: uuid.UUID

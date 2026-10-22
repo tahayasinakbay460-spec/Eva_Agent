@@ -71,6 +71,8 @@ _REAL_REQUIRED: tuple[tuple[ProviderKind, str], ...] = (
     ("avatar", "realtime"),
     ("moderation", "default"),
     ("embedding", "memory"),
+    # Sahte ödeme sağlayıcısıyla herkes planı bedavaya açabilirdi.
+    ("payment", "default"),
 )
 _LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 

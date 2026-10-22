@@ -211,3 +211,19 @@ hukukçu görüşüne bağlı (§15). Şimdilik `consent_records` satırları ku
 | Yetki yükseltme | Başkasının oturumunu kapatmak (IDOR) | Oturum kapatma kullanıcıya kapsamlı; yoksa 404 | `test_cannot_sign_out_someone_elses_session` |
 | Hizmet engelleme | Aynı IP'deki kullanıcıların birbirinin kotasını yemesi / yeni oturumla giriş sınırını sıfırlamak | Sınır oturuma göre; giriş ve kod denemeleri her zaman IP'ye göre | `test_rate_limit_is_per_session_not_per_ip`, `test_auth_rate_limit` |
 | Kurcalama | Sahte servisler ya da yerel ayarlarla canlıya çıkmak | Açılışta tüm sorunlar listelenir, uygulama açılmaz | `test_production_guard_lists_every_unsafe_setting` |
+
+## 10. Planlar ve ödeme (ADR 0013) — 2026-10-22
+
+| STRIDE | Tehdit | Önlem | Test |
+|---|---|---|---|
+| Kimlik sahtekârlığı | Sahte bir "ödeme başarılı" isteğiyle planı/paketi bedavaya açmak | Plan ve paket yalnızca imzası doğrulanmış sağlayıcı olayıyla açılır; istemcinin dönüş sayfası hiçbir şey açmaz | `test_tampered_or_unsigned_webhook_changes_nothing`, `test_pack_is_granted_only_after_signed_payment` |
+| Kurcalama | Ödeme sayfasında tutarı değiştirip ucuza almak | Olaydaki tutar ve para birimi bizim kaydımızla eşleşmezse hiçbir şey açılmaz, denetim kaydı yazılır | `test_amount_mismatch_grants_nothing` |
+| Kurcalama | Aynı olayı tekrar yollayıp iki paket almak | Ödeme satırı `pending → paid` geçişini tek kez kazanır | `test_replayed_webhook_is_idempotent` |
+| Yetki yükseltme | Sahte ödeme düğmesinin canlıda kullanılması | `/billing/mock/pay` yalnızca dev/test + sahte sağlayıcıda; staging/prod sahte ödemeyle açılmaz | `test_mock_pay_is_closed_outside_dev`, `test_mock_payment_blocks_production` |
+| Bilgi sızması / IDOR | Başkasının ödemesini görmek ya da ödemek | Ödeme sorguları kullanıcıya kapsamlı; yoksa 404 | `test_users_cannot_see_or_pay_others_payments` |
+| Bilgi sızması | Kart bilgisinin sunucumuza düşmesi | Kart yalnızca sağlayıcının sayfasında girilir; bizde yalnızca tutar, ürün, sağlayıcı id'leri | (tasarım) |
+| Hizmet engelleme / maliyet | Bir kullanıcının ya da herkesin avatar bakiyesini tüketmesi | Görüşme süresi kalan bakiyeyle sınırlı; `EVA_VIDEO_TOTAL_BUDGET_S` herkesin toplamını sınırlar | `test_remaining_balance_caps_call_length`, `test_provider_budget_lock_applies_to_everyone` |
+| Hizmet engelleme | Webhook ucuna büyük/çok istek | IP'ye göre istek sınırı, 64 KB gövde sınırı | (ratelimit) |
+
+Gerçek sağlayıcı eklenirken: sağlayıcının imza doğrulama yöntemi güncel dokümandan uygulanır,
+webhook sırrı yalnızca ortam değişkeninde durur, sağlayıcının sandbox modunda uçtan uca denenir.

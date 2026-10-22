@@ -5,6 +5,7 @@ Her adaptör (mock, anthropic, ileride kendi sunucumuz, ...) yalnızca bu tipler
 
 from collections.abc import AsyncIterable, AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Literal, Protocol
 
 # "none": akıl yürütme yok, en hızlı cevap (yalnızca destekleyen modellerde; ör. GPT-6 Luna).
@@ -396,3 +397,103 @@ class MessagingProvider(Protocol):
     name: str
 
     async def send(self, message: OutboundMessage) -> MessageReceipt: ...
+
+
+# --- ödeme (ADR 0013) ---------------------------------------------------------------
+
+PaymentCurrency = Literal["TRY", "USD"]
+PaymentItemKind = Literal["plan", "pack"]
+
+
+@dataclass(frozen=True, slots=True)
+class CheckoutRequest:
+    """Sağlayıcının ödeme sayfasını açmak için gereken her şey. Kart bilgisi bize hiç gelmez;
+    kullanıcı sağlayıcının sayfasında öder, sonuç imzalı webhook olayıyla döner."""
+
+    # Bizim ödeme kaydımızın id'si; sağlayıcı olaylarda bunu geri yollar.
+    reference: str
+    item_kind: PaymentItemKind
+    item_key: str
+    # Ekranda görünen ürün adı (ör. "EVA Plus").
+    title: str
+    amount_minor: int
+    currency: PaymentCurrency
+    # Plan: her dönem yenilenen abonelik; paket: tek seferlik.
+    recurring: bool
+    success_url: str
+    cancel_url: str
+    customer_email: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CheckoutSession:
+    provider_ref: str
+    url: str
+
+
+@dataclass(frozen=True, slots=True)
+class PaymentSucceeded:
+    reference: str
+    provider_payment_ref: str
+    amount_minor: int
+    currency: PaymentCurrency
+    # Abonelikte sağlayıcının abonelik id'si ve ilk dönem.
+    subscription_ref: str | None = None
+    period_start: datetime | None = None
+    period_end: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PaymentFailed:
+    reference: str
+
+
+@dataclass(frozen=True, slots=True)
+class SubscriptionRenewed:
+    subscription_ref: str
+    period_start: datetime
+    period_end: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class SubscriptionPastDue:
+    subscription_ref: str
+
+
+@dataclass(frozen=True, slots=True)
+class SubscriptionEnded:
+    subscription_ref: str
+
+
+@dataclass(frozen=True, slots=True)
+class PaymentRefunded:
+    provider_payment_ref: str
+
+
+BillingEvent = (
+    PaymentSucceeded
+    | PaymentFailed
+    | SubscriptionRenewed
+    | SubscriptionPastDue
+    | SubscriptionEnded
+    | PaymentRefunded
+)
+
+
+class WebhookVerificationError(Exception):
+    """Webhook imzası tutmadı ya da gövde okunamadı; olay işlenmez."""
+
+
+class PaymentProvider(Protocol):
+    name: str
+
+    async def create_checkout(self, request: CheckoutRequest) -> CheckoutSession: ...
+
+    def parse_webhook(self, headers: Mapping[str, str], body: bytes) -> Sequence[BillingEvent]:
+        """İmzayı doğrular ve sağlayıcının olayını bizim tiplerimize çevirir. İmza tutmazsa
+        ``WebhookVerificationError``. Bilmediğimiz olaylar boş liste döner."""
+        ...
+
+    async def cancel_subscription(self, subscription_ref: str) -> None:
+        """Aboneliği dönem sonunda bitecek şekilde iptal eder (yeniden çağrılırsa sorun yok)."""
+        ...

@@ -20,6 +20,7 @@ from app.providers.base import (
     LLMProvider,
     MessagingProvider,
     ModerationProvider,
+    PaymentProvider,
     STTProvider,
     TTSProvider,
     VoiceEnrollmentProvider,
@@ -39,6 +40,7 @@ from app.providers.mock import (
     MockTTSProvider,
     MockVoiceEnrollmentProvider,
 )
+from app.providers.mock_payment import MockPaymentProvider
 from app.providers.openai_llm import OpenAILLMProvider
 from app.providers.openai_moderation import OpenAIModerationProvider
 from app.providers.openai_stt import OpenAISTTProvider
@@ -53,6 +55,7 @@ ProviderKind = Literal[
     "embedding",
     "moderation",
     "messaging",
+    "payment",
 ]
 
 
@@ -151,6 +154,7 @@ _FACTORIES: dict[ProviderKind, dict[str, Callable[..., object]]] = {
     "embedding": {"mock": MockEmbeddingProvider},
     "moderation": {"mock": MockModerationProvider, "openai": OpenAIModerationProvider},
     "messaging": {"mock": MockMessagingProvider, "dev_mailbox": DevMailboxMessagingProvider},
+    "payment": {"mock": MockPaymentProvider},
 }
 
 
@@ -256,6 +260,9 @@ class ProviderRegistry:
 
     def messaging(self, feature: str = "default") -> MessagingProvider:
         return cast(MessagingProvider, self._resolve("messaging", feature))
+
+    def payment(self, feature: str = "default") -> PaymentProvider:
+        return cast(PaymentProvider, self._resolve("payment", feature))
 
 
 def build_registry(settings: "Settings") -> ProviderRegistry:

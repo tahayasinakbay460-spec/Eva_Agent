@@ -22,6 +22,7 @@ from app.providers.base import (
     AvatarPlaybackStarted,
     AvatarProvider,
     AvatarSessionRequest,
+    CheckoutRequest,
     EmbeddingProvider,
     EnrollmentSample,
     FinalTranscript,
@@ -29,12 +30,14 @@ from app.providers.base import (
     ModerationProvider,
     OutboundMessage,
     PartialTranscript,
+    PaymentProvider,
     SpeechBoundary,
     STTInput,
     STTProvider,
     TTSProvider,
     TTSRequest,
     VoiceEnrollmentProvider,
+    WebhookVerificationError,
 )
 from app.providers.registry import (
     ProviderConfigError,
@@ -257,6 +260,35 @@ async def test_messaging_contract(name: str) -> None:
         await provider.send(
             OutboundMessage(channel="sms", to="", template="login_code", locale="tr")
         )
+
+
+# --- ödeme ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", registered_adapters("payment", offline_only=True))
+async def test_payment_contract(name: str) -> None:
+    provider = cast(PaymentProvider, create_adapter("payment", name))
+    request = CheckoutRequest(
+        reference="ref-1",
+        item_kind="pack",
+        item_key="video_30",
+        title="EVA +30 dk",
+        amount_minor=24900,
+        currency="TRY",
+        recurring=False,
+        success_url="https://eva.example/planlar?odeme=tamam",
+        cancel_url="https://eva.example/planlar?odeme=iptal",
+    )
+    a = await provider.create_checkout(request)
+    b = await provider.create_checkout(request)
+    assert a.url.startswith("https://") and a.provider_ref != b.provider_ref
+    # İmzasız ya da bozuk gövde asla olay üretmez.
+    for headers, body in (({}, b"{}"), ({"x-signature": "nope"}, b"not json")):
+        with pytest.raises(WebhookVerificationError):
+            provider.parse_webhook(headers, body)
+    # İptal tekrar çağrılabilir.
+    await provider.cancel_subscription("sub-1")
+    await provider.cancel_subscription("sub-1")
 
 
 # --- registry (hangi özellik hangi sağlayıcıyı kullanır) ----------------------

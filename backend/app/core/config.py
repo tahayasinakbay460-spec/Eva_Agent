@@ -159,6 +159,9 @@ class Settings(BaseSettings):
     rate_limit_call_per_minute: int = 5
     rate_limit_biometric_per_minute: int = 30
     rate_limit_account_per_minute: int = 5
+    # Ödeme sayfası açma / iptal (ADR 0013) ve sağlayıcıdan gelen webhook'lar (IP'ye göre).
+    rate_limit_billing_per_minute: int = 10
+    rate_limit_webhook_per_minute: int = 120
 
     # Arka plan işçisi API'nin içinde de çalışsın mı (ADR 0003)? Boşsa: sadece EVA_ENV=dev iken.
     worker_inprocess: bool | None = None

@@ -7,7 +7,9 @@ from typing import Any, Literal, cast, get_args
 
 import yaml
 
-Currency = Literal["TRY", "USD"]
+from app.providers.base import PaymentCurrency
+
+Currency = PaymentCurrency
 UsageKind = Literal["video", "voice"]
 
 FREE_PLAN = "free"
