@@ -18,7 +18,7 @@ from app.schemas.voice import (
     StageSummaryOut,
     TurnLatencyOut,
 )
-from app.services import legacy_service, persona_service, voice_service
+from app.services import billing_service, legacy_service, persona_service, voice_service
 
 router = APIRouter(prefix="/voice", tags=["voice"])
 
@@ -38,7 +38,10 @@ LATENCY_TARGETS = {
     response_model=CallOut,
     status_code=status.HTTP_201_CREATED,
     dependencies=[call_limit],
-    responses={503: {"description": "voice_not_configured"}, 429: {"description": "quota"}},
+    responses={
+        402: {"description": "minutes_exhausted"},
+        503: {"description": "voice_not_configured | video_unavailable"},
+    },
 )
 async def start_call(request: Request, body: CallCreate, user: CurrentUser, db: DB) -> CallOut:
     try:
@@ -54,8 +57,10 @@ async def start_call(request: Request, body: CallCreate, user: CurrentUser, db: 
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "voice_not_configured") from exc
     except voice_service.MediaNotReadyError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, exc.code) from exc
-    except voice_service.VideoQuotaExceededError as exc:
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "video_quota_exceeded") from exc
+    except billing_service.MinutesExhaustedError as exc:
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, "minutes_exhausted") from exc
+    except billing_service.ProviderBudgetExhaustedError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "video_unavailable") from exc
     except persona_service.PersonaNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Persona not found") from exc
     except legacy_service.LegacyNotReadyError as exc:

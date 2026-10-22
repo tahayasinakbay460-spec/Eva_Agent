@@ -27,7 +27,7 @@ from app.schemas.chat import (
     SSEError,
     SSEMessageStart,
 )
-from app.services import legacy_service, persona_service
+from app.services import billing_service, legacy_service, persona_service
 from app.services.chat_service import (
     ChatService,
     ConversationNotFoundError,
@@ -138,7 +138,8 @@ def _sse(event: str, payload: BaseModel) -> str:
                 "SSE stream. Events: message_start (SSEMessageStart), crisis (SSECrisis), "
                 "delta (SSEDelta), done (SSEDone), error (SSEError)."
             ),
-        }
+        },
+        402: {"description": "chat_limit_reached"},
     },
 )
 async def send_message(
@@ -154,10 +155,13 @@ async def send_message(
     try:
         conversation = await service.get_conversation(db, user, conversation_id)
         await service.ensure_can_continue(db, user, conversation)
+        await billing_service.ensure_can_send_message(db, request.app.state.settings, user)
     except ConversationNotFoundError as exc:
         raise _not_found() from exc
     except legacy_service.LegacyNotReadyError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.code) from exc
+    except billing_service.ChatLimitReachedError as exc:
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, "chat_limit_reached") from exc
 
     async def event_stream() -> AsyncIterator[str]:
         try:

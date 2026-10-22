@@ -220,6 +220,7 @@ export const en: Messages = {
     emptyCharacter: "Say hi first.",
     placeholderCharacter: "Write something…",
     errorRetryable: "Connection hiccup, try again.",
+    limitReached: "You have used today's messages. We can pick up tomorrow.",
     errorFatal: "Something went wrong.",
     interrupted: "(interrupted)",
     newConversation: "New chat",
@@ -260,7 +261,8 @@ export const en: Messages = {
     you: "You",
     notConfigured:
       "Voice calls are not set up on this machine yet (no LiveKit server configured). See GECMIS.md.",
-    quotaExceeded: "You have used today's video call time. Try again tomorrow.",
+    minutesExhausted: "You have used this month's call minutes.",
+    videoUnavailable: "Video calls are off right now. Voice calls still work.",
     micDenied: "Microphone permission was denied. Allow it in your browser settings and try again.",
     failed: "Could not connect. Try again.",
     agentMissing:

@@ -2469,6 +2469,9 @@
               }
             }
           },
+          "402": {
+            "description": "chat_limit_reached"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -2754,11 +2757,11 @@
               }
             }
           },
-          "503": {
-            "description": "voice_not_configured"
+          "402": {
+            "description": "minutes_exhausted"
           },
-          "429": {
-            "description": "quota"
+          "503": {
+            "description": "voice_not_configured | video_unavailable"
           },
           "422": {
             "description": "Validation Error",
@@ -4118,6 +4121,58 @@
           }
         ]
       }
+    },
+    "/billing/plans": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "List Plans",
+        "operationId": "list_plans_billing_plans_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/billing/me": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "My Billing",
+        "operationId": "my_billing_billing_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingSummaryOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -4293,6 +4348,109 @@
         "title": "ApproveRequest",
         "description": "İnceleyicinin tek tek doğruladığı maddeler; hepsi açıkça true olmalı."
       },
+      "BalanceOut": {
+        "properties": {
+          "allowance_s": {
+            "type": "integer",
+            "title": "Allowance S"
+          },
+          "plan_used_s": {
+            "type": "integer",
+            "title": "Plan Used S"
+          },
+          "packs_remaining_s": {
+            "type": "integer",
+            "title": "Packs Remaining S"
+          },
+          "remaining_s": {
+            "type": "integer",
+            "title": "Remaining S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allowance_s",
+          "plan_used_s",
+          "packs_remaining_s",
+          "remaining_s"
+        ],
+        "title": "BalanceOut"
+      },
+      "BillingSummaryOut": {
+        "properties": {
+          "plan_key": {
+            "type": "string",
+            "title": "Plan Key"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Period Start"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Period End"
+          },
+          "unlimited": {
+            "type": "boolean",
+            "title": "Unlimited"
+          },
+          "video": {
+            "$ref": "#/components/schemas/BalanceOut"
+          },
+          "voice": {
+            "$ref": "#/components/schemas/BalanceOut"
+          },
+          "messages_today": {
+            "type": "integer",
+            "title": "Messages Today"
+          },
+          "chat_messages_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Messages Per Day"
+          },
+          "packs": {
+            "items": {
+              "$ref": "#/components/schemas/OwnedPackOut"
+            },
+            "type": "array",
+            "title": "Packs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_key",
+          "status",
+          "period_start",
+          "period_end",
+          "unlimited",
+          "video",
+          "voice",
+          "messages_today",
+          "chat_messages_per_day",
+          "packs"
+        ],
+        "title": "BillingSummaryOut"
+      },
       "CallCreate": {
         "properties": {
           "persona_id": {
@@ -4463,6 +4621,30 @@
           "end_reason"
         ],
         "title": "CallStatusOut"
+      },
+      "CatalogOut": {
+        "properties": {
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/PlanOut"
+            },
+            "type": "array",
+            "title": "Plans"
+          },
+          "packs": {
+            "items": {
+              "$ref": "#/components/schemas/PackOut"
+            },
+            "type": "array",
+            "title": "Packs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plans",
+          "packs"
+        ],
+        "title": "CatalogOut"
       },
       "CharacterIn": {
         "properties": {
@@ -6160,6 +6342,85 @@
         ],
         "title": "MessageOut"
       },
+      "OwnedPackOut": {
+        "properties": {
+          "pack_key": {
+            "type": "string",
+            "title": "Pack Key"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "video",
+              "voice"
+            ],
+            "title": "Kind"
+          },
+          "remaining_s": {
+            "type": "integer",
+            "title": "Remaining S"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pack_key",
+          "kind",
+          "remaining_s",
+          "expires_at"
+        ],
+        "title": "OwnedPackOut"
+      },
+      "PackOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "video",
+              "voice"
+            ],
+            "title": "Kind"
+          },
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes"
+          },
+          "valid_days": {
+            "type": "integer",
+            "title": "Valid Days"
+          },
+          "prices": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "TRY",
+                "USD"
+              ]
+            },
+            "type": "object",
+            "title": "Prices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "minutes",
+          "valid_days",
+          "prices"
+        ],
+        "title": "PackOut"
+      },
       "PasskeyOptionsOut": {
         "properties": {
           "flow_id": {
@@ -6392,6 +6653,55 @@
           "slug"
         ],
         "title": "PersonaOut"
+      },
+      "PlanOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "video_minutes": {
+            "type": "integer",
+            "title": "Video Minutes"
+          },
+          "voice_minutes": {
+            "type": "integer",
+            "title": "Voice Minutes"
+          },
+          "chat_messages_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Messages Per Day"
+          },
+          "prices": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "TRY",
+                "USD"
+              ]
+            },
+            "type": "object",
+            "title": "Prices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "video_minutes",
+          "voice_minutes",
+          "chat_messages_per_day",
+          "prices"
+        ],
+        "title": "PlanOut"
       },
       "PosthumousConfigureIn": {
         "properties": {

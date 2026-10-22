@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.billing.catalog import load_plan_catalog
 from app.core.config import Settings, get_settings
 from app.core.middleware import RequestContextMiddleware
 from app.core.ratelimit import MemoryRateLimiter
@@ -24,6 +25,7 @@ from app.routers import (
     account,
     admin,
     auth,
+    billing,
     biometrics,
     characters,
     chat,
@@ -139,6 +141,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     engine = create_engine(settings.database_url)
     registry = build_registry(settings)
+    # Planlar dosyası bozuksa uygulama hiç açılmasın (ilk görüşmede değil, şimdi).
+    load_plan_catalog(settings.plans_config)
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
@@ -181,6 +185,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(biometrics.router)
     app.include_router(admin.router)
     app.include_router(account.router)
+    app.include_router(billing.router)
     return app
 
 

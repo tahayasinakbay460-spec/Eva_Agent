@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     @field_validator(
         "providers_config",
         "media_config",
+        "plans_config",
         "blocked_franchises_config",
         "sensitive_figures_config",
         "storage_dir",
@@ -68,6 +69,8 @@ class Settings(BaseSettings):
     blocked_franchises_config: Path = _REPO_ROOT / "config" / "blocked_franchises.yaml"
     sensitive_figures_config: Path = _REPO_ROOT / "config" / "sensitive_figures.yaml"
     media_config: Path = _REPO_ROOT / "config" / "media.yaml"
+    # Planlar ve ek dakika paketleri (ADR 0013).
+    plans_config: Path = _REPO_ROOT / "config" / "plans.yaml"
     # Tüm llm.* özelliklerini tek bir adaptöre zorlar (testler "mock" kullanır).
     llm_provider_override: str | None = None
     # E-posta/SMS adaptörünü zorlar (testler "mock" kullanır; dev varsayılanı providers.yaml'da).
@@ -144,12 +147,15 @@ class Settings(BaseSettings):
     voice_agent_name: str = "eva-voice"
     # Görüşme token'ı sadece odaya girişi açar; kısa ömürlü olsun.
     call_token_ttl_s: int = 120
-    # Sahibin kararı (2026-10-16): görüntülü görüşme en fazla 10 dk, 60 sn sessizlikte kapanır,
-    # kullanıcı başına günde 30 dk. Sesli görüşme avatar kadar pahalı değil; 30 dk sınır.
+    # Sahibin kararı (2026-10-16): görüntülü görüşme en fazla 10 dk, 60 sn sessizlikte kapanır.
+    # Sesli görüşme avatar kadar pahalı değil; 30 dk sınır. Aylık dakikaları plan belirler
+    # (config/plans.yaml, ADR 0013); görüşme süresi kalan bakiyeyi de geçemez.
     voice_max_duration_s: int = 1800
     video_max_duration_s: int = 600
     call_idle_timeout_s: int = 60
-    video_daily_quota_s: int = 1800
+    # Tüm kullanıcıların toplam görüntülü görüşme süresi (sn) için üst sınır; boşsa sınır yok.
+    # Avatar sağlayıcısında sınırlı bakiyeyle denerken (ör. 41 dk = 2460) para bitmesin diye.
+    video_total_budget_s: int | None = None
     rate_limit_call_per_minute: int = 5
     rate_limit_biometric_per_minute: int = 30
     rate_limit_account_per_minute: int = 5

@@ -38,6 +38,8 @@ class CallSession(UUIDPrimaryKeyMixin, Base):
     ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     # user | idle | max_duration | disconnected | replaced | error
     end_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Süresi plana/pakete düşüldü mü (ADR 0013). Biten görüşmeler sonradan faturalanır.
+    billed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
 class TurnLatency(UUIDPrimaryKeyMixin, Base):

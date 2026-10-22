@@ -180,6 +180,8 @@ function Chat() {
             setError(t.chat.notAvailable);
           } else if (code === "legacy_media_unavailable") {
             setError(t.call.legacyMediaUnavailable);
+          } else if (code === "chat_limit_reached") {
+            setError(t.chat.limitReached);
           } else {
             setError(t.chat.errorRetryable);
             console.error(err);

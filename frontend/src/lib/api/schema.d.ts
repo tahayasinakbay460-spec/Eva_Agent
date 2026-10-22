@@ -1418,6 +1418,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Plans */
+        get: operations["list_plans_billing_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Billing */
+        get: operations["my_billing_billing_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1503,6 +1537,44 @@ export interface components {
              */
             consent_is_clear: true;
         };
+        /** BalanceOut */
+        BalanceOut: {
+            /** Allowance S */
+            allowance_s: number;
+            /** Plan Used S */
+            plan_used_s: number;
+            /** Packs Remaining S */
+            packs_remaining_s: number;
+            /** Remaining S */
+            remaining_s: number;
+        };
+        /** BillingSummaryOut */
+        BillingSummaryOut: {
+            /** Plan Key */
+            plan_key: string;
+            /** Status */
+            status: string | null;
+            /**
+             * Period Start
+             * Format: date-time
+             */
+            period_start: string;
+            /**
+             * Period End
+             * Format: date-time
+             */
+            period_end: string;
+            /** Unlimited */
+            unlimited: boolean;
+            video: components["schemas"]["BalanceOut"];
+            voice: components["schemas"]["BalanceOut"];
+            /** Messages Today */
+            messages_today: number;
+            /** Chat Messages Per Day */
+            chat_messages_per_day: number | null;
+            /** Packs */
+            packs: components["schemas"]["OwnedPackOut"][];
+        };
         /** CallCreate */
         CallCreate: {
             /** Persona Id */
@@ -1576,6 +1648,13 @@ export interface components {
             ended_at: string | null;
             /** End Reason */
             end_reason: string | null;
+        };
+        /** CatalogOut */
+        CatalogOut: {
+            /** Plans */
+            plans: components["schemas"]["PlanOut"][];
+            /** Packs */
+            packs: components["schemas"]["PackOut"][];
         };
         /**
          * CharacterIn
@@ -2286,6 +2365,41 @@ export interface components {
              */
             created_at: string;
         };
+        /** OwnedPackOut */
+        OwnedPackOut: {
+            /** Pack Key */
+            pack_key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "video" | "voice";
+            /** Remaining S */
+            remaining_s: number;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** PackOut */
+        PackOut: {
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "video" | "voice";
+            /** Minutes */
+            minutes: number;
+            /** Valid Days */
+            valid_days: number;
+            /** Prices */
+            prices: {
+                [key: string]: number;
+            };
+        };
         /**
          * PasskeyOptionsOut
          * @description Tarayıcıdaki ``navigator.credentials.create/get`` için seçenekler + akışın id'si.
@@ -2411,6 +2525,21 @@ export interface components {
             name: string;
             /** Slug */
             slug: string | null;
+        };
+        /** PlanOut */
+        PlanOut: {
+            /** Key */
+            key: string;
+            /** Video Minutes */
+            video_minutes: number;
+            /** Voice Minutes */
+            voice_minutes: number;
+            /** Chat Messages Per Day */
+            chat_messages_per_day: number | null;
+            /** Prices */
+            prices: {
+                [key: string]: number;
+            };
         };
         /** PosthumousConfigureIn */
         PosthumousConfigureIn: {
@@ -4499,6 +4628,13 @@ export interface operations {
                     "text/event-stream": components["schemas"]["SSEEnvelope"];
                 };
             };
+            /** @description chat_limit_reached */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -4663,6 +4799,13 @@ export interface operations {
                     "application/json": components["schemas"]["CallOut"];
                 };
             };
+            /** @description minutes_exhausted */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -4672,14 +4815,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description quota */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description voice_not_configured */
+            /** @description voice_not_configured | video_unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5556,6 +5692,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    list_plans_billing_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogOut"];
+                };
+            };
+        };
+    };
+    my_billing_billing_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingSummaryOut"];
                 };
             };
         };

@@ -1,0 +1,24 @@
+# Testlerin plan dosyası: ücretsiz plan cömert, böylece diğer testler kotaya takılmaz.
+# Kota testleri kullanıcıyı açıkça "tiny" ya da "plus" planına koyar.
+plans:
+  free:
+    video_minutes: 30
+    voice_minutes: 60
+    chat_messages_per_day: null
+    prices: {}
+  tiny:
+    video_minutes: 1
+    voice_minutes: 1
+    chat_messages_per_day: 2
+    prices: { TRY: 100 }
+  plus:
+    video_minutes: 20
+    voice_minutes: 120
+    chat_messages_per_day: null
+    prices: { TRY: 19900, USD: 999 }
+packs:
+  video_30:
+    kind: video
+    minutes: 30
+    valid_days: 365
+    prices: { TRY: 24900 }

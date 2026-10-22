@@ -41,6 +41,7 @@ def make_settings(tmp_path: Path, **overrides: Any) -> Settings:
         "storage_dir": tmp_path / "storage",
         "dev_master_key_file": tmp_path / "dev_master_key",
         "dev_legacy_pepper_file": tmp_path / "dev_legacy_pepper",
+        "plans_config": Path(__file__).parent / "fixtures" / "plans.yaml",
         # Yerel backend/.env'deki gerçek LiveKit ayarları testlere sızmasın (sesli görüşme
         # testleri kendi sahte ayarlarını açıkça verir).
         "livekit_url": None,

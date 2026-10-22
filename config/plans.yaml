@@ -1,0 +1,37 @@
+# Planlar ve ek dakika paketleri (ADR 0013). Fiyat ya da dakika değiştirmek kod değişikliği
+# değildir, bu dosyada ayar değişikliğidir.
+#
+# TASLAK: fiyatlar ve dakikalar gerçek maliyet ölçülmeden yazıldı; sahip belirleyecek (§15).
+# Fiyatlar kuruş/sent cinsinden tam sayı (19900 = 199,00 TL). Desteklenen para birimleri: TRY, USD.
+# Boş bırakılan sınır (null) = sınırsız. Planı olmayan herkes "free" planındadır.
+
+plans:
+  free:
+    video_minutes: 0              # görüntülü görüşme en pahalısı: ücretsiz planda yok
+    voice_minutes: 10             # ayda
+    chat_messages_per_day: 30
+    prices: {}                    # satılmaz
+  plus:
+    video_minutes: 20
+    voice_minutes: 120
+    chat_messages_per_day: null
+    prices: { TRY: 19900, USD: 999 }
+  pro:
+    video_minutes: 60
+    voice_minutes: 300
+    chat_messages_per_day: null
+    prices: { TRY: 49900, USD: 2499 }
+
+# Abonelikteki dakikalar bitince alınan tek seferlik paketler. Önce planın dakikaları harcanır,
+# sonra en eski paket.
+packs:
+  video_30:
+    kind: video
+    minutes: 30
+    valid_days: 365
+    prices: { TRY: 24900, USD: 1299 }
+  voice_60:
+    kind: voice
+    minutes: 60
+    valid_days: 365
+    prices: { TRY: 9900, USD: 499 }

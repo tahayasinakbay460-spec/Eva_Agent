@@ -21,7 +21,7 @@ import statistics
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -46,6 +46,7 @@ from app.persona.media import (
 from app.providers.base import EnrollmentSample, LLMRequest
 from app.providers.registry import ProviderRegistry
 from app.services import (
+    billing_service,
     biometric_service,
     character_service,
     legacy_service,
@@ -72,10 +73,6 @@ CALL_OPENING_CUE = (
 
 
 class VoiceNotConfiguredError(RuntimeError):
-    pass
-
-
-class VideoQuotaExceededError(RuntimeError):
     pass
 
 
@@ -151,19 +148,21 @@ async def start_call(
     if mode == "video" and not media_service.avatar_ready(settings, registry, choice.avatar):
         raise MediaNotReadyError("persona_media_not_configured")
 
-    max_duration = settings.voice_max_duration_s
-    if mode == "video":
-        remaining = settings.video_daily_quota_s - await video_seconds_today(db, user.id)
-        if remaining < 30:
-            raise VideoQuotaExceededError
-        max_duration = min(settings.video_max_duration_s, remaining)
-
-    # Aynı anda tek görüşme: açık kalmış eskileri kapat (sekme kapanmış olabilir).
+    # Aynı anda tek görüşme: açık kalmış eskileri kapat (sekme kapanmış olabilir). Bakiyeden
+    # önce: kapanan görüşmenin süresi de düşülsün.
     await db.execute(
         update(CallSession)
         .where(CallSession.user_id == user.id, CallSession.status != "ended")
         .values(status="ended", ended_at=utcnow(), end_reason="replaced")
         .execution_options(synchronize_session=False)
+    )
+    # Planın kalan dakikası ve (görüntülüde) sağlayıcı bütçe kilidi (ADR 0013).
+    max_duration = await billing_service.call_limit_s(
+        db,
+        settings,
+        user,
+        mode,
+        settings.video_max_duration_s if mode == "video" else settings.voice_max_duration_s,
     )
     conversation = await _conversation_for_call(db, user, persona)
     call = CallSession(
@@ -226,29 +225,6 @@ async def _conversation_for_call(db: AsyncSession, user: User, persona: Persona)
         db.add(conversation)
         await db.flush()
     return conversation
-
-
-async def video_seconds_today(db: AsyncSession, user_id: uuid.UUID) -> int:
-    """Bugün (UTC) görüntülü görüşmede geçen süre; bitmemiş görüşmeler şu ana kadar sayılır."""
-    now = utcnow()
-    day_start = datetime(now.year, now.month, now.day, tzinfo=UTC)
-    result = await db.execute(
-        select(CallSession.started_at, CallSession.ended_at).where(
-            CallSession.user_id == user_id,
-            CallSession.mode == "video",
-            CallSession.started_at.is_not(None),
-            CallSession.created_at >= day_start - timedelta(days=1),
-        )
-    )
-    total = 0.0
-    for started, ended in result.all():
-        if started is None:  # pragma: no cover - sorgu bunu zaten eler
-            continue
-        start = max(started, day_start)
-        end = ended or now
-        if end > start:
-            total += (end - start).total_seconds()
-    return int(total)
 
 
 async def get_call(db: AsyncSession, user: User, call_id: uuid.UUID) -> CallSession:

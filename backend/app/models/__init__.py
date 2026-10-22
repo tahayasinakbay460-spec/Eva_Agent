@@ -1,6 +1,7 @@
 """ORM modelleri. Alembic autogenerate tüm tabloları görsün diye hepsi burada import edilir."""
 
 from app.models.auth import AuthChallenge, AuthCode, Passkey
+from app.models.billing import MinutePack, Subscription, UsageCharge
 from app.models.biometric import (
     AuditLog,
     BiometricEnrollment,
@@ -51,12 +52,15 @@ __all__ = [
     "Memory",
     "MemoryEmbedding",
     "Message",
+    "MinutePack",
     "Passkey",
     "Persona",
     "PersonaVersion",
     "ProviderAsset",
     "Relationship",
+    "Subscription",
     "TurnLatency",
+    "UsageCharge",
     "User",
     "UserDataKey",
 ]

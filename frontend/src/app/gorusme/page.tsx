@@ -189,8 +189,9 @@ function VoiceCall() {
     } catch (err) {
       setPhase("idle");
       const code = errorCode(err);
-      if (err instanceof ApiError && err.status === 503) setError(t.call.notConfigured);
-      else if (err instanceof ApiError && err.status === 429) setError(t.call.quotaExceeded);
+      if (code === "video_unavailable") setError(t.call.videoUnavailable);
+      else if (code === "minutes_exhausted") setError(t.call.minutesExhausted);
+      else if (err instanceof ApiError && err.status === 503) setError(t.call.notConfigured);
       else if (code === "no_active_voice") setError(t.call.noActiveVoice);
       else if (code === "no_active_avatar") setError(t.call.noActiveAvatar);
       else if (code === "persona_media_not_configured") setError(t.call.mediaNotConfigured);

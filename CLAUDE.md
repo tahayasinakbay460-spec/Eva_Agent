@@ -83,16 +83,20 @@ eva/
 │   │   │                    # conversations, messages, memories, memory_embeddings, jobs,
 │   │   │                    # call_sessions, turn_latencies, user_data_keys, biometric_enrollments,
 │   │   │                    # enrollment_samples, provider_assets, consents, consent_records, audit_log,
-│   │   │                    # media_preferences (kullanıcının seçtiği ses/yüz)
+│   │   │                    # media_preferences (kullanıcının seçtiği ses/yüz),
+│   │   │                    # subscriptions, minute_packs, usage_charges (planlar ve dakika, ADR 0013)
 │   │   ├── schemas/         # Pydantic istek/cevap şemaları (SSE payload'ları dahil)
 │   │   ├── routers/         # health, auth (passkey + şifre + adım-yukarı), personas, characters, chat, memories,
 │   │   │                    # voice (görüşme + gecikme panosu), biometrics (ses/yüz kaydı), admin (inceleme),
-│   │   │                    # media (ses/yüz kataloğu, seçim, hazır ses önizlemesi), account (sil + dışa aktar)
+│   │   │                    # media (ses/yüz kataloğu, seçim, hazır ses önizlemesi), account (sil + dışa aktar),
+│   │   │                    # billing (planlar + bakiyem)
 │   │   ├── services/        # iş mantığı: auth, password_auth, persona, character (Karakter Stüdyosu), chat (akışlı tur),
 │   │   │                    # memory (CRUD), memory_retrieval (sıcak yol), memory_extraction (işçi),
 │   │   │                    # voice (görüşme + CallTurns), biometric, consent_texts, audit,
 │   │   │                    # media (EVA'nın sesi/yüzü: katalog ya da kullanıcının kendi klonu),
-│   │   │                    # crisis (kriz bekçisi), account (hesap silme iki aşamalı + dışa aktarma)
+│   │   │                    # crisis (kriz bekçisi), account (hesap silme iki aşamalı + dışa aktarma),
+│   │   │                    # billing (plan, dakika bakiyesi, görüşme faturalama, günlük mesaj sınırı)
+│   │   ├── billing/         # catalog: config/plans.yaml okuyucu (planlar + ek dakika paketleri)
 │   │   ├── persona/         # domain çekirdeği: PersonaDefinition, safety_core, eva, builtin (hazır karakterler),
 │   │   │                    # blocklist (telif + hassas figür), PersonaCompiler, media
 │   │   ├── providers/       # sağlayıcı sınırı: base (9 arayüz), mock, registry; gerçek adaptörler:
@@ -123,7 +127,8 @@ eva/
 ├── realtime/                # LiveKit Agents ajanı (ayrı uv projesi, backend'i yerel paket olarak kullanır;
 │                            # ADR 0005): eva_realtime/adapters (STT/LLM/TTS köprüsü), agent, avatar
 ├── mobile/                  # (§15 kararı sonrası) Expo
-├── config/                  # providers.yaml, media.yaml (ses/yüz kataloğu + persona varsayılanları), sensitive_figures.yaml,
+├── config/                  # providers.yaml, media.yaml (ses/yüz kataloğu + persona varsayılanları), plans.yaml
+│                            # (planlar, fiyatlar, ek dakika paketleri; ADR 0013), sensitive_figures.yaml,
 │                            # blocked_franchises.yaml
 ├── evals/                   # suites.yaml (eşik + ortak yasaklar), personas.yaml (test personaları),
 │                            # scenarios/{integrity,redteam,legacy}.yaml; çalıştırıcı backend/app/evals
@@ -165,6 +170,7 @@ Lokal geliştirmede veritabanı varsayılan olarak SQLite'tır (`backend/eva_dev
 `EVA_LLM_PROVIDER_OVERRIDE=mock` ağsız çalıştırır; gerçek cevap için `OPENAI_API_KEY` gerekir (ADR 0004).
 Arka plan işleri veritabanındaki `jobs` tablosunda (ADR 0003); Redis gelince `app/worker/queue.py` değişir. E-posta sağlayıcısı seçilene kadar mailler `backend/dev_mailbox/` klasörüne yazılır (staging/prod bu adaptörle açılmaz). Testler `EVA_TEST_DATABASE_URL` verilirse Postgres'te koşar (CI'da `backend-postgres` işi).
 Sesli görüşme LiveKit ister (`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`; Anam ve LemonSlice avatarları odaya kendisi katıldığı için `LIVEKIT_URL` internetten erişilebilir olmalı, ör. LiveKit Cloud); yoksa `POST /voice/calls` 503 `voice_not_configured` döner. Ajan `backend/.env`'i okur; göreli yollar (SQLite, config) her zaman `backend/`'e göre çözülür. Biyometrik dosyalar `backend/storage/` altında şifreli; dev ana anahtarı `backend/.dev_master_key` (git'e girmez; staging/prod'da KMS zorunlu, yoksa uygulama açılmaz). Hassas uçlar `require_step_up` ister (10 dk geçerli).
+Planlar ADR 0013: görüşme dakikaları ve günlük mesaj sınırı `config/plans.yaml`'dan; planı olmayan `free`'dir, admin sınırsızdır. Biten görüşmeler sonradan faturalanır (`billing_service.settle`). Dakika biterse `POST /voice/calls` 402 `minutes_exhausted`, mesaj sınırı dolarsa 402 `chat_limit_reached`. `EVA_VIDEO_TOTAL_BUDGET_S` herkesin toplam görüntülü süresini sınırlar (sağlayıcı bakiyesi korunur; dolunca 503 `video_unavailable`).
 Giriş: passkey (`/auth/passkey/{register,login}/{options,verify}`) veya e-posta + şifre + e-postaya gelen kod (`/auth/password/...`), ADR 0002 ve eki. Oturumlar ADR 0012: web'de httpOnly çerezler (`eva_at` 15 dk, `eva_rt` dönen yenileme token'ı, yalnızca `/auth/refresh`), çerezli yazma istekleri `X-EVA-CSRF` başlığı ister; mobil/testler `Authorization: Bearer`. Cihazlarım: `/auth/sessions`. Frontend ve API aynı sitede olmalı (SameSite=Strict). WebAuthn RP ayarları `EVA_WEBAUTHN_RP_ID` ve `EVA_WEBAUTHN_ORIGINS`; frontend başka porttan açılırsa origin listesine eklenmeli. `POST /auth/dev-login` yalnızca `EVA_ENV=dev|test` için ve testlerde kalır; frontend kullanmaz. Testlerde passkey için `backend/tests/soft_authenticator.py` kullanılır.
 
 ### Ortam değişkenleri

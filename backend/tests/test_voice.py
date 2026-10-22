@@ -2,7 +2,6 @@
 
 import json
 import uuid
-from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -12,8 +11,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
-from app.database import utcnow
-from app.models.call import CallSession, TurnLatency
+from app.models.call import TurnLatency
 from app.models.conversation import Message
 from app.models.job import Job
 from app.services.voice_service import CALL_OPENING_CUE, CallNotFoundError, CallTurns, TurnTimings
@@ -141,39 +139,6 @@ async def test_end_call_is_idempotent_and_schedules_memory_extraction(
     async with voice_app.state.session_factory() as db:
         jobs = (await db.execute(select(Job).where(Job.kind == "extract_memories"))).scalars()
         assert len(list(jobs)) == 1
-
-
-async def test_video_quota(voice_app: FastAPI, vclient: httpx.AsyncClient) -> None:
-    headers = await login(vclient)
-    first = await _start(vclient, headers, mode="video")
-    assert first["max_duration_s"] == 600
-
-    # Bugün 25 dakika görüntülü görüşme yapılmış gibi yap: kalan 5 dk.
-    async with voice_app.state.session_factory() as db:
-        call = await db.get(CallSession, uuid.UUID(first["call_id"]))
-        assert call is not None
-        now = utcnow()
-        call.started_at = max(now - timedelta(minutes=25), now.replace(hour=0, minute=0))
-        call.ended_at = call.started_at + timedelta(minutes=25)
-        call.status = "ended"
-        await db.commit()
-        used = (call.ended_at - call.started_at).total_seconds()
-    second = await _start(vclient, headers, mode="video")
-    assert second["max_duration_s"] <= 1800 - used + 1
-
-    async with voice_app.state.session_factory() as db:
-        call = await db.get(CallSession, uuid.UUID(second["call_id"]))
-        assert call is not None
-        call.started_at = utcnow() - timedelta(seconds=call.max_duration_s)
-        call.ended_at = utcnow()
-        call.status = "ended"
-        await db.commit()
-    r = await vclient.post("/voice/calls", headers=headers, json={"mode": "video"})
-    if used >= 1500:  # gece yarısına yakın koşarsa kota günü değişmiş olabilir
-        assert r.status_code == 429
-        assert r.json() == {"detail": "video_quota_exceeded"}
-    # Sesli görüşme avatar kotasına takılmaz.
-    assert (await vclient.post("/voice/calls", headers=headers, json={})).status_code == 201
 
 
 # --- ajan tarafı: turlar ------------------------------------------------------------

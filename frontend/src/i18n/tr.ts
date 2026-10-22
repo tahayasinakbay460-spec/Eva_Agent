@@ -217,6 +217,7 @@ export const tr = {
     emptyCharacter: "İlk mesajı sen yaz.",
     placeholderCharacter: "Bir şey yaz…",
     errorRetryable: "Bağlantıda bir sorun oldu, tekrar dene.",
+    limitReached: "Bugünkü mesaj hakkın doldu. Yarın kaldığımız yerden devam ederiz.",
     errorFatal: "Bir şeyler ters gitti.",
     interrupted: "(kesildi)",
     newConversation: "Yeni sohbet",
@@ -257,7 +258,8 @@ export const tr = {
     you: "Sen",
     notConfigured:
       "Sesli görüşme bu bilgisayarda henüz kurulmadı (LiveKit sunucusu ayarlı değil). GECMIS.md'deki adımlara bak.",
-    quotaExceeded: "Bugünkü görüntülü görüşme süren doldu. Yarın tekrar deneyebilirsin.",
+    minutesExhausted: "Bu ayki görüşme dakikaların bitti.",
+    videoUnavailable: "Görüntülü görüşme şu an kapalı. Sesli görüşme açık.",
     micDenied: "Mikrofon izni verilmedi. Tarayıcı ayarlarından izin verip tekrar dene.",
     failed: "Bağlantı kurulamadı. Tekrar dene.",
     agentMissing:
