@@ -4,6 +4,32 @@ Ne yaptık, nerede kaldık, nasıl çalıştırılır. Her oturum sonunda günce
 
 ---
 
+## 22 Ekim 2026 (10. oturum) — Ödeme altyapısı, planlar ve e-posta sağlayıcısı
+
+**Sonuç:** Yayından önce gereken ödeme sistemi, gerçek sağlayıcı dışında hazır. Şirket kurulup
+ödeme sağlayıcısı seçilince yalnızca bir adaptör yazılıp `providers.yaml`'da seçilecek.
+
+- **Planlar (ADR 0013):** `config/plans.yaml`: free (görüntülü yok, 10 dk sesli, günde 30 mesaj),
+  plus (199 TL / 9,99 $), pro (499 TL / 24,99 $), ek dakika paketleri. **Fiyatlar taslak.**
+- **Dakika sayacı:** biten görüşme önce planın aylık dakikasından, sonra en eski paketten düşülür.
+  Dakika biterse görüşme açılmaz (402), mesaj sınırı dolarsa sohbet durur. Admin sınırsız.
+- **41 dk kilidi:** `EVA_VIDEO_TOTAL_BUDGET_S=2460` herkesin toplam görüntülü süresini sınırlar
+  (LemonSlice anahtarı eklendiği gün açılacak).
+- **Ödeme:** `PaymentProvider` arayüzü + sahte sağlayıcı. Plan/paket yalnızca **imzalı webhook**
+  ile açılır; tutar tutmazsa hiçbir şey açılmaz; aynı olay iki kez gelse bir kez işlenir. Kart
+  bilgisi hiç bize gelmez. Tehdit modeli §10.
+- **Ekranlar:** `/planlar` (kalan dakika çubukları, planlar, ek paket, iptal), `/odeme/deneme`
+  (sahte ödeme sayfası, yalnızca dev), Profil → Planım.
+- **E-posta:** Brevo adaptörü (AB/Fransa). `BREVO_API_KEY` + panelde doğrulanmış gönderen adresi
+  gelince `messaging.default` Brevo'ya çevrilecek.
+
+Testler: 545 backend + 12 ajan. Push edilmedi.
+
+**Senden beklenenler:** şirket (mali müşavir; genç girişimci istisnasını sor) → ödeme sağlayıcısı
+başvurusu (iyzico/PayTR + yurt dışı için Paddle); fiyatlar; Brevo hesabı + alan adı.
+
+---
+
 ## 21 Ekim 2026 (9. oturum, ikinci kısım) — Güvenlik açıkları ve ürün iyileştirmeleri
 
 Senin isteğin: hukuk kısmı sonra; önce güvenlik açıkları, sonra ürün tarafı.
