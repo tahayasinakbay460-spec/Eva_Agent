@@ -4,6 +4,33 @@ Ne yaptık, nerede kaldık, nasıl çalıştırılır. Her oturum sonunda günce
 
 ---
 
+## 23 Kasım 2026 (14. oturum) — GPU'da canlı test, yüz kaybolması ve kesik ses
+
+**Test:** RunPod RTX 4090 (Secure, İzlanda, 0,89 $/sa) kurulumu Claude yaptı, ~12-15 dk (14 GB model
+12 sn'de indi). Sahip görüntülü görüştü, kaydetti. Makine test sonunda silindi (~0,5 $; bakiye 8,92 $).
+
+**Bulunan ve düzeltilen hatalar (yüz sunucusu, testli; GPU'da henüz doğrulanmadı):**
+- **Yüz ~2 dk sonra kayboluyordu:** boşta kalma sınırı (60 sn) "son ses ne zaman geldi"ye bakıyordu;
+  uzun cevabın sesi bir anda geldiği için EVA konuşurken bile sayıyordu. Ajan odadayken artık boşta
+  sayılmıyor (`sessions.py`).
+- **Ses kesik kesik:** `asyncio.wait_for(kuyruk.get(), 0)` kuyrukta kare varken bile zaman aşımı
+  veriyor; yayın bizi tam kare anında çağırdığı için hazır kare varken sessiz kare basılıyordu (test:
+  75 karede 26 kopma → 0). Ayrıca yayın tamponu 100 → 500 ms (`FACE_AV_BUFFER_MS`), kare çevirme ağ
+  döngüsünden ayrı iş parçacığına alındı. Her söz sonunda `face turn: underruns=… max_chunk_ms=…
+  max_loop_lag_ms=…` loglanıyor.
+
+- **İlk arama ~20 sn "EVA geliyor…":** LiveKit `dev` modunda hazır süreç tutmuyor (0); ilk aramada
+  süreç sıfırdan açılıyordu. Artık `dev`'de 1 süreç hazır bekliyor (`realtime/eva_realtime/agent.py`).
+- **Dinlerken düz fotoğraf + söz başında "internet yavaşladı" takılması:** EVA susarken model
+  sessizlikten hareket üretiyor, kareler sessiz yayınlanıyor (`FACE_IDLE_MOTION`, varsayılan açık;
+  görüşme başına GPU'nun ~%20-25'i). Görüntü hiç donmadığı için WebRTC veri hızını da kısmıyor.
+- **Bağlanırken siluet:** görüntülü görüşmede EVA'nın seçili yüzünün fotoğrafı gösteriliyor.
+
+**Sırada:** görüntü kalitesi (önce iyi ışıkta net fotoğraf, sonra netleştirme / Pro), sonra tek GPU
+testinde hepsini doğrulamak (loglarda `face turn: underruns=0` beklenir).
+
+---
+
 ## 23 Kasım 2026 (13. oturum) — Kendi yüz sunucumuz (FlashHead'e hazırlık)
 
 **Araştırma:** Tek fotoğraf + sesten gerçek zamanlı konuşan yüz üreten açık modeller tarandı.
