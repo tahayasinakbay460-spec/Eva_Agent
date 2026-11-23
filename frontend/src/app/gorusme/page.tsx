@@ -35,10 +35,12 @@ import { useSession } from "@/hooks/useSession";
 import { messages } from "@/i18n";
 import {
   ApiError,
+  avatarImageUrl,
   callStatus,
   endCall,
   errorCode,
   latencyReport,
+  mediaOptions,
   startCall,
   type Call,
   type CallMode,
@@ -109,6 +111,30 @@ function VoiceCall() {
       /* pano yüklenemezse görüşme yine de çalışır */
     }
   }, []);
+
+  // Görüntülü görüşmede EVA'nın seçili yüzünün fotoğrafı: avatar bağlanana kadar siluet yerine o
+  // görünür, görüntü gelince yerini canlı yüze bırakır (sıçrama değil, aynı yüz).
+  const [evaFace, setEvaFace] = useState<string | null>(null);
+  useEffect(() => {
+    if (kind !== "eva" || mode !== "video") return;
+    let cancelled = false;
+    let url: string | null = null;
+    mediaOptions()
+      .then(async (o) => {
+        const key = o.selected.avatar;
+        if (!key || !o.avatars.some((a) => a.key === key && a.has_image)) return;
+        url = await avatarImageUrl(key);
+        if (cancelled) URL.revokeObjectURL(url);
+        else setEvaFace(url);
+      })
+      .catch(() => {
+        /* fotoğraf yüklenemezse portre/siluet kalır */
+      });
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [kind, mode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -326,6 +352,7 @@ function VoiceCall() {
             <Stage
               character={character}
               name={kind === "eva" ? null : name}
+              face={mode === "video" ? evaFace : null}
               active={phase === "in_call"}
               speaking={agentState === "speaking"}
             />
@@ -483,12 +510,15 @@ function formatTime(seconds: number): string {
 function Stage({
   character,
   name,
+  face,
   active,
   speaking,
 }: {
   character: ReturnType<typeof usePersonaParam>["character"];
   // EVA için null: onun portresi gösterilir; Miras'ta adın baş harfi.
   name: string | null;
+  // EVA'nın seçili yüzünün fotoğrafı (görüntülü görüşmede, avatar bağlanırken).
+  face: string | null;
   active: boolean;
   speaking: boolean;
 }) {
@@ -505,6 +535,9 @@ function Stage({
         <span className="btn-primary absolute inset-0 flex items-center justify-center font-serif text-7xl">
           {name.slice(0, 1).toUpperCase()}
         </span>
+      ) : face ? (
+        // eslint-disable-next-line @next/next/no-img-element -- yetkili blob adresi; next/image işlemez
+        <img src={face} alt="" className="absolute inset-0 h-full w-full object-cover" />
       ) : (
         <EvaPortrait className="absolute inset-0" />
       )}
