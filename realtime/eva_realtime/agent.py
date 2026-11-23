@@ -120,6 +120,11 @@ server = AgentServer(
 def prewarm(proc: JobProcess) -> None:
     # Ses aktivitesi modeli (VAD) her görüşmede yeniden yüklenmesin (ısınma, §4.3).
     proc.userdata["vad"] = silero.VAD.load()
+    # Sağlayıcı istemcileri, veritabanı ve tur sonu modeli de görüşme gelmeden kurulsun. Yoksa
+    # ilk görüşmede süreç hazır olsa bile hazırlık ~22 sn sürüyordu (ikincide 4 sn;
+    # 2026-11-24 canlı deneme).
+    runtime()
+    inference.TurnDetector()
 
 
 server.setup_fnc = prewarm
