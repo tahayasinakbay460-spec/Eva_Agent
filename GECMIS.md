@@ -55,6 +55,23 @@ sunucunun Avrupa'ya taşınması, çoklu GPU + yedek zinciri (LemonSlice → ses
 - **Distilled model:** Hızlı çalışsın diye "sıkıştırılmış" model; üzerine eğitim yapmak ham modele göre zor.
 - **Ses-görüntü eşleme:** Her görüntü karesi tam karşılık gelen 40 ms'lik sesle birlikte yayınlanır;
   model yavaşlasa da dudak sesten kaymaz.
+- **GPU pod (RunPod):** Saatlik kiralanan, ekran kartlı uzak bilgisayar. Kapatılana kadar ücret işler
+  (serverless değil). `exec` ile içinde komut çalıştırdık; `proxy.runpod.net` adresi portu internete açar.
+- **CUDA:** NVIDIA'nın, programların GPU'yu kullanmasını sağlayan kütüphanesi. PyTorch'un CUDA
+  sürümü (cu128) makinedeki sürücüyle uyumlu olmalı.
+- **Sürüm çakışması:** İki paket aynı kütüphanenin farklı sürümünü isteyince kurulum durur
+  (bugün nccl ve xfuser). Çözüm: birini sabitlemek ya da çakışan satırı çıkarmak.
+- **Derleme (`torch.compile`):** C'deki gcc gibi, modelin hesaplarını GPU makine koduna çevirir.
+  Farkı: kartı ve veri boyutunu bilmek için program çalışırken, modelin ilk kullanımında yapılır
+  (bugün ilk adımlar 40 sn, sonra 0,025 sn).
+- **Süreç (process) ve iş parçacığı (thread):** Aynı süreçteki iş parçacıkları Python'da GIL yüzünden
+  birbirini bekletebilir. Modeli ayrı sürece alınca ağ işleri onu beklemez oldu.
+- **RPC:** Bir programın başka bir programdaki fonksiyonu ağ üzerinden çağırması. Söz kesince ajan
+  yüz sunucusuna "sus" RPC'si gönderir; cevap gelmezse takılıyordu.
+- **Docker imajı:** İçinde her şeyin kurulu olduğu donmuş makine kopyası; bir kere hazırlanır,
+  her yeni makine hazır açılır.
+
+**Kurulum tarifi:** `docs/face-server-gpu-kurulum.md` (bir dahaki sefere komutları sahip kendisi yazacak).
 
 ---
 
