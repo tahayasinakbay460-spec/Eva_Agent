@@ -70,6 +70,28 @@ jobs:
       - name: Tests
         run: uv run pytest -q
 
+  # Kendi yüz sunucumuz (ADR 0014). GPU gerektirmez: testler sahte (mock) yüz modeliyle koşar.
+  face-server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: face_server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Format
+        run: uv run ruff format --check .
+      - name: Lint
+        run: uv run ruff check .
+      - name: Types
+        run: uv run mypy eva_face tests
+      - name: Tests
+        run: uv run pytest -q
+
   # Migration'lar canlıdaki veritabanı motoruyla (Postgres + pgvector) denenir.
   # Bir model değişip migration'ı yazılmamışsa `alembic check` hata verir (§13).
   migrations:
