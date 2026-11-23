@@ -7,6 +7,7 @@
 
 import asyncio
 import time
+from typing import TYPE_CHECKING
 
 import numpy as np
 from livekit import rtc
@@ -17,6 +18,9 @@ from eva_face.config import HEIGHT, SAMPLE_RATE, WIDTH
 from eva_face.generators import Frame, Pcm
 from eva_face.generators.process import ProcessFaceModel
 from eva_face.video import SAMPLES_PER_FRAME, FaceVideoGenerator
+
+if TYPE_CHECKING:
+    import pytest
 
 CHUNK = 24  # FlashHead Lite gibi: 24 karelik paketler
 PHOTO = 0  # fotoğraf karesinin işareti (ilk pikselin değeri)
@@ -166,3 +170,128 @@ def test_model_runs_in_separate_process() -> None:
         assert len(model.open(None).push_audio(loud)) == 3
     finally:
         model.shutdown()
+
+
+class _FakeRoom:
+    """Yalnızca ``on`` ve ``remote_participants`` taşıyan sahte oda."""
+
+    def __init__(self) -> None:
+        self.remote_participants: dict[str, object] = {}
+
+    def on(self, *_args: object) -> None:
+        pass
+
+
+def test_agent_present_silence_is_not_idle() -> None:
+    """3. sorun (2026-11-23): EVA 60 sn susunca yüz odadan çıkıyordu.
+
+    Ajan odadayken sessizlik boşta sayılmamalı; ajan çıkınca eski davranış sürer.
+    """
+    from eva_face.sessions import LiveKitSession
+
+    gen = FaceVideoGenerator(ChunkyModelStream())
+    gen.last_audio_at = time.monotonic() - 120  # 2 dakikadır ses yok
+    room = _FakeRoom()
+    session = LiveKitSession(room, runner=None, generator=gen)  # type: ignore[arg-type]
+    session.watch_sender("agent-1")
+
+    room.remote_participants["agent-1"] = object()
+    assert time.monotonic() - session.last_audio_at() < 1  # ajan odada: canlı
+
+    del room.remote_participants["agent-1"]
+    assert time.monotonic() - session.last_audio_at() >= 119  # ajan yok: sessizlik sayılır
+
+
+async def _play_turn(gen: FaceVideoGenerator, seconds: float) -> None:
+    """Yayın gibi tüketir: kare başına 40 ms (AVSynchronizer'ın temposu), söz bitene kadar."""
+    it = gen.__aiter__()
+    feeder = asyncio.create_task(_feed_slowly(gen, seconds))
+    while True:
+        item = await asyncio.wait_for(it.__anext__(), 5)
+        if isinstance(item, rtc.VideoFrame):
+            await asyncio.sleep(1 / 25)
+        elif isinstance(item, AudioSegmentEnd):
+            break
+    await feeder
+
+
+def _turn_log(caplog: "pytest.LogCaptureFixture") -> str:
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("face turn")]
+    assert lines, "söz sonunda istatistik loglanmalı"
+    return lines[-1]
+
+
+async def test_turn_stats_no_underrun_when_model_keeps_up(
+    caplog: "pytest.LogCaptureFixture",
+) -> None:
+    """4. sorun (2026-11-23): ses kesik kesik. Model yetişiyorsa söz içinde kopma olmamalı."""
+    caplog.set_level("INFO", logger="eva_face.video")
+    await _play_turn(FaceVideoGenerator(ChunkyModelStream(delay_s=0.1)), 3.0)
+    line = _turn_log(caplog)
+    assert "underruns=0" in line, line
+
+
+async def test_turn_stats_report_underruns_when_model_is_slow(
+    caplog: "pytest.LogCaptureFixture",
+) -> None:
+    """Model gerçek zamanın gerisindeyse (paket > 0,96 sn) kopmalar sayılıp loglanır."""
+    caplog.set_level("INFO", logger="eva_face.video")
+    await _play_turn(FaceVideoGenerator(ChunkyModelStream(delay_s=1.3)), 3.0)
+    line = _turn_log(caplog)
+    assert "underruns=0" not in line, line
+    assert "max_chunk_ms=" in line
+
+
+async def test_frame_conversion_does_not_block_loop() -> None:
+    """Paket çevirme ağ döngüsünü takmamalı (yoksa 100 ms'lik yayın tamponu boşalıyordu)."""
+    gen = FaceVideoGenerator(ChunkyModelStream(delay_s=0.3))
+    it = gen.__aiter__()
+    await gen.push_audio(_audio(2.0))
+    worst = 0.0
+    for _ in range(30):  # model çalışırken döngü 20 ms'lik uykulardan zamanında uyanmalı
+        t0 = time.perf_counter()
+        await asyncio.sleep(0.02)
+        worst = max(worst, time.perf_counter() - t0 - 0.02)
+    assert worst < 0.1, worst
+    await gen.push_audio(AudioSegmentEnd())
+    await asyncio.wait_for(it.__anext__(), 5)
+
+
+async def test_idle_motion_while_listening() -> None:
+    """5. sorun (2026-11-23): EVA susarken ekranda düz fotoğraf duruyordu.
+
+    Dinlerken model sessizlikten kare üretir; bu kareler sessiz yayınlanır (ajana "EVA konuşuyor"
+    gitmez). Söz başlayınca konuşma kareleri gelir.
+    """
+    gen = FaceVideoGenerator(ChunkyModelStream(delay_s=0.05), idle_motion=True)
+    it = gen.__aiter__()
+    marks: list[int] = []
+    audio_items = 0
+    t_end = time.monotonic() + 1.5
+    while time.monotonic() < t_end:  # kimse konuşmuyor
+        item = await asyncio.wait_for(it.__anext__(), 2)
+        if isinstance(item, rtc.VideoFrame):
+            marks.append(_mark(item))
+            await asyncio.sleep(1 / 25)
+        elif isinstance(item, rtc.AudioFrame):
+            audio_items += 1
+    assert audio_items == 0  # dinleme kareleri sessiz
+    assert len(set(marks)) > 10  # fotoğraf değil, hareket eden yüz
+
+    # Söz başlar: ses kareleri gelir ve söz normal biter.
+    await gen.push_audio(_audio(CHUNK / 25))
+    await gen.push_audio(AudioSegmentEnd())
+    speech_audio = 0
+    while True:
+        item = await asyncio.wait_for(it.__anext__(), 5)
+        if isinstance(item, rtc.AudioFrame):
+            speech_audio += 1
+        elif isinstance(item, AudioSegmentEnd):
+            break
+        else:
+            await asyncio.sleep(1 / 25)
+    assert speech_audio == CHUNK
+
+
+def test_idle_motion_is_off_by_default() -> None:
+    assert FaceVideoGenerator(ChunkyModelStream())._idle_motion is False

@@ -18,7 +18,7 @@ from livekit import rtc
 from livekit.agents.voice.avatar import AvatarOptions, AvatarRunner, DataStreamAudioReceiver
 from PIL import Image
 
-from eva_face.config import FPS, HEIGHT, SAMPLE_RATE, WIDTH, Settings
+from eva_face.config import AV_BUFFER_MS, FPS, HEIGHT, IDLE_MOTION, SAMPLE_RATE, WIDTH, Settings
 from eva_face.generators import FaceModel
 from eva_face.video import FaceVideoGenerator
 
@@ -110,7 +110,7 @@ class SessionManager:
                 await asyncio.wait({closed}, timeout=1.0)
             else:
                 reason = "room_closed"
-            log.info("face session ending", extra={"reason": reason})
+            log.info("face session ending (reason=%s)", reason)
         finally:
             closed.cancel()
             await self._close(session)
@@ -162,6 +162,11 @@ class LiveKitSession:
         self._room.on("participant_disconnected", on_left)
 
     def last_audio_at(self) -> float:
+        # Boşta kalma sınırı ajan çökerse yüzün odada asılı kalmaması içindir. Ajan odadayken
+        # EVA'nın susması (kullanıcı konuşuyor, düşünüyor) boşta sayılmaz; yoksa 60 sn sessizlikte
+        # yüz odadan çıkıyordu. Ajan çıkınca oturum zaten ``watch_sender`` ile kapanır.
+        if self._sender is not None and self._sender in self._room.remote_participants:
+            return time.monotonic()
         return self._generator.last_audio_at
 
     async def wait_closed(self) -> None:
@@ -182,7 +187,7 @@ async def connect_livekit(request: SessionRequest, model: FaceModel) -> LiveKitS
     await room.connect(request.livekit_url, request.livekit_token)
     try:
         sender = room.local_participant.attributes.get(PUBLISH_ON_BEHALF) or None
-        generator = FaceVideoGenerator(stream)
+        generator = FaceVideoGenerator(stream, idle_motion=IDLE_MOTION)
         runner = AvatarRunner(
             room,
             audio_recv=DataStreamAudioReceiver(room, sender_identity=sender),
@@ -194,6 +199,8 @@ async def connect_livekit(request: SessionRequest, model: FaceModel) -> LiveKitS
                 audio_sample_rate=SAMPLE_RATE,
                 audio_channels=1,
             ),
+            # Resmî parametre (alt çizgili ama kurucuda belgeli); bkz. config.AV_BUFFER_MS.
+            _queue_size_ms=AV_BUFFER_MS,
         )
         session = LiveKitSession(room, runner, generator)
         if sender:

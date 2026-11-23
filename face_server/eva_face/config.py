@@ -9,6 +9,14 @@ WIDTH = 512
 HEIGHT = 512
 FPS = 25.0
 SAMPLE_RATE = 16_000
+# Odaya yayında ses ve görüntü tamponu (ikisi eşit; dudak senkronu korunur). LiveKit'in
+# varsayılanı 100 ms: sunucu bir an takılınca ses kesiliyordu (2026-11-23 canlı deneme, 17
+# kopma). Büyüdükçe takılmalara dayanıklılık artar, EVA'nın ilk sesi de o kadar gecikir.
+AV_BUFFER_MS = int(os.environ.get("FACE_AV_BUFFER_MS", "500"))
+# EVA susarken (dinlerken) de model sessizlikten hafif hareket üretsin: düz fotoğraf yerine canlı
+# yüz. Ayrıca görüntü hiç donmadığı için WebRTC bağlantısı veri hızını kısmıyor; söz başlarken
+# yaşanan "internet yavaşladı" takılması azalıyor. Bedeli: görüşme başına GPU'nun ~%20-25'i.
+IDLE_MOTION = os.environ.get("FACE_IDLE_MOTION", "1") == "1"
 
 
 @dataclass(frozen=True, slots=True)
