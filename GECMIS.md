@@ -26,8 +26,24 @@ Ne yaptık, nerede kaldık, nasıl çalıştırılır. Her oturum sonunda günce
   görüşme başına GPU'nun ~%20-25'i). Görüntü hiç donmadığı için WebRTC veri hızını da kısmıyor.
 - **Bağlanırken siluet:** görüntülü görüşmede EVA'nın seçili yüzünün fotoğrafı gösteriliyor.
 
-**Sırada:** görüntü kalitesi (önce iyi ışıkta net fotoğraf, sonra netleştirme / Pro), sonra tek GPU
-testinde hepsini doğrulamak (loglarda `face turn: underruns=0` beklenir).
+**2. GPU testi (24 Kasım gece, RTX 4090 Secure, Çekya, ~0,27 $; bakiye 8,65 $):** kurulum ~3 dk
+(paralel indirme + paketler). Yeni fotoğraf (iyi ışık, 1200×1599, baş-omuz kare kırpılmış;
+`config/media/taha-yeni.jpg`, git dışı).
+- **Ses kesintisi çözüldü:** 5 sözün hepsinde `underruns=0`; döngü takılması en fazla 24 ms; model
+  paketi ~0,5 sn (gerçek zamanın yarısı; dinleme hareketi GPU'yu paylaşıyor).
+- **Gecikme (kullanıcı susar → EVA'nın ilk karesi) 4,7-6,0 sn**, hedef 2,5 sn. Dağılım: tur sonu
+  tespiti 1,1-2,5 sn, STT 1,3 sn, LLM ilk token 1,2-2,7 sn, TTS 0,4 sn, avatar ilk kare ~0,9-1,0 sn
+  (+0,5 sn yayın tamponu). Ajan laptopta: `ssl.py` 0,4-1,4 sn bloklamalar sürüyor.
+- **İlk arama hâlâ yavaş:** ısınmış süreç hazırdı (0,17 sn) ama `runtime()` ve tur sonu modeli ilk
+  görüşmede kuruluyordu (~22 sn). Artık ısınmada kuruluyor (~9 sn'lik kısım ölçüldü); doğrulanmadı.
+- **Sahibin gözlemleri (görüntü, Lite modelin sınırları):** ağız çevresinde piksel bozulması ve
+  "makyaj" görüntüsü; baş çok dönünce yüz kararıyor/bozuluyor; dinlerken gözler yapay (konuşurken
+  daha iyi).
+
+**Sırada (sahibin kararı):** FlashHead **Pro** denemesi (daha kaliteli, daha güçlü GPU ister).
+Ayrıca: yayın tamponunu 500 → 300 ms denemek (kopma sıfır, döngü takılması küçük), dinleme
+hareketini Pro'da yeniden değerlendirmek, gecikmenin büyük kısmı için ajanı sunucuya taşımak ve
+tur sonu/LLM sürelerini kısmak.
 
 ---
 
