@@ -103,7 +103,8 @@ eva/
 │   │   │                    # openai_llm, openai_stt, elevenlabs (TTS + ses klonu), liveavatar (LITE),
 │   │   │                    # anam ve lemonslice (yalnızca yüz; sesi LiveKit odasından alır;
 │   │   │                    # lemonslice tek fotoğraftan çalışır, ADR 0007), anthropic,
-│   │   │                    # dev_mailbox, brevo (e-posta), mock_payment (ödeme, ADR 0013)
+│   │   │                    # dev_mailbox, brevo (e-posta), mock_payment (ödeme, ADR 0013),
+│   │   │                    # eva_face (kendi yüz sunucumuz, ADR 0014)
 │   │   ├── storage/         # şifreli dosya deposu: kullanıcı başına veri anahtarı (AES-256-GCM), KMS arayüzü
 │   │   └── worker/          # arka plan işçisi (ADR 0001 eşlemesiyle `worker/` burada): queue, runner,
 │   │                        # handlers, jobs; `uv run python -m app.worker`
@@ -127,6 +128,9 @@ eva/
 │       └── lib/             # api/ (openapi.json + üretilen schema.d.ts + client.ts), webauthn.ts, sse.ts
 ├── realtime/                # LiveKit Agents ajanı (ayrı uv projesi, backend'i yerel paket olarak kullanır;
 │                            # ADR 0005): eva_realtime/adapters (STT/LLM/TTS köprüsü), agent, avatar
+├── face_server/             # kendi yüz sunucumuz (ayrı uv projesi, paket eva_face; ADR 0014): GPU makinesinde
+│                            # LiveKit odasına eva-avatar olarak katılır, sesten konuşan yüz yayınlar;
+│                            # generators/ (mock, flashhead), video (ses-görüntü eşleme), sessions, api
 ├── mobile/                  # (§15 kararı sonrası) Expo
 ├── config/                  # providers.yaml, media.yaml (ses/yüz kataloğu + persona varsayılanları), plans.yaml
 │                            # (planlar, fiyatlar, ek dakika paketleri; ADR 0013), sensitive_figures.yaml,
@@ -155,8 +159,10 @@ make web          # cd frontend && npm run dev   (http://localhost:3000)
                   #   ws://localhost:7880, devkey/secret) +
                   # cd realtime && uv run python -m livekit.agents download-files  (bir kez)
                   #             && uv run python -m eva_realtime dev
+                  # kendi yüz sunucusu: cd face_server && FACE_SERVER_API_KEY=... uv run python -m eva_face
+                  #   (port 8100; FACE_GENERATOR=mock|flashhead; providers.yaml'da avatar: eva_face)
                   # admin yapmak: cd backend && uv run python scripts/make_admin.py <e-posta|ad>
-make test         # backend: uv run pytest  ·  realtime: uv run pytest  ·  frontend: npm run typecheck
+make test         # backend: uv run pytest  ·  realtime: uv run pytest  ·  face_server: uv run pytest  ·  frontend: npm run typecheck
 make lint         # backend: ruff format --check, ruff check, mypy  ·  frontend: prettier --check, eslint, tsc
 make format       # ruff format + ruff --fix  ·  prettier --write
 make migrate      # cd backend && uv run alembic upgrade head
@@ -176,7 +182,7 @@ Giriş: passkey (`/auth/passkey/{register,login}/{options,verify}`) veya e-posta
 
 ### Ortam değişkenleri
 
-Sırlar yalnızca ortam değişkeni / secret manager'dan okunur. `backend/.env.example` sadece anahtar adlarını içerir: uygulama ayarları `EVA_` önekiyle (`EVA_ENV`, `EVA_DATABASE_URL`, `EVA_REDIS_URL`, `EVA_CORS_ORIGINS`, `EVA_LLM_PROVIDER_OVERRIDE`), sağlayıcı anahtarları öneksiz (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `LIVEAVATAR_API_KEY`, `ANAM_API_KEY`, `LEMONSLICE_API_KEY`, `BREVO_API_KEY`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `KMS_KEY_ID`). `.env` git'e girmez; pre-commit'te gitleaks çalışır (kurulacak). Her ortamın (dev / staging / prod) anahtarları ayrıdır.
+Sırlar yalnızca ortam değişkeni / secret manager'dan okunur. `backend/.env.example` sadece anahtar adlarını içerir: uygulama ayarları `EVA_` önekiyle (`EVA_ENV`, `EVA_DATABASE_URL`, `EVA_REDIS_URL`, `EVA_CORS_ORIGINS`, `EVA_LLM_PROVIDER_OVERRIDE`), sağlayıcı anahtarları öneksiz (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `LIVEAVATAR_API_KEY`, `ANAM_API_KEY`, `LEMONSLICE_API_KEY`, `FACE_SERVER_API_KEY`, `BREVO_API_KEY`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `KMS_KEY_ID`). `.env` git'e girmez; pre-commit'te gitleaks çalışır (kurulacak). Her ortamın (dev / staging / prod) anahtarları ayrıdır.
 
 ---
 
@@ -206,7 +212,7 @@ Domain kodu sağlayıcıları yalnızca `libs/eva_providers` arayüzleriyle kull
 | `STTProvider` | akışlı konuşma → metin + tur sonu tespiti | Türkçe testiyle seçilecek (§15) | kendi STT sunucumuz |
 | `TTSProvider` | akışlı metin → ses | ElevenLabs (WebSocket, düşük gecikmeli Flash ailesi) | kendi ses sunucumuz |
 | `VoiceEnrollmentProvider` | rızalı ses klonu oluştur / sil | ElevenLabs | kendi ses sunucumuz |
-| `AvatarProvider` | gerçek zamanlı konuşan yüz videosu | LemonSlice (tek fotoğraftan, ADR 0007); Anam ve LiveAvatar adaptörleri de var | kendi simülasyon sunucumuz |
+| `AvatarProvider` | gerçek zamanlı konuşan yüz videosu | LemonSlice (tek fotoğraftan, ADR 0007); Anam ve LiveAvatar adaptörleri de var | kendi yüz sunucumuz `face_server/` (`eva_face`, ADR 0014; hedef model SoulX-FlashHead) |
 | `AvatarEnrollmentProvider` | rızalı yüz avatarı oluştur / sil | LemonSlice: sağlayıcıya bir şey gitmez, fotoğraf bizde kalır | kendi simülasyon sunucumuz |
 | `EmbeddingProvider` | hafıza vektörleri | seçilecek | kendi |
 | `ModerationProvider` | girdi/çıktı güvenlik sınıflandırması | OpenAI `omni-moderation-latest` (ücretsiz; kriz bekçisinin ikinci katmanı) | kendi |

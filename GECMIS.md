@@ -4,6 +4,165 @@ Ne yaptık, nerede kaldık, nasıl çalıştırılır. Her oturum sonunda günce
 
 ---
 
+## 23 Kasım 2026 (13. oturum) — Kendi yüz sunucumuz (FlashHead'e hazırlık)
+
+**Araştırma:** Tek fotoğraf + sesten gerçek zamanlı konuşan yüz üreten açık modeller tarandı.
+Ticari kullanıma uygun en iyi aday **SoulX-FlashHead** (Apache-2.0; Lite sürümünün VAE'si
+Open-RAIL-M). Sahip ücretsiz HuggingFace demosunda kendi fotoğrafıyla denedi:
+kimlik ve dudak iyi; netlik düşük (512×512), baş hareketi az, 2,88 sn'de bir küçük sıçrama var.
+Ayrıntı ve elenen modeller: `docs/adr/0014-self-hosted-face-server.md`.
+
+**Ne yapıldı:**
+- `face_server/`: kendi yüz sunucumuz. LemonSlice gibi LiveKit odasına "eva-avatar" olarak
+  katılıyor, EVA'nın sesini alıp konuşan yüzü yayınlıyor. Şimdilik GPU istemeyen sahte (mock)
+  model var (fotoğraf + sesle açılıp kapanan ağız); FlashHead GPU kiralanınca takılacak.
+- `backend/app/providers/eva_face.py`: backend'in bu sunucuyla konuşan adaptörü. Geçiş tek ayar
+  (`config/providers.yaml` → `avatar: eva_face`).
+- Uçtan uca test (gerçek LiveKit, kendi fotoğrafınla): sunucu odaya 625 ms'de katıldı, ilk konuşan
+  kare 437 ms (sahte model), saniyede 25 kare, söz kesme çalışıyor, görüşme bitince avatar odadan çıkıyor.
+- Testler: yüz sunucusu 19, adaptör 14; CI'a `face-server` işi eklendi.
+
+**GPU testi (aynı gün):** RunPod'da L40S (ABD, 1,09 $/sa; 4090 stokta yoktu) açıldı, FlashHead Lite
+kuruldu (Python 3.10, torch 2.7.1+cu128, flash-attn 2.8.0.post2, xfuser 0.4.5; requirements'taki
+nvidia-nccl satırı çakıştığı için atlandı), `generators/flashhead.py` yazıldı. Ölçümler:
+- 0,96 sn'lik paket 0,2 sn'de üretiliyor (~5 kat gerçek zaman; kart başına ~4 görüşme teorik).
+- İlk konuşan kare 1,0-1,5 sn (LiveKit Cloud + ABD'deki GPU); sunucunun odaya katılması ~5,7 sn.
+- Köprüde üretim ile oynatmayı ayırınca (önden üretim) 8 sn konuşmanın 200 karesinin hepsi geldi,
+  "geride kaldı" uyarısı sıfır. Sahip EVA'yla görüntülü görüşmede kendi yüzüyle canlı denedi.
+- Makine test sonunda silindi (yaklaşık 0,5 $ harcandı; bakiye 9,48 $).
+
+**Sahibin canlı denemesi:** dudak, göz kırpma ve baş hareketi iyi; ama ilk saniyelerde ve arada
+"ışınlanma" (yüz zıplıyor) ve söz kesince "düşünüyor"da takılma. Sebepler (ajan kaydından):
+paket beklenirken araya düz fotoğraf karesi giriyor + her söz sonunda yüz fotoğraf pozuna dönüyor;
+söz kesme mesajı (clear buffer RPC) yüz sunucusuna zamanında ulaşmıyor (model aynı süreçte
+çalışıp ağ döngüsünü bekletiyor). Çözüm planı: konuşurken fotoğrafa dönmemek + 1-2 paketlik tampon,
+modeli ayrı süreçte çalıştırmak, GPU'yu Avrupa'da açmak.
+
+**Ayrıca:** Next.js 16.4.2 → 16.4.6 (7 orta seviye güvenlik açığı kapandı; npm audit temiz).
+
+**Sıradaki:** yukarıdaki üç düzeltme, odaya katılma süresini kısaltmak, ilk kare gecikmesi (ilk paketi küçültmek),
+sunucunun Avrupa'ya taşınması, çoklu GPU + yedek zinciri (LemonSlice → sesli).
+
+**Yeni kavramlar:**
+- **GPU kiralama:** Güçlü ekran kartlı bir bilgisayarı saatlik kullanmak; iş bitince kapatılır.
+- **Ağırlıklar (weights):** Modelin eğitimde öğrendiği sayılar; birkaç GB'lık dosyalar (HuggingFace'te).
+- **Distilled model:** Hızlı çalışsın diye "sıkıştırılmış" model; üzerine eğitim yapmak ham modele göre zor.
+- **Ses-görüntü eşleme:** Her görüntü karesi tam karşılık gelen 40 ms'lik sesle birlikte yayınlanır;
+  model yavaşlasa da dudak sesten kaymaz.
+
+---
+
+## 17 Kasım 2026 (12. oturum) — Derin code review: bulunan eksikler
+
+**Sonuç:** Kod değişmedi; sadece inceleme yapıldı. 545 test geçiyor, ruff ve mypy temiz. Aşağıdaki
+sorunları testler yakalamıyor. Sahip projeye dönünce bunlarla ilgilenilecek (önerilen sıra: 1 → 2 → 3,
+sonra 4 için embedding sağlayıcısı kararı).
+
+### Bulunan sorunlar (önem sırasıyla)
+
+1. **🔴 `render.yaml` eski projeye ait.** İçinde eski EVA'nın değişkenleri var (`GOOGLE_API_KEY`,
+   `CHROMA_DB_PATH`, öneksiz `DATABASE_URL`), `EVA_ENV` yok. `env` varsayılanı `"dev"` olduğu için bu
+   dosyayla deploy edilirse uygulama internette **dev modunda** açılır: `/docs` açık,
+   `POST /auth/dev-login` (şifresiz giriş) çalışır, sahte ödeme ve dev_mailbox devrede, prod kontrolleri
+   atlanır. Yapılacak: silmek ya da baştan yazmak (`EVA_ENV=prod`, gerçek değişken adları, `uv`).
+2. **🟠 Rate limiter canlıda yanlış çalışır** (`backend/app/core/ratelimit.py`).
+   - Proxy arkasında (Render vb.) `request.client.host` proxy'nin IP'si olur; IP'ye göre sayılan giriş/kod
+     denemelerinde **herkes tek kovayı paylaşır** (dakikada toplam 10 giriş), saldırgan girişi herkese
+     kapatabilir. Çözüm: uvicorn `--proxy-headers --forwarded-allow-ips=...`.
+   - Sayaç sözlüğündeki anahtarlar hiç silinmiyor: rastgele Bearer token'larla bellek sürekli büyütülebilir.
+   - Sayaç süreç belleğinde; birden fazla süreçte limitler bölünür (Redis'e geçişte çözülecek).
+3. **🟠 Idempotency ile tekrar deneme bozuk** (`backend/app/services/chat_service.py`, `_find_replay`).
+   Tur sağlayıcı hatasıyla cevapsız biterse kullanıcı mesajı DB'de kalır. Aynı anahtarla tekrar
+   denenince: ya aynı mesajı yeniden eklemeye çalışıp unique kısıtına çarpar (akış kopar), ya da araya
+   başka tur girdiyse **sonraki turun cevabını** "tekrar" diye döndürür. Web her gönderimde yeni anahtar
+   ürettiği için şimdilik gizli; mobil ya da otomatik "tekrar dene" gelince ortaya çıkar.
+4. **🟡 Vektör RAG yarım.** Anı arama (`memory_retrieval.py`) şu an yalnızca kelime kökü + önem +
+   yenilik ile çalışıyor. Embedding sağlayıcısı `mock`; üretilen vektörler aramada **hiç okunmuyor**
+   (`W_SEMANTIC` tanımlı ama kullanılmıyor). Ayrıca `main.py`'deki prod kontrolü `embedding.memory`'nin
+   mock olmasını yasaklıyor ama gerçek embedding adaptörü yok, yani bu çözülmeden staging/prod açılamaz.
+   Karar gerekli: embedding sağlayıcısı (§15).
+5. **🟡 Vefat sonrası Miras taraması kendiliğinden durabilir** (`backend/app/worker/handlers.py`).
+   İş kendini her turda yeniden sıraya koyuyor; üst üste 5 kez hata verirse `failed` kalır ve sunucu
+   yeniden başlayana kadar tarama yapılmaz.
+6. **🟡 Otomatik anı güncellenince hassasiyet yeniden hesaplanmıyor** (`memory_extraction.py`).
+   `update` yalnızca içerik ve önemi değiştiriyor; normal bir anı sağlık bilgisi içerecek şekilde
+   güncellenirse `legacy_scope=included` kalır ve Miras'a girer (§8.1 ihlali).
+7. **⚪ SQLite + aynı süreçteki işçi** yük altında "database is locked" verebilir. Gerçek kullanıcıdan
+   önce Postgres'e geçilmeli.
+
+### Bu oturumda öğrenilenler (sistem haritası)
+- **DB bağlantısı:** adres `core/config.py` (`database_url`, `EVA_DATABASE_URL`) → engine/oturum/`get_db`
+  `database.py` → `main.py` `create_app()` bunları `app.state`'e koyar. Async SQLAlchemy; 21 migration.
+- **RAG:** var ama kelimeye dayalı (bkz. madde 4). Anılar sohbetten işçi tarafından çıkarılıp
+  `memories` tablosuna yazılıyor, her mesajda tek sorguyla bulunup prompt'a ekleniyor.
+- **Mesajın yolu:** router (rate limit, giriş, sahiplik, mesaj hakkı) → `chat_service.stream_reply`
+  (mesajı yaz → anı arama + kriz kontrolü paralel → PersonaCompiler → OpenAI akışı → cevabı yaz → anı
+  çıkarma işini kuyruğa koy) → 10 dk sonra işçi anıları çıkarır.
+
+---
+
+## 31 Ekim 2026 (11. oturum) — Maliyet, fiyat modeli, vergi ve rakip araştırması
+
+**Sonuç:** Kod değişmedi. Aşağıdakiler **taslak**; sahip henüz onaylamadı, sonra yeniden konuşulacak.
+Rakamlar 31 Ekim 2026 fiyat listelerine dayanan tahmindir, gerçek görüşmeyle ölçülmedi.
+Kur: 1 $ ≈ 49,8 TL (27 Ekim). Varsayım: görüşmenin yarısında EVA konuşur.
+
+### Maliyet
+- Sesli dakika ≈ 0,051 $ (2,5 TL). Görüntülü dakika ≈ 0,233 $ (11,6 TL; LemonSlice Creator). Mesaj ≈ 0,0003 $.
+- `gpt-4o-mini-transcribe` Türkçe testini geçerse sesli dakika ≈ 0,037 $'a iner.
+- Sabit gider: test ayı ≈ 60 $; yayında yaklaşık 100-200 $ (2 sunucu, LiveKit Ship; paket ücretleri kullanıma dahil).
+- `config/plans.yaml` taslak fiyatları zarar ediyor; değiştirilmedi.
+
+### Konuşulan fiyat modeli (onaylanmadı)
+- Tek kredi: 1 kredi = 1 dk sesli, 5 kredi = 1 dk görüntülü.
+- Paketler: 100 kredi 9,99 $ · 300 kredi 27,99 $ · 600 kredi 54,99 $ · 1.200 kredi 104,99 $ · 3.000 kredi 249,99 $ · istediği kadar 0,10 $/kredi (en az 50).
+- Türkiye: 100 kredi 399 TL önerisi.
+- Ücretsiz: günde 30 mesaj + bir kez hoş geldin hediyesi (15 dk sesli + 2 dk görüntülü). Sahibin istediği günlük görüntülü kota maliyet yüzünden önerilmedi (günde 1 dk, ayda en fazla 6,99 $).
+- Miras kurma ve vefat sonrası teslim ücretsiz; alıcı görüşmeyi kredisiyle öder (bir kez 10 kredi hediye önerisi).
+- Karakter olarak paylaşım: 3 hak ücretsiz, sonrası kişi başı 2,99 $.
+- Kredi bitince persona baskı yapmaz; yas görüşmesi ani kesilmez, veda için yaklaşık 1 dk tanınır.
+- Gereken kod: kredi sistemi, hoş geldin hediyesi, paylaşım hakkı. Onaylanırsa önce ADR yazılacak.
+
+### Hedef kazanç senaryosu (varsayım: %2 ödeme oranı, reklam yok)
+Başa baş ≈ 25 ödeyen. 10 ödeyen ≈ -60 $/ay · 40 ödeyen ≈ +61 $ · 200 ödeyen ≈ +656 $ · 1.000 ödeyen ≈ +3.430 $.
+Kapalı testte ölçülecek: gerçek kullanım dakikası ve ödeme oranı.
+
+### Global satış ve vergi (müşavire doğrulatılacak)
+- Türk şirketiyle mağazalardan dolar bazında dünyaya satılabilir.
+- Satış vergisi müşterinin ülkesine gider; çoğu ülkede mağaza ödemeyi yapar (Türkiye'nin durumu doğrulanmadı). Web'de Paddle bunu üstlenir.
+- Şirket kâr vergisi şirketin ülkesine gider. Yazılım ihracatı kazanç indirimi %80 ya da 11257 sayılı Kararla %100 olabilir; App Store geliri ve dövizin getirilme şartı sorulacak.
+- Öneri: ayrı bir limited şirketle başla (inşaat şirketi değil, müşavire sorulacak); büyük yatırımcı gelirse Delaware.
+
+### Ses klonu ölçeklenmesi (1 Kasım 2026, karar verilmedi)
+- ElevenLabs klon sınırı plana bağlı: Creator 30, Pro 160, Scale 660, Business 2.200; üstü Enterprise (sayı yayımlanmıyor).
+- Bizde klon kayıt onayında oluşturuluyor ve kalıcı tutuluyor (`worker/handlers.py`); görüşme başında oluşturup sonunda silme **henüz yazılmadı**.
+- **Düzeltme:** Görüşme başına klon oluşturma yürümez. ElevenLabs aylık klon ekleme/düzenleme hakkını da sınırlıyor: Free 55, Starter 65, Creator 95, Pro 290, Scale ve Business 1.040, Enterprise sınırsız (yardım merkezi; canlı değer panelden doğrulanacak).
+- Plan: klon yalnızca aboneye ve Miras'a; kalıcı yuva + uzun süre kullanılmayanı boşaltma; sonra Enterprise, ölçekte kendi ses sunucumuz (Faz 7). Ham sesler bizde olduğu için yeniden kayıt gerekmez.
+- ElevenLabs'e sorulacak: Enterprise klon sayısı, eşzamanlılık, silinip yeniden oluşturmanın hak yiyip yemediği.
+
+### Kendi ses ve yüz sunucumuz (1 Kasım 2026, onaylanmadı)
+- Sıfırdan model eğitmek yerine ticari kullanılabilir açık modeller kendi GPU'muzda çalıştırılır: ses için Chatterbox Multilingual, yüz için MuseTalk + LivePortrait adayları. Lisans, Türkçe kalite ve gecikme denenmedi.
+- Öneri: önce yalnızca klon sesler kendi sunucuda; stok ses ElevenLabs'te, yüz LemonSlice'ta kalır. Saatlik GPU'da yaklaşık 50 $'lık deneme, yayını bloklamaz.
+- Başa baş tahmini (1 GPU, ~239 $/ay): yaklaşık 1.330 dk görüntülü ya da 12.000 dk ses. Topluluk bulutu biyometrik veri için kullanılmaz.
+
+### Bir aylık yayın planı (1 Kasım 2026, onaylanmadı)
+- Sahibin hedefi: yayınla, bir ay sonra yatırımcıya git. Bütçe: 64 GB sunucu ~50 $, LemonSlice Creator 40 $, ElevenLabs Creator 22 $ (ilk ay 11 $).
+- Klon çözümü önerisi: klon havuzu (30 yuva, en uzun süre kullanılmayan boşalır, dönünce yeniden üretilir). Klon yalnızca abonelere ve Miras'a; 95 aylık hakkın 75'i dolunca bekleme listesi ya da Pro. Birden çok ElevenLabs hesabı açılmayacak.
+- Normal sunucu (RAM) yapay zekâ modeli çalıştırmaz, GPU gerekir; kendi modellerimiz yatırımdan sonra.
+
+### Abonelik + kredi taslağı (1 Kasım 2026, onaylanmadı)
+- Plus 9,99 $/ay: 100 kredi. Pro 19,99 $/ay: 250 kredi. İkisi de sınırsız sohbet + kendi ses klonu.
+- Kredi paketleri: 100 kredi 11,99 $ · 300 kredi 27,99 $ · 600 kredi 54,99 $ · 1.200 kredi 104,99 $ · 3.000 kredi 249,99 $.
+- Türkiye: Plus 249 TL (60 kredi), Pro 499 TL (130 kredi).
+- Sahibin hedefi: haftaya yayın. Değerlendirme: bir haftada kapalı test gerçekçi; ücretli yayın şirket ve ödeme onayına bağlı.
+
+### Rakipler
+- En yakını 2wai (HoloAvatar). Diğerleri: You Only Virtual, Seance AI, HereAfter AI, StoryFile, Uare.ai (eski Eternos), DeepBrain re;memory, Project December.
+- Dolaylı: Character.AI 9,99 $, Replika ~19,99 $, Kindroid ~14 $.
+- Yalnızca yasa dayanan ürünler zorlanmış görünüyor (bazı bilgiler tek kaynaklı). Öneri: EVA önce günlük arkadaş olarak satılsın, Miras üstüne eklensin.
+
+---
+
 ## 22 Ekim 2026 (10. oturum) — Ödeme altyapısı, planlar ve e-posta sağlayıcısı
 
 **Sonuç:** Yayından önce gereken ödeme sistemi, gerçek sağlayıcı dışında hazır. Şirket kurulup
