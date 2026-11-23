@@ -24,6 +24,8 @@ from app.core.config import Settings
 from app.providers.base import AudioChunk, AvatarPlaybackStarted, AvatarSession, RoomAvatarSession
 
 AVATAR_IDENTITY = "eva-avatar"
+# Söz kesildiğinde avatarın "sustum" cevabını en fazla bu kadar bekle.
+CLEAR_BUFFER_TIMEOUT_S = 3.0
 
 
 def room_avatar_output(room: rtc.Room, avatar: RoomAvatarSession) -> DataStreamAudioOutput:
@@ -34,8 +36,10 @@ def room_avatar_output(room: rtc.Room, avatar: RoomAvatarSession) -> DataStreamA
     yüzden ``AvatarBridge`` gerekmez. Avatarın görüntüsü gelene kadar ses bekletilir ki ilk
     söz kaybolmasın.
 
-    Avatar "başladım" bildirimi yolluyorsa (``reports_playback``) ilk konuşan kare ölçülür
-    ve söz kesince "bitti" bildirimi süre sınırı olmadan beklenir (resmî eklentiyle aynı).
+    Avatar "başladım" bildirimi yolluyorsa (``reports_playback``) ilk konuşan kare ölçülür.
+    Söz kesince avatarın "bitti" bildirimi en fazla ``CLEAR_BUFFER_TIMEOUT_S`` beklenir:
+    resmî eklenti süresiz bekliyor, ama avatar cevap vermezse (ör. ağ, meşgul GPU) ajan
+    "düşünüyor"da takılı kalıyordu (2026-11-23 canlı deneme). Süre dolunca konuşma devam eder.
     """
     return DataStreamAudioOutput(
         room,
@@ -43,7 +47,7 @@ def room_avatar_output(room: rtc.Room, avatar: RoomAvatarSession) -> DataStreamA
         sample_rate=avatar.input_format.sample_rate,
         wait_remote_track=rtc.TrackKind.KIND_VIDEO,
         wait_playback_start=avatar.reports_playback,
-        clear_buffer_timeout=None if avatar.reports_playback else 2.0,
+        clear_buffer_timeout=CLEAR_BUFFER_TIMEOUT_S,
     )
 
 

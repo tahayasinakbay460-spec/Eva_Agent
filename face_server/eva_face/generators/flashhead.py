@@ -26,6 +26,8 @@ from eva_face.config import FPS, HEIGHT, SAMPLE_RATE, WIDTH
 from eva_face.generators import Frame, Pcm
 
 SAMPLES_PER_FRAME = int(SAMPLE_RATE / FPS)
+# Söz bitince ağız kapansın diye gerçek sesin ardından eklenen sessiz kare sayısı (~0,24 sn).
+TAIL_FRAMES = 6
 
 
 def _to_rgba(frames: Any) -> list[Frame]:
@@ -150,9 +152,10 @@ class FlashHeadStream:
         n = len(self._pending)
         frames: list[Frame] = []
         if n > 0:
-            # Son yarım dilim sessizlikle tamamlanır; yalnızca gerçek sese denk gelen kareler döner.
+            # Son yarım dilim sessizlikle tamamlanır. Gerçek sese denk gelen karelere birkaç
+            # sessiz kare eklenir: söz ağız açıkken donup kalmasın, kapanarak bitsin.
             chunk = np.pad(self._pending, (0, self.slice_samples - n))
-            needed = -(-n // SAMPLES_PER_FRAME)
+            needed = min(-(-n // SAMPLES_PER_FRAME) + TAIL_FRAMES, self.slice_frames)
             frames = self._generate(chunk)[:needed]
         self._end_turn()
         return frames
@@ -160,9 +163,13 @@ class FlashHeadStream:
     def reset(self) -> None:
         self._end_turn()
 
+    def close(self) -> None:
+        # GPU'daki referans yüz ve hareket hafızası serbest kalsın.
+        self._cond = self._ref = self._motion = None
+
     def _end_turn(self) -> None:
-        # Söz bitti / kesildi: bekleyen ses atılır, yüz dinleme karesine (fotoğraf) döner ki
-        # bir sonraki söz oradan başlasın ve sıçrama olmasın.
+        # Söz bitti / kesildi: bekleyen ses ve ses geçmişi atılır. Hareket hafızası KORUNUR:
+        # ekranda son üretilen kare duruyor; bir sonraki söz oradan devam eder. Fotoğraf pozuna
+        # dönmek baş çevrilmişken bir anda zıplamaya ("ışınlanma") yol açıyordu.
         self._pending = np.zeros(0, dtype=np.float32)
         self._window = deque([0.0] * self._cache_len, maxlen=self._cache_len)
-        self._motion = self._ref[:, :1].clone()

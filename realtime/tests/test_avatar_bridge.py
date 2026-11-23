@@ -14,6 +14,7 @@ from app.providers.lemonslice import LemonSliceProvider, LemonSliceSession
 from app.providers.mock import MockAvatarSession
 from eva_realtime.avatar import (
     AVATAR_IDENTITY,
+    CLEAR_BUFFER_TIMEOUT_S,
     AvatarBridge,
     mint_avatar_token,
     room_avatar_output,
@@ -109,4 +110,5 @@ async def test_lemonslice_reports_its_own_playback() -> None:
     assert output.sample_rate == 16_000
     assert output._destination_identity == AVATAR_IDENTITY
     assert output._wait_playback_start
-    assert output._clear_buffer_timeout is None
+    # Avatar "sustum" demezse ajan sonsuza kadar beklemez ("düşünüyor"da takılma, 2026-11-23).
+    assert output._clear_buffer_timeout == CLEAR_BUFFER_TIMEOUT_S

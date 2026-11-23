@@ -170,6 +170,9 @@ class LiveKitSession:
     async def aclose(self) -> None:
         with contextlib.suppress(Exception):
             await self._runner.aclose()
+        with contextlib.suppress(Exception):
+            # Modelin bu görüşme için tuttuğu kaynaklar (GPU belleği) bırakılsın.
+            await asyncio.to_thread(self._generator.close_stream)
         await self._room.disconnect()
 
 

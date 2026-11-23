@@ -73,6 +73,9 @@ class MockFaceStream:
     def reset(self) -> None:
         self._pending = np.zeros(0, dtype=np.int16)
 
+    def close(self) -> None:
+        return None
+
 
 class MockFaceModel:
     name = "mock"

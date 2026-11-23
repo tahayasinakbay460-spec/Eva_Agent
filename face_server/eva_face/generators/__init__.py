@@ -5,6 +5,7 @@ uygular (sayılar girer, kareler çıkar); odaya bağlanma, ses-görüntü eşle
 ``eva_face.video`` içindedir. Yeni bir model (ör. FlashHead) eklemek = bu arayüzü uygulamak.
 """
 
+import os
 from typing import Protocol
 
 import numpy as np
@@ -37,7 +38,11 @@ class FaceStream(Protocol):
         ...
 
     def reset(self) -> None:
-        """Söz kesildi: bekleyen ses ve model durumu atılır."""
+        """Söz kesildi: bekleyen ses atılır (ekrandaki pozdan devam edilir)."""
+        ...
+
+    def close(self) -> None:
+        """Görüşme bitti: bu akışın tuttuğu kaynakları (ör. GPU belleği) bırakır."""
         ...
 
 
@@ -49,7 +54,16 @@ class FaceModel(Protocol):
         ...
 
 
-def load_model(name: str) -> FaceModel:
+def load_model(name: str, *, isolate: bool | None = None) -> FaceModel:
+    """``isolate``: modeli ayrı süreçte çalıştır (bkz. ``process``). Varsayılan: GPU modelinde
+    evet, sahte modelde hayır. ``FACE_MODEL_PROCESS=0|1`` ile değiştirilebilir."""
+    if isolate is None:
+        env = os.environ.get("FACE_MODEL_PROCESS")
+        isolate = name != "mock" if env is None else env == "1"
+    if isolate:
+        from eva_face.generators.process import isolated
+
+        return isolated(name)
     if name == "mock":
         from eva_face.generators.mock import MockFaceModel
 

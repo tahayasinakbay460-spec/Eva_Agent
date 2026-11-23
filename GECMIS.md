@@ -40,7 +40,13 @@ modeli ayrı süreçte çalıştırmak, GPU'yu Avrupa'da açmak.
 
 **Ayrıca:** Next.js 16.4.2 → 16.4.6 (7 orta seviye güvenlik açığı kapandı; npm audit temiz).
 
-**Sıradaki:** yukarıdaki üç düzeltme, odaya katılma süresini kısaltmak, ilk kare gecikmesi (ilk paketi küçültmek),
+**Düzeltmeler (GPU'suz, testli):** konuşurken ve söz bitince fotoğrafa dönülmüyor (son kare
+tutuluyor; FlashHead hareket hafızasını sıfırlamıyor, söz ağız kapanarak bitiyor); model ayrı
+süreçte (`generators/process.py`) ve söz kesme modeli beklemiyor; ajan avatarın "sustum"
+cevabını en fazla 3 sn bekliyor. Sorunları taklit eden testler eski kodda patlıyor, yenisinde geçiyor.
+Gerçek GPU'da doğrulanmadı (sahibin komutunu bekliyor).
+
+**Sıradaki:** GPU'da doğrulama (Avrupa), odaya katılma süresini kısaltmak, ilk kare gecikmesi (ilk paketi küçültmek),
 sunucunun Avrupa'ya taşınması, çoklu GPU + yedek zinciri (LemonSlice → sesli).
 
 **Yeni kavramlar:**

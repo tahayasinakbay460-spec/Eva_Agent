@@ -4,8 +4,14 @@ Ajan sesi parça parça yollar; köprü bu sesi modele verir, model kare üretti
 tam karşılık gelen ses parçasıyla birlikte yayına çıkarır. Böylece model ne kadar
 gecikirse geciksin ses ile ağız hep aynı anda oynar (ses, görüntüsü hazır olmadan yayınlanmaz).
 
-Kimse konuşmazken "dinleme" karesi gönderilir. Söz kesilince bekleyen ses ve model
-durumu atılır; o sırada model hâlâ eski sesi işliyorsa sonucu çöpe gider.
+Gösterilecek kare yokken (henüz kimse konuşmadı, model bir sonraki paketi hazırlıyor ya da
+söz bitti) **son üretilen kare** tutulur; fotoğrafa geri dönülmez. Fotoğraf yalnızca görüşmenin
+en başında, model ilk kareyi üretmeden önce gösterilir. Aksi halde baş çevrilmişken bir anda
+fotoğraf pozuna zıplar ("ışınlanma").
+
+Söz kesilince bekleyen ses ve kareler atılır; o sırada model hâlâ eski sesi işliyorsa sonucu
+çöpe gider. Model durumu sıfırlama işi de üreticiye bırakılır: ağ döngüsü (ve onunla gelen
+"sus" mesajı) asla modeli beklemez.
 """
 
 import asyncio
@@ -20,6 +26,8 @@ from eva_face.config import FPS, SAMPLE_RATE
 from eva_face.generators import FaceStream, Frame, Pcm
 
 SAMPLES_PER_FRAME = int(SAMPLE_RATE / FPS)
+
+OutItem = rtc.VideoFrame | rtc.AudioFrame | AudioSegmentEnd
 
 
 def to_video_frame(frame: Frame) -> rtc.VideoFrame:
@@ -46,11 +54,11 @@ class FaceVideoGenerator(VideoGenerator):
         self._stream = stream
         self._inbox: asyncio.Queue[rtc.AudioFrame | AudioSegmentEnd] = asyncio.Queue()
         # Üretilmiş, oynatılmayı bekleyen kareler ve sesleri (hangi söze ait olduklarıyla).
-        self._outbox: asyncio.Queue[
-            tuple[int, rtc.VideoFrame | rtc.AudioFrame | AudioSegmentEnd]
-        ] = asyncio.Queue()
+        self._outbox: asyncio.Queue[tuple[int, OutItem]] = asyncio.Queue()
         self._audio = np.zeros(0, dtype=np.int16)  # görüntüsü henüz çıkmamış ses
         self._generation = 0  # her söz kesmede artar; eski işin sonucu atılır
+        self._reset_pending = False  # söz kesildi, model durumu üreticide sıfırlanacak
+        self._still: rtc.VideoFrame | None = None  # gösterilecek kare yokken tutulan kare
         self.last_audio_at = time.monotonic()  # boşta kalma sınırı için
 
     async def push_audio(self, frame: rtc.AudioFrame | AudioSegmentEnd) -> None:
@@ -59,15 +67,19 @@ class FaceVideoGenerator(VideoGenerator):
         await self._inbox.put(frame)
 
     def clear_buffer(self) -> None:
+        # Ağ döngüsünde çalışır (söz kesme mesajı): hızlı olmalı, modeli beklememeli.
         self._generation += 1
         while not self._inbox.empty():
             self._inbox.get_nowait()
         while not self._outbox.empty():
             self._outbox.get_nowait()
         self._audio = np.zeros(0, dtype=np.int16)
-        self._stream.reset()
+        self._reset_pending = True
 
-    def __aiter__(self) -> AsyncIterator[rtc.VideoFrame | rtc.AudioFrame | AudioSegmentEnd]:
+    def close_stream(self) -> None:
+        self._stream.close()
+
+    def __aiter__(self) -> AsyncIterator[OutItem]:
         return self._run()
 
     def _take_audio(self) -> Pcm:
@@ -86,6 +98,9 @@ class FaceVideoGenerator(VideoGenerator):
         """
         while True:
             item = await self._inbox.get()
+            if self._reset_pending:
+                self._reset_pending = False
+                await asyncio.to_thread(self._stream.reset)
             generation = self._generation
             if isinstance(item, AudioSegmentEnd):
                 frames = await asyncio.to_thread(self._stream.flush)
@@ -105,26 +120,29 @@ class FaceVideoGenerator(VideoGenerator):
                     self._outbox.put_nowait((generation, to_audio_frame(self._take_audio())))
                 self._outbox.put_nowait((generation, AudioSegmentEnd()))
 
-    async def _run(self) -> AsyncIterator[rtc.VideoFrame | rtc.AudioFrame | AudioSegmentEnd]:
+    async def _run(self) -> AsyncIterator[OutItem]:
         producer = asyncio.create_task(self._produce())
-        idle = to_video_frame(self._stream.idle_frame())
+        self._still = to_video_frame(await asyncio.to_thread(self._stream.idle_frame))
         period = 1 / FPS
-        next_idle = time.monotonic() + period
+        next_frame = time.monotonic() + period
         try:
             while True:
                 if producer.done():
                     producer.result()  # üretici çöktüyse hatayı yukarı taşı
                 try:
-                    timeout = max(0.0, next_idle - time.monotonic())
+                    timeout = max(0.0, next_frame - time.monotonic())
                     generation, item = await asyncio.wait_for(self._outbox.get(), timeout)
                 except asyncio.TimeoutError:  # 3.10'da yerleşik TimeoutError'dan ayrı
-                    # Ses yok: dinleme karesi. Zamanlama bir sonraki kare anına göre yapılır
-                    # ki bekleme süreleri birikip kare hızı 25'in altına düşmesin.
-                    yield idle
-                    next_idle = max(next_idle + period, time.monotonic())
+                    # Gösterilecek yeni kare yok: son kare tutulur. Zamanlama bir sonraki kare
+                    # anına göre yapılır ki bekleme süreleri birikip kare hızı düşmesin.
+                    yield self._still
+                    next_frame = max(next_frame + period, time.monotonic())
                     continue
-                next_idle = time.monotonic() + period
-                if generation == self._generation:
-                    yield item
+                next_frame = time.monotonic() + period
+                if generation != self._generation:
+                    continue
+                if isinstance(item, rtc.VideoFrame):
+                    self._still = item
+                yield item
         finally:
             producer.cancel()
