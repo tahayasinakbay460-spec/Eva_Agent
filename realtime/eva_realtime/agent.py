@@ -27,6 +27,7 @@ from livekit.agents import (
     llm,
     room_io,
 )
+from livekit.agents.worker import ServerEnvOption
 from livekit.plugins import silero
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -105,7 +106,15 @@ def timings_from(
     )
 
 
-server = AgentServer()
+# Hazırda bekleyen (ısınmış) görüşme süreci sayısı. LiveKit geliştirme modunda (`dev`) 0 tutuyor:
+# ilk aramada süreç sıfırdan açılıyor (Windows'ta spawn + importlar + VAD), kullanıcı ~20 sn
+# "EVA geliyor…" görüyordu (2026-11-23 canlı deneme). Üretimde LiveKit'in varsayılanı kalır.
+server = AgentServer(
+    num_idle_processes=ServerEnvOption(
+        dev_default=1,
+        prod_default=AgentServer._default_num_idle_processes.prod_default,
+    )
+)
 
 
 def prewarm(proc: JobProcess) -> None:
