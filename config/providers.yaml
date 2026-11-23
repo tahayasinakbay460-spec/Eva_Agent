@@ -59,6 +59,10 @@ voice_enrollment:
 # İki ayar birlikte değişmeli: kullanıcının yüzü hangi sağlayıcıyla kaydedildiyse görüşme de
 # onunla yapılır (yoksa "avatar_provider_mismatch"). LiveAvatar ve Anam için avatar_enrollment
 # adaptörü yok (özel avatar API'si yok / panelden), o yüzden kullanıcı yüzü yalnızca LemonSlice'ta.
+# Ya da kendi yüz sunucumuz (face_server/, ADR 0014; FACE_SERVER_API_KEY iki tarafta aynı):
+#   avatar.realtime           -> { provider: eva_face, api_url: "http://localhost:8100" }
+#   avatar_enrollment.default -> { provider: eva_face }  (fotoğraf bizde kalır, LemonSlice gibi)
+#   Sunucu kiralık GPU'daysa api_url oranın adresi olur ve LiveKit adresine oradan ulaşılmalı.
 avatar:
   realtime: { provider: mock }
 avatar_enrollment:

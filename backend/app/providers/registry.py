@@ -28,6 +28,7 @@ from app.providers.base import (
 from app.providers.brevo import BrevoMessagingProvider
 from app.providers.dev_mailbox import DevMailboxMessagingProvider
 from app.providers.elevenlabs import ElevenLabsTTSProvider, ElevenLabsVoiceEnrollmentProvider
+from app.providers.eva_face import EvaFaceAvatarEnrollmentProvider, EvaFaceProvider
 from app.providers.lemonslice import LemonSliceAvatarEnrollmentProvider, LemonSliceProvider
 from app.providers.liveavatar import LiveAvatarProvider
 from app.providers.mock import (
@@ -147,10 +148,12 @@ _FACTORIES: dict[ProviderKind, dict[str, Callable[..., object]]] = {
         "liveavatar": LiveAvatarProvider,
         "anam": AnamProvider,
         "lemonslice": LemonSliceProvider,
+        "eva_face": EvaFaceProvider,
     },
     "avatar_enrollment": {
         "mock": MockAvatarEnrollmentProvider,
         "lemonslice": LemonSliceAvatarEnrollmentProvider,
+        "eva_face": EvaFaceAvatarEnrollmentProvider,
     },
     "embedding": {"mock": MockEmbeddingProvider},
     "moderation": {"mock": MockModerationProvider, "openai": OpenAIModerationProvider},
@@ -167,14 +170,14 @@ _FACTORIES: dict[ProviderKind, dict[str, Callable[..., object]]] = {
 # çalıştıramaz; onlar kendi sahte bağlantılı testlerinden ve anahtarla çalışan "integration"
 # testlerinden geçer.
 _NETWORK_ADAPTERS: frozenset[str] = frozenset(
-    {"openai", "elevenlabs", "liveavatar", "anam", "lemonslice", "brevo"}
+    {"openai", "elevenlabs", "liveavatar", "anam", "lemonslice", "eva_face", "brevo"}
 )
 
 
 # Ağa çıkan bir sağlayıcının adını taşısa da hiç ağa çıkmayan adaptörler: LemonSlice'ın yüz
 # "kaydı" sağlayıcıya bir şey göndermez (fotoğraf bizde kalır), sözleşme testlerinden geçer.
 _OFFLINE_ADAPTERS: frozenset[tuple[ProviderKind, str]] = frozenset(
-    {("avatar_enrollment", "lemonslice")}
+    {("avatar_enrollment", "lemonslice"), ("avatar_enrollment", "eva_face")}
 )
 
 
