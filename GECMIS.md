@@ -4,6 +4,24 @@ Ne yaptık, nerede kaldık, nasıl çalıştırılır. Her oturum sonunda günce
 
 ---
 
+## 24 Kasım 2026 (15. oturum) — FlashHead Pro denendi, yeterli bulunmadı
+
+**Ölçümler (RunPod):** Pro, RTX PRO 6000'de saniyede 21,4 kare (yetmez), H200'de 29,4 kare
+(gerçek zaman; görüntü üretme 4 × 0,097 sn + kare çözme 0,35 sn). İki GPU bir görüşmeyi
+hızlandırmaz; aynı anda daha çok görüşme taşır. 5090 stokta yoktu.
+**Sahibin kararı:** Pro gerçek zamanda çalıştı ama görüntü yumuşak, susunca hareket yok, dişler
+fazla parlak. FlashHead (Lite ve Pro) bırakıldı; sıradaki iş video tabanlı modelleri araştırmak
+(uygulama içinde yönlendirmeli video çekimi, rıza kaydıyla tek çekim). Fotoğraf yolu kalıyor.
+
+**Yapılanlar:**
+- Görüntülü görüşme tam ekran: çerçevesiz, yüz kesilmeden sığdırılıyor, yazılar şeffaf akıyor.
+- Yüz sunucusu çok GPU'lu: `FACE_GPUS` ile her GPU'da bir kopya, görüşme en boş GPU'ya; backend
+  birden çok yüz sunucusuna dağıtıyor (yalnızca "dolu" ya da "ulaşılamadı"da diğerine geçer).
+- Açılışta hız ölçümü (`/status` → `bench_fps`); `/health` artık bilgi vermiyor, `/status` anahtarlı.
+- Güvenlik: LiveKit adres izin listesi, piksel sınırı (sıkıştırma bombası), gövde boyutu sınırı.
+- Hata: dün geceki ısınma değişikliği ajanı çökertiyordu ("different event loop"); geri alındı.
+- Ders: canlı testten önce görüşme uçtan uca kendimiz test ediliyor (dev-login → görüşme → kare say).
+
 ## 23 Kasım 2026 (14. oturum) — GPU'da canlı test, yüz kaybolması ve kesik ses
 
 **Test:** RunPod RTX 4090 (Secure, İzlanda, 0,89 $/sa) kurulumu Claude yaptı, ~12-15 dk (14 GB model

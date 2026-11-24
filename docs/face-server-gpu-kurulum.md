@@ -65,10 +65,15 @@ uv pip install --no-deps -e /root/face_server
 
 export FACE_SERVER_API_KEY=...          # backend/.env'deki ile aynı (en az 16 karakter)
 export FACE_GENERATOR=flashhead FLASHHEAD_DIR=/root/SoulX-FlashHead FLASHHEAD_MODEL=lite
-export FACE_SERVER_HOST=0.0.0.0 FACE_SERVER_PORT=8100 FACE_MAX_SESSIONS=3
+export FACE_SERVER_HOST=0.0.0.0 FACE_SERVER_PORT=8100
+export FACE_GPUS=all FACE_SESSIONS_PER_GPU=3        # her GPU'da modelin bir kopyası
+export FACE_ALLOWED_LIVEKIT_HOSTS=<proje>.livekit.cloud  # sunucu yalnızca bizim LiveKit'e bağlanır
 cd /root/face_server && python -m eva_face
 ```
-Kontrol: `curl localhost:8100/health` → `{"status":"ok","generator":"flashhead",...}`
+Kontrol: `curl localhost:8100/health` → `{"status":"ok"}`. Ayrıntı (GPU sayısı, yük, açılışta ölçülen
+kare hızı) anahtarla: `curl -H "Authorization: Bearer $FACE_SERVER_API_KEY" localhost:8100/status`.
+`bench_fps` 25'in altındaysa bu GPU gerçek zamanı tutmuyor: kullanıcıya test açma.
+Birden çok makine: `providers.local.yaml`'da `api_url` bir liste olabilir; dolu sunucu atlanır.
 
 ## 6. EVA'yı bu sunucuya bağla (kendi bilgisayarında)
 
