@@ -120,11 +120,9 @@ server = AgentServer(
 def prewarm(proc: JobProcess) -> None:
     # Ses aktivitesi modeli (VAD) her görüşmede yeniden yüklenmesin (ısınma, §4.3).
     proc.userdata["vad"] = silero.VAD.load()
-    # Sağlayıcı istemcileri, veritabanı ve tur sonu modeli de görüşme gelmeden kurulsun. Yoksa
-    # ilk görüşmede süreç hazır olsa bile hazırlık ~22 sn sürüyordu (ikincide 4 sn;
-    # 2026-11-24 canlı deneme).
-    runtime()
-    inference.TurnDetector()
+    # Not: sağlayıcı istemcileri (runtime) burada kurulmaz. Isınma, görüşmenin olay döngüsünden
+    # farklı bir döngüde çalışır; burada kurulan nesneler görüşmede "bound to a different event
+    # loop" hatasıyla EVA'nın cevabını ve görüntüyü düşürüyordu (2026-11-24 canlı deneme).
 
 
 server.setup_fnc = prewarm
