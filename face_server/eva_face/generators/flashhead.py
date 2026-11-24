@@ -16,6 +16,7 @@ Ortam değişkenleri: ``FLASHHEAD_DIR`` (repo klasörü; içinde ``models/``), `
 import os
 import sys
 import threading
+import time
 from collections import deque
 from typing import Any
 
@@ -68,6 +69,18 @@ class FlashHeadFaceModel:
         # İlk çağrı (derleme vb.) yavaş; kullanıcı beklemesin diye açılışta bir kez.
         warm = self.open(None)
         warm.push_audio(np.zeros(warm.slice_samples, dtype=np.int16))
+        # Sonra gerçek hızı ölç: bu GPU gerçek zamanı (25 kare/sn) tutuyor mu? Sunucu durum
+        # ucunda bildirir; tutmuyorsa kullanıcıya görüşme açılmadan anlaşılır (2026-11-24).
+        noise = (np.random.default_rng(0).standard_normal(warm.slice_samples) * 3000).astype(
+            np.int16
+        )
+        warm.push_audio(noise)
+        start = time.perf_counter()
+        for _ in range(3):
+            warm.push_audio(noise)
+        elapsed = (time.perf_counter() - start) / 3
+        self.bench_fps: float = round(warm.slice_frames / elapsed, 1)
+        warm.close()
 
     @classmethod
     def from_env(cls) -> "FlashHeadFaceModel":

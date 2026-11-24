@@ -15,6 +15,7 @@ gitmez. Sunucu yerelde de çalışabildiği için LiveKit adresinin herkese aç�
 ama sunucu başka makinedeyse (kiralık GPU) LiveKit adresine oradan ulaşılabilmelidir.
 """
 
+import itertools
 import json
 import os
 from collections.abc import Sequence
@@ -34,6 +35,10 @@ PCM_16K = AudioFormat(sample_rate=16_000)
 IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
 
 
+class _UnavailableError(ProviderError):
+    """Sunucu dolu ya da hiç ulaşılamadı: istek ona hiç varmadı, başkası denenebilir."""
+
+
 def _api_key() -> str:
     key = os.environ.get("FACE_SERVER_API_KEY")
     if not key:
@@ -48,11 +53,17 @@ class EvaFaceProvider:
     def __init__(
         self,
         *,
-        api_url: str = "http://localhost:8100",
+        api_url: str | Sequence[str] = "http://localhost:8100",
         timeout_s: float = 30.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        self._api_url = api_url.rstrip("/")
+        # Birden çok yüz sunucusu (her biri bir GPU makinesi) verilebilir: görüşmeler sırayla
+        # dağıtılır, dolu (503) ya da ulaşılamayan sunucu atlanıp sıradakine geçilir.
+        urls = [api_url] if isinstance(api_url, str) else list(api_url)
+        if not urls:
+            raise ValueError("eva_face needs at least one api_url")
+        self._urls = [u.rstrip("/") for u in urls]
+        self._next = itertools.count()
         self._timeout = timeout_s
         self._transport = transport
 
@@ -76,14 +87,27 @@ class EvaFaceProvider:
             ext = image.media_type.split("/", 1)[1]
             files["image"] = (f"face.{ext}", image.data, image.media_type)
         # Fotoğraf yoksa sunucu kendi varsayılan yüzünü kullanır (EVA'nın stok yüzü).
-        data = await self._post("/sessions", files=files)
-        session_id = data.get("session_id")
-        if not isinstance(session_id, str) or not session_id:
-            raise ProviderError("eva_face returned no session id", retryable=False)
-        return EvaFaceSession(self, session_id)
+        first = next(self._next) % len(self._urls)
+        last_error: ProviderError | None = None
+        for i in range(len(self._urls)):
+            base = self._urls[(first + i) % len(self._urls)]
+            try:
+                data = await self._post(base, "/sessions", files=files)
+            except _UnavailableError as exc:
+                # Yalnızca "dolu" ya da "hiç bağlanılamadı" durumunda başka sunucu denenir. Zaman
+                # aşımında denenmez: ilk sunucu geç de olsa odaya katılabilir, iki yüz olurdu.
+                last_error = exc
+                continue
+            session_id = data.get("session_id")
+            if not isinstance(session_id, str) or not session_id:
+                raise ProviderError("eva_face returned no session id", retryable=False)
+            return EvaFaceSession(self, base, session_id)
+        assert last_error is not None
+        raise last_error
 
     async def _post(
         self,
+        base: str,
         path: str,
         *,
         files: dict[str, tuple[str | None, bytes | str, str]] | None = None,
@@ -95,13 +119,17 @@ class EvaFaceProvider:
             async with httpx.AsyncClient(
                 headers=headers, timeout=self._timeout, transport=self._transport
             ) as client:
-                r = await client.post(f"{self._api_url}{path}", files=files, json=body)
+                r = await client.post(f"{base}{path}", files=files, json=body)
+        except httpx.ConnectError as exc:
+            raise _UnavailableError("eva_face server unreachable", retryable=True) from exc
         except httpx.HTTPError as exc:
             raise ProviderError("eva_face connection error", retryable=True) from exc
         if missing_ok and r.status_code == 404:
             return {}
+        if r.status_code == 503:
+            raise _UnavailableError("eva_face request failed: 503 (capacity_full)", retryable=True)
         if r.status_code >= 400:
-            # 503 capacity_full: GPU dolu · 502/504: sunucu odaya katılamadı · 401: anahtar.
+            # 502/504: sunucu odaya katılamadı · 401: anahtar · 403: LiveKit adresi izinsiz.
             raise ProviderError(
                 f"eva_face request failed: {r.status_code}{_error_reason(r)}",
                 retryable=r.status_code >= 500,
@@ -111,10 +139,10 @@ class EvaFaceProvider:
             raise ProviderError("eva_face returned unexpected body", retryable=False)
         return data
 
-    async def terminate(self, session_id: str) -> None:
+    async def terminate(self, base: str, session_id: str) -> None:
         # 404 = oturum zaten bitmiş (ör. boşta kalma sınırı doldu): sorun değil.
         await self._post(
-            f"/sessions/{session_id}/control", body={"event": "terminate"}, missing_ok=True
+            base, f"/sessions/{session_id}/control", body={"event": "terminate"}, missing_ok=True
         )
 
 
@@ -133,8 +161,9 @@ class EvaFaceSession:
     input_format = PCM_16K
     reports_playback = True
 
-    def __init__(self, provider: EvaFaceProvider, session_id: str) -> None:
+    def __init__(self, provider: EvaFaceProvider, base: str, session_id: str) -> None:
         self._provider = provider
+        self._base = base  # oturumu açan sunucu; kapatma da ona gider
         self.session_id = session_id
         self.closed = False
 
@@ -143,7 +172,7 @@ class EvaFaceSession:
         if self.closed:
             return
         self.closed = True
-        await self._provider.terminate(self.session_id)
+        await self._provider.terminate(self._base, self.session_id)
 
 
 class EvaFaceAvatarEnrollmentProvider:

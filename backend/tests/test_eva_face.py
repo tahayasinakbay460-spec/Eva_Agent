@@ -166,3 +166,64 @@ def test_registered() -> None:
     assert "eva_face" not in registered_adapters("avatar", offline_only=True)
     assert "eva_face" in registered_adapters("avatar_enrollment", offline_only=True)
     assert isinstance(create_adapter("avatar", "eva_face"), EvaFaceProvider)
+
+
+class SeqServer(FakeServer):
+    """Birden çok yüz sunucusu: adrese göre farklı cevap."""
+
+    def __init__(self, statuses: dict[str, int]) -> None:
+        super().__init__()
+        self.statuses = statuses
+        self.hosts: list[str] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        self.hosts.append(f"{host}{request.url.path}")
+        if request.url.path.endswith("/control"):
+            return httpx.Response(200, json={"success": True})
+        status = self.statuses.get(host, 201)
+        if status == 0:
+            raise httpx.ConnectError("down", request=request)
+        body = {"session_id": f"s-{host}"} if status == 201 else {"detail": "x"}
+        return httpx.Response(status, json=body)
+
+
+def many(server: SeqServer) -> EvaFaceProvider:
+    return EvaFaceProvider(
+        api_url=["http://gpu1:8100", "http://gpu2:8100"], transport=httpx.MockTransport(server)
+    )
+
+
+async def test_full_server_is_skipped_and_close_goes_to_right_one() -> None:
+    server = SeqServer({"gpu1": 503})
+    session = await many(server).start_session(REQUEST)
+    assert session.session_id == "s-gpu2"
+    await session.close()
+    assert server.hosts == ["gpu1/sessions", "gpu2/sessions", "gpu2/sessions/s-gpu2/control"]
+
+
+async def test_unreachable_server_is_skipped() -> None:
+    server = SeqServer({"gpu1": 0})
+    assert (await many(server).start_session(REQUEST)).session_id == "s-gpu2"
+
+
+async def test_sessions_rotate_between_servers() -> None:
+    server = SeqServer({})
+    p = many(server)
+    ids = [(await p.start_session(REQUEST)).session_id for _ in range(3)]
+    assert ids == ["s-gpu1", "s-gpu2", "s-gpu1"]
+
+
+async def test_no_failover_when_server_may_still_join() -> None:
+    # 502/504: sunucu isteği aldı; başka sunucu denenirse odaya iki yüz girebilir.
+    server = SeqServer({"gpu1": 504})
+    with pytest.raises(ProviderError):
+        await many(server).start_session(REQUEST)
+    assert server.hosts == ["gpu1/sessions"]
+
+
+async def test_all_full_raises_capacity() -> None:
+    server = SeqServer({"gpu1": 503, "gpu2": 503})
+    with pytest.raises(ProviderError) as exc:
+        await many(server).start_session(REQUEST)
+    assert exc.value.retryable

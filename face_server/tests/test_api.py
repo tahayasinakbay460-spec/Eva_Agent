@@ -91,10 +91,62 @@ async def start(client: httpx.AsyncClient, **kw: object) -> httpx.Response:
     return await client.post("/sessions", files=files, headers=headers)  # type: ignore[arg-type]
 
 
-async def test_health_is_public_and_has_no_secrets(client: httpx.AsyncClient) -> None:
+async def test_health_is_public_and_reveals_nothing(client: httpx.AsyncClient) -> None:
     r = await client.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "generator": "mock", "active": 0, "capacity": 2}
+    assert r.json() == {"status": "ok"}
+
+
+async def test_status_needs_key(client: httpx.AsyncClient) -> None:
+    assert (await client.get("/status")).status_code == 401
+    r = await client.get("/status", headers=auth())
+    assert r.status_code == 200
+    assert r.json() == {
+        "status": "ok",
+        "generator": "mock",
+        "gpus": 1,
+        "active": 0,
+        "capacity": 2,
+        "bench_fps": None,
+        "realtime": None,
+    }
+
+
+async def test_livekit_host_allowlist(connector: FakeConnector) -> None:
+    app = create_app(
+        Settings(api_key=KEY, allowed_livekit_hosts=(".livekit.cloud",)),
+        model=MockFaceModel(),
+        connect=connector,
+    )
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://face") as c:
+            # Anahtar sızsa bile sunucu başka bir adrese bağlandırılamaz.
+            r = await start(c)
+            assert r.status_code == 403
+            assert r.json()["detail"] == "livekit_host_not_allowed"
+            ok = json.dumps({"livekit_url": "wss://evakit-x.livekit.cloud", "livekit_token": "j"})
+            assert (await start(c, payload=ok)).status_code == 201
+            evil = json.dumps({"livekit_url": "wss://livekit.cloud.evil.com", "livekit_token": "j"})
+            assert (await start(c, payload=evil)).status_code == 403
+    assert len(connector.sessions) == 1
+
+
+async def test_rejects_decompression_bomb(client: httpx.AsyncClient) -> None:
+    # Küçük dosya, dev görüntü: pikseller açılmadan reddedilir.
+    buf = io.BytesIO()
+    Image.new("1", (8000, 6000)).save(buf, format="PNG")
+    r = await start(client, image=buf.getvalue())
+    assert r.status_code == 413
+
+
+async def test_rejects_oversized_body_before_reading(client: httpx.AsyncClient) -> None:
+    r = await client.post(
+        "/sessions",
+        content=b"x" * 10,
+        headers={**auth(), "content-length": str(20 * 1024 * 1024)},
+    )
+    assert r.status_code == 413
 
 
 @pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer wrong-key-0123456789"}])
@@ -152,7 +204,7 @@ async def test_terminate_frees_slot(client: httpx.AsyncClient, connector: FakeCo
     r = await client.post(f"/sessions/{sid}/control", json={"event": "terminate"}, headers=auth())
     assert r.status_code == 200
     assert connector.sessions[0].closed
-    assert (await client.get("/health")).json()["active"] == 0
+    assert (await client.get("/status", headers=auth())).json()["active"] == 0
     r = await client.post(f"/sessions/{sid}/control", json={"event": "terminate"}, headers=auth())
     assert r.status_code == 404
 
@@ -163,7 +215,7 @@ async def test_session_ends_when_room_closes(
     await start(client)
     connector.sessions[0].leave()
     for _ in range(50):
-        if (await client.get("/health")).json()["active"] == 0:
+        if (await client.get("/status", headers=auth())).json()["active"] == 0:
             break
         await asyncio.sleep(0.02)
     assert connector.sessions[0].closed

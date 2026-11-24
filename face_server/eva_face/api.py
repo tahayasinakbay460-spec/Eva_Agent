@@ -4,7 +4,8 @@
   isteğe bağlı ``image`` (kullanıcının rızalı fotoğrafı, yalnızca bu görüşme için; diske
   yazılmaz, oturum bitince bellekten gider). Cevap: ``{"session_id": ...}``.
 - ``POST /sessions/{id}/control``: ``{"event": "terminate"}`` görüşmeyi bitirir.
-- ``GET /health``: durum ve boş kapasite (kimlik doğrulamasız; sır içermez).
+- ``GET /health``: yalnızca "ayakta" (kimlik doğrulamasız).
+- ``GET /status``: GPU sayısı, yük, kapasite, açılışta ölçülen kare hızı (anahtarla).
 
 Loglara token, fotoğraf ya da oda adresi yazılmaz (§2 kural 6).
 """
@@ -13,16 +14,19 @@ import asyncio
 import hmac
 import io
 import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field, ValidationError
 
-from eva_face.config import Settings, load_settings
+from eva_face.config import FPS, Settings, load_settings
 from eva_face.generators import FaceModel, load_model
 from eva_face.sessions import CapacityFullError, Connector, SessionManager, SessionRequest
 
@@ -33,6 +37,7 @@ _MAGIC = {
 }
 
 _bearer = HTTPBearer(auto_error=False)
+log = logging.getLogger("eva_face.api")
 
 
 class SessionPayload(BaseModel):
@@ -59,18 +64,31 @@ def _image_kind(data: bytes) -> str | None:
     return None
 
 
-def _decode_image(data: bytes, max_bytes: int) -> Image.Image:
+def _decode_image(data: bytes, max_bytes: int, max_pixels: int) -> Image.Image:
     if len(data) > max_bytes:
         raise HTTPException(413, "image_too_large")
     if _image_kind(data) is None:
         raise HTTPException(415, "unsupported_image")
     try:
         image = Image.open(io.BytesIO(data))
+        # Boyut başlıktan okunur, pikseller henüz açılmadı: küçük dosyada dev görüntü
+        # (sıkıştırma bombası) belleği doldurmadan reddedilir.
+        width, height = image.size
+        if width * height > max_pixels:
+            raise HTTPException(413, "image_too_large")
         image.load()
-    except (UnidentifiedImageError, OSError) as exc:
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise HTTPException(415, "unsupported_image") from exc
     # Kopyalanan görüntüde EXIF (konum vb.) taşınmaz.
     return image.convert("RGB")
+
+
+def _host_allowed(url: str, allowed: tuple[str, ...]) -> bool:
+    """LiveKit adresi izinli mi? ``allowed`` boşsa kısıt yok; ``.alan`` alt adresleri kapsar."""
+    if not allowed:
+        return True
+    host = (urlsplit(url).hostname or "").lower()
+    return any(host == a or (a.startswith(".") and host.endswith(a)) for a in allowed)
 
 
 def create_app(
@@ -85,10 +103,29 @@ def create_app(
         face_model = model or load_model(cfg.generator)
         app.state.sessions = SessionManager(cfg, face_model, connect)
         app.state.model_name = face_model.name
+        app.state.gpus = getattr(face_model, "gpus", 1)
+        app.state.bench_fps = getattr(face_model, "bench_fps", None)
+        if app.state.bench_fps is not None:
+            log.info(
+                "face model ready: %s fps on each GPU (realtime needs %s)", app.state.bench_fps, FPS
+            )
         yield
         await app.state.sessions.aclose()
 
-    app = FastAPI(title="EVA face server", lifespan=lifespan, docs_url=None, redoc_url=None)
+    app = FastAPI(
+        title="EVA face server", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
+    )
+    # Fotoğraf + JSON için yeter; daha büyük gövde okunmadan reddedilir (diski/belleği doldurmasın).
+    max_body = cfg.max_image_bytes + 64 * 1024
+
+    @app.middleware("http")
+    async def limit_body(request: Request, call_next: Any) -> Any:
+        length = request.headers.get("content-length", "")
+        if request.method == "POST" and not length.isdigit():
+            return JSONResponse({"detail": "length_required"}, status_code=411)
+        if length.isdigit() and int(length) > max_body:
+            return JSONResponse({"detail": "payload_too_large"}, status_code=413)
+        return await call_next(request)
 
     def require_key(
         creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
@@ -104,13 +141,23 @@ def create_app(
         return sessions
 
     @app.get("/health")
-    async def health(request: Request) -> dict[str, object]:
+    async def health() -> dict[str, str]:
+        # Herkese açık: yalnızca "ayakta" der. Yük, GPU ve model bilgisi anahtarla (/status).
+        return {"status": "ok"}
+
+    @app.get("/status", dependencies=[Depends(require_key)])
+    async def status(request: Request) -> dict[str, object]:
         sessions = manager(request)
+        fps = request.app.state.bench_fps
         return {
             "status": "ok",
             "generator": request.app.state.model_name,
+            "gpus": request.app.state.gpus,
             "active": sessions.active,
             "capacity": cfg.max_sessions,
+            # Açılışta ölçülen kare hızı; gerçek zaman 25. None = ölçülmedi (sahte model).
+            "bench_fps": fps,
+            "realtime": None if fps is None else fps >= FPS,
         }
 
     @app.post("/sessions", status_code=201, dependencies=[Depends(require_key)])
@@ -123,10 +170,12 @@ def create_app(
             body = SessionPayload.model_validate(json.loads(payload))
         except (ValueError, ValidationError) as exc:
             raise HTTPException(422, "invalid_payload") from exc
+        if not _host_allowed(body.livekit_url, cfg.allowed_livekit_hosts):
+            raise HTTPException(403, "livekit_host_not_allowed")
         picture = None
         if image is not None:
             data = await image.read(cfg.max_image_bytes + 1)
-            picture = _decode_image(data, cfg.max_image_bytes)
+            picture = _decode_image(data, cfg.max_image_bytes, cfg.max_image_pixels)
         try:
             session_id = await manager(request).start(
                 SessionRequest(

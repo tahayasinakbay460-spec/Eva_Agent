@@ -61,9 +61,11 @@ def load_model(name: str, *, isolate: bool | None = None) -> FaceModel:
         env = os.environ.get("FACE_MODEL_PROCESS")
         isolate = name != "mock" if env is None else env == "1"
     if isolate:
+        from eva_face.config import gpu_ids
         from eva_face.generators.process import isolated
 
-        return isolated(name)
+        # FACE_GPUS verilmişse her GPU'da bir kopya (bkz. process.ModelPool).
+        return isolated(name, gpu_ids())
     if name == "mock":
         from eva_face.generators.mock import MockFaceModel
 
