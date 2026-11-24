@@ -22,6 +22,29 @@ fazla parlak. FlashHead (Lite ve Pro) bırakıldı; sıradaki iş video tabanlı
 - Hata: dün geceki ısınma değişikliği ajanı çökertiyordu ("different event loop"); geri alındı.
 - Ders: canlı testten önce görüşme uçtan uca kendimiz test ediliyor (dev-login → görüşme → kare say).
 
+**Yeni model araştırması (sahibin kararı: dış sağlayıcı yok, kendi modelimiz geliştirilecek):**
+
+| Model | Girdi | Gerçek zamanlı | Lisans | Eğitim kodu |
+|---|---|---|---|---|
+| FlashHead | fotoğraf | Pro'da H200 gerekli | Pro Apache, Lite kısıtlı | yok (bırakıldı) |
+| MuseTalk 1.5 | video (yalnızca ağzı çizer) | iddia: V100'de 30+ kare | MIT, ticari serbest | var |
+| Ditto (Ant Group) | fotoğraf; kafa, göz, mimik sesten | "gerçek zamanlı", rakam yok | kod ve HF LICENSE Apache-2.0 | var (2025-11) |
+| LatentSync 1.6 | video | hayır | ağırlıklar OpenRAIL++ | — |
+
+- Ditto pikselleri değil hareketi üretir (sesten hareket → LivePortrait çizim); fotoğrafın kendi
+  pikselleri kullanıldığı için FlashHead'den hızlı ve net olması bekleniyor (ölçülmedi).
+- Ditto'nun yüz bulma modelleri (InsightFace) ticari kullanıma kapalı; yalnızca fotoğraf
+  yüklenirken bir kez çalışıyor, pakette MediaPipe alternatifi var → ürüne geçmeden değiştirilecek.
+- MuseTalk tek fotoğrafla kukla gibi kalır (yalnızca ağız oynar); videoya muhtaç.
+- Sahibin fikirleri: (1) Ditto yüzü hareket ettirsin, MuseTalk ağzı çizsin (Ditto'nun çıktısı
+  MuseTalk'ın istediği video); (2) iki fotoğraf: biri normal, biri dişler görünür → dişler
+  uydurulmasın (MuseTalk'ın ağız referansı olarak verilebilir; Ditto'ya eklemek eğitim ister).
+  Ara yol: uygulamada 5-10 sn yönlendirmeli çekim, en iyi kareler otomatik seçilir.
+
+**Sırada (bekliyor):** tek makine açılışında (4090, ~1 saat, ~$0,90) önce yalnız Ditto, sonra
+Ditto + MuseTalk; sahibin fotoğrafı + dişlerin göründüğü ikinci fotoğrafla, yan yana örnek ve hız
+ölçümü. Sahipten dişli fotoğraf bekleniyor. Ayrıca açık: GitHub'a push (31 commit) ve kod haritası.
+
 ## 23 Kasım 2026 (14. oturum) — GPU'da canlı test, yüz kaybolması ve kesik ses
 
 **Test:** RunPod RTX 4090 (Secure, İzlanda, 0,89 $/sa) kurulumu Claude yaptı, ~12-15 dk (14 GB model
