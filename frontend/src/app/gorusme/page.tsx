@@ -329,6 +329,103 @@ function VoiceCall() {
     ? `/chat?${kind === "legacy" ? "miras" : "karakter"}=${personaId}`
     : "/chat";
 
+  // Görüntülü görüşme sürerken tüm ekran yüzün: çerçeve yok, yüz kesilmeden sığdırılır,
+  // yazılar ve düğmeler şeffaf biçimde görüntünün üstünde durur.
+  if (mode === "video" && live) {
+    return (
+      <div className="fixed inset-0 z-50 overflow-hidden bg-black text-white">
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          className={`absolute inset-0 h-full w-full object-contain ${showVideo ? "" : "hidden"}`}
+        />
+        {!showVideo && (
+          <div className="absolute inset-0">
+            {character ? (
+              <CharacterFace
+                id={character.id}
+                name={character.name}
+                hasFace={character.has_face}
+                className="absolute inset-0 h-full w-full text-7xl"
+              />
+            ) : evaFace ? (
+              // eslint-disable-next-line @next/next/no-img-element -- yetkili blob adresi; next/image işlemez
+              <img src={evaFace} alt="" className="absolute inset-0 h-full w-full object-contain" />
+            ) : (
+              <EvaPortrait className="absolute inset-0" />
+            )}
+          </div>
+        )}
+
+        {/* Üst: ad, durum, kalan süre ve her zaman görünen "AI simülasyonu" rozeti (§7). */}
+        <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-4 pt-[max(16px,env(safe-area-inset-top))] [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]">
+          <div>
+            <p className="font-serif text-xl font-semibold">{name}</p>
+            <p className="mt-0.5 flex items-center gap-2 text-sm text-white/85" aria-live="polite">
+              {agentState === "speaking" && !muted && <Waveform />}
+              {reconnecting ? t.call.reconnecting : muted ? t.call.muted : statusText}
+              {secondsLeft !== null && (
+                <span className="tabular-nums">
+                  · {formatTime(secondsLeft)} {t.call.timeLeft}
+                </span>
+              )}
+            </p>
+          </div>
+          <span className="rounded-full bg-black/30 px-2 py-0.5 text-[10px] font-medium text-amber">
+            {t.app.aiBadge}
+          </span>
+        </div>
+
+        {crisis && (
+          <div className="absolute inset-x-0 top-20 px-4">
+            <CrisisBanner />
+          </div>
+        )}
+
+        {/* Alt: akan yazılar (kutusuz, şeffaf) ve düğmeler. */}
+        <div className="absolute inset-x-0 bottom-0 px-4 pb-[max(20px,env(safe-area-inset-bottom))]">
+          {phase === "in_call" && !hasVideo && agentState && (
+            <p className="mb-3 text-center text-xs text-amber [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]">
+              {avatarDown ? t.call.avatarDown : t.call.mockAvatar}
+            </p>
+          )}
+          <div className="mx-auto mb-5 max-w-2xl space-y-1.5 [text-shadow:0_1px_6px_rgba(0,0,0,0.95)]">
+            {lines.slice(-3).map((line) => (
+              <p
+                key={line.id}
+                className={`text-[16px] leading-snug ${line.who === "user" ? "text-right text-white/75" : "text-white"} ${line.final ? "" : "opacity-80"}`}
+              >
+                {line.text}
+              </p>
+            ))}
+          </div>
+          {phase === "in_call" && (
+            <div className="flex items-center justify-center gap-8">
+              <button
+                type="button"
+                onClick={toggleMute}
+                aria-label={muted ? t.call.unmute : t.call.mute}
+                className={`flex h-16 w-16 items-center justify-center rounded-full backdrop-blur-md ${muted ? "bg-white/25" : "bg-white/10"}`}
+              >
+                {muted ? <MicOffIcon size={26} /> : <MicIcon size={26} />}
+              </button>
+              <button
+                type="button"
+                onClick={() => void hangUp()}
+                aria-label={t.call.hangUp}
+                className="flex h-14 w-14 items-center justify-center rounded-full bg-danger/90 text-white"
+              >
+                <PhoneOffIcon />
+              </button>
+            </div>
+          )}
+        </div>
+        <div ref={audioHost} hidden />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader title={mode === "video" ? t.call.titleVideo : t.call.title} back={chatHref}>
@@ -342,21 +439,12 @@ function VoiceCall() {
 
       <main className="flex flex-1 flex-col gap-5 px-4 pb-6 pt-4 lg:px-6">
         <section className="card-raised relative overflow-hidden">
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            className={`aspect-[3/4] w-full bg-black object-cover sm:aspect-video ${showVideo ? "" : "hidden"}`}
+          <Stage
+            character={character}
+            name={kind === "eva" ? null : name}
+            active={phase === "in_call"}
+            speaking={agentState === "speaking"}
           />
-          {!showVideo && (
-            <Stage
-              character={character}
-              name={kind === "eva" ? null : name}
-              face={mode === "video" ? evaFace : null}
-              active={phase === "in_call"}
-              speaking={agentState === "speaking"}
-            />
-          )}
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-5 pb-5 pt-16 text-center text-white">
             <p className="font-serif text-2xl font-semibold">{name}</p>
             {live ? (
@@ -377,12 +465,6 @@ function VoiceCall() {
             )}
           </div>
         </section>
-
-        {mode === "video" && phase === "in_call" && !hasVideo && agentState && (
-          <p className="text-center text-xs text-amber">
-            {avatarDown ? t.call.avatarDown : t.call.mockAvatar}
-          </p>
-        )}
 
         {error && (
           <p role="alert" className="text-center text-sm text-danger">
@@ -510,15 +592,12 @@ function formatTime(seconds: number): string {
 function Stage({
   character,
   name,
-  face,
   active,
   speaking,
 }: {
   character: ReturnType<typeof usePersonaParam>["character"];
   // EVA için null: onun portresi gösterilir; Miras'ta adın baş harfi.
   name: string | null;
-  // EVA'nın seçili yüzünün fotoğrafı (görüntülü görüşmede, avatar bağlanırken).
-  face: string | null;
   active: boolean;
   speaking: boolean;
 }) {
@@ -535,9 +614,6 @@ function Stage({
         <span className="btn-primary absolute inset-0 flex items-center justify-center font-serif text-7xl">
           {name.slice(0, 1).toUpperCase()}
         </span>
-      ) : face ? (
-        // eslint-disable-next-line @next/next/no-img-element -- yetkili blob adresi; next/image işlemez
-        <img src={face} alt="" className="absolute inset-0 h-full w-full object-cover" />
       ) : (
         <EvaPortrait className="absolute inset-0" />
       )}
