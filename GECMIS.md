@@ -41,8 +41,19 @@ değiştirmek yalnızca yeniden hesaplama demek, veri kaybı yok.
 tüm sonucun toplamını yazar), trigram indeksi (metni 3'er harflik parçalara bölüp "içinde geçiyor
 mu" aramasını hızlandırır), türetilmiş veri (özet, vektör: ham veriden yeniden üretilebilir).
 
-**Sırada:** embedding adayları için Türkçe testi → anlam araması (adım 2); tasarım (sahip ekran
-görüntüsü gönderecek); Docker + Postgres'te gecikme ölçümü.
+**Yeni arayüz (sahibin isteği: "kendi yorumunla ilerle"):** yön "gece sohbeti": sıcak siyah
+zemin, mercan/kor vurgu, başlıklarda Fraunces fontu. İmza öğesi **EVA'nın aurası**: nefes alan,
+dönen bir ışık küresi (yazarken ve EVA cevap verirken hızlanır; hareket azaltma ayarında durur).
+- Ana sayfa artık bir panel değil, EVA'yla buluşma: ortada aura, saate göre selam ("İyi akşamlar,
+  Taha"), doğrudan yazma kutusu ve hazır cümleler. Yazılan mesaj sohbet ekranına taşınıp bir kez
+  gönderiliyor (`/chat?yaz=...`, sonra adresten siliniyor). Altında "Birlikte" (arkadaşlık + son
+  anılar; telefonda yatay kayan şerit) ve "Keşfet" (karakterler, Miras, anılar).
+- Telefonda yüzen alt menü; sohbet balonları yumuşak, EVA'nın başlıktaki simgesi aura.
+- Diğer sayfalar yeni renkleri ve fontu otomatik aldı; düzenleri henüz elden geçmedi.
+- Tarayıcıda masaüstü, telefon (390 px) ve açık temada bakıldı; build, tip kontrolü, lint temiz.
+
+**Sırada:** sahibin arayüz yorumu → diğer sayfalar (anılar, görüşme, keşfet, profil); Docker +
+Postgres gecikme ölçümü + yüz modeli denemeleri; embedding Türkçe testi (adım 2).
 
 ---
 

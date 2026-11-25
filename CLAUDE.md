@@ -122,9 +122,11 @@ eva/
 │       │                    # /miras (sahip: temel + 'Yaşarken paylaş' + 'Vefat sonrası'), /miras/anahtar (alıcı);
 │       │                    # /chat ve /gorusme ?karakter=<id> ya da ?miras=<id> alır (hooks/usePersonaParam)
 │       │                    # /planlar (plan, kalan dakika, ek paket, iptal), /odeme/deneme (sahte ödeme sayfası, yalnızca dev)
-│       ├── components/      # AppShell (geniş ekranda yan menü + üst çubuk, telefonda alt menü), EvaPortrait
-│       │                    # (public/eva.jpg yoksa siluet), auth/, memories/, StepUpSheet, ui.tsx, icons
-│       │                    # Tema: globals.css'te koyu + açık (krem) değişkenler, lib/theme.ts (data-theme)
+│       ├── components/      # AppShell (geniş ekranda yan menü + üst çubuk, telefonda yüzen alt menü), EvaPortrait
+│       │                    # (EvaAura: EVA'nın nefes alan ışık küresi; public/eva.jpg yoksa portre yerine o),
+│       │                    # auth/, memories/, StepUpSheet, ui.tsx, icons
+│       │                    # Tema (2026-11-25, "gece sohbeti"): globals.css'te sıcak koyu + açık (kâğıt) değişkenler,
+│       │                    # mercan vurgu, başlıklar Fraunces; lib/theme.ts (data-theme)
 │       ├── hooks/           # useSession, useRecorder (mikrofon/kamera kaydı)
 │       ├── i18n/            # tr.ts (varsayılan), en.ts – UI metinleri koda gömülmez
 │       └── lib/             # api/ (openapi.json + üretilen schema.d.ts + client.ts), webauthn.ts, sse.ts

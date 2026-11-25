@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { messages } from "@/i18n";
 import type { User } from "@/lib/api/client";
+import { EvaAura } from "./EvaPortrait";
 import {
   ArrowLeft,
   ChatIcon,
@@ -12,7 +13,6 @@ import {
   HeartIcon,
   HomeIcon,
   InfinityIcon,
-  LeafIcon,
   LockIcon,
   ShieldIcon,
   UserIcon,
@@ -94,11 +94,11 @@ function Sidebar({ pathname, isAdmin }: { pathname: string; isAdmin: boolean }) 
     : SIDEBAR;
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-border bg-bg-1 px-4 py-6 lg:flex">
-      <Link href="/" className="flex items-center gap-2 px-2">
-        <LeafIcon size={22} className="text-amber" />
+      <Link href="/" className="flex items-center gap-3 px-2">
+        <EvaAura className="h-8 w-8" />
         <span className="wordmark text-3xl leading-none">EVA</span>
       </Link>
-      <p className="mt-1 px-2 font-script text-lg text-muted">{t.app.tagline}</p>
+      <p className="mt-1 px-2 font-serif text-base italic text-muted">{t.app.tagline}</p>
       <nav aria-label={t.nav.menu} className="mt-8">
         <ul className="space-y-1">
           {items.map(({ href, label, Icon }) => {
@@ -108,12 +108,15 @@ function Sidebar({ pathname, isAdmin }: { pathname: string; isAdmin: boolean }) 
                 <Link
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition-colors ${
+                  className={`relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[15px] transition-colors ${
                     active
                       ? "bg-surface-strong font-semibold text-text"
                       : "text-muted hover:bg-surface hover:text-text"
                   }`}
                 >
+                  {active && (
+                    <span className="btn-primary absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full" />
+                  )}
                   <Icon size={20} className={active ? "text-accent" : undefined} />
                   {label}
                 </Link>
@@ -122,9 +125,11 @@ function Sidebar({ pathname, isAdmin }: { pathname: string; isAdmin: boolean }) 
           })}
         </ul>
       </nav>
-      <div className="mt-auto px-2 text-center">
-        <LeafIcon size={18} className="mx-auto text-amber" />
-        <p className="mt-2 font-serif text-sm italic text-muted">{t.nav.sidebarNote}</p>
+      <div className="mt-auto rounded-2xl border border-border bg-surface p-4">
+        <LockIcon size={16} className="text-accent" />
+        <p className="mt-2 font-serif text-sm italic leading-snug text-muted">
+          {t.nav.sidebarNote}
+        </p>
       </div>
     </aside>
   );
@@ -157,9 +162,9 @@ function BottomNav({ pathname }: { pathname: string }) {
   return (
     <nav
       aria-label={t.nav.menu}
-      className="sticky bottom-0 z-20 mt-auto border-t border-border bg-bg-0/90 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl lg:hidden"
+      className="pointer-events-none sticky bottom-0 z-20 mt-auto px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 lg:hidden"
     >
-      <ul className="mx-auto grid max-w-md grid-cols-5">
+      <ul className="dock pointer-events-auto mx-auto grid max-w-md grid-cols-5 rounded-[28px] p-1.5">
         {BOTTOM.map(({ href, label, Icon }) => {
           const active = isActive(pathname, href);
           return (
@@ -167,11 +172,11 @@ function BottomNav({ pathname }: { pathname: string }) {
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`flex flex-col items-center gap-1 px-2 py-1 text-[11px] ${
-                  active ? "font-semibold text-accent" : "text-muted"
+                className={`flex w-full flex-col items-center gap-0.5 rounded-[22px] py-2 text-[10px] transition-colors ${
+                  active ? "bg-surface-strong font-semibold text-accent" : "text-muted"
                 }`}
               >
-                <Icon size={22} />
+                <Icon size={21} />
                 {label}
               </Link>
             </li>

@@ -102,6 +102,17 @@ export const tr = {
     },
     controlLink: "Gizlilik ve hesap",
     dailyMessage: "Günün sözü",
+    greetings: {
+      morning: "Günaydın",
+      afternoon: "Merhaba",
+      evening: "İyi akşamlar",
+      night: "Hâlâ uyanık mısın",
+    },
+    evaPrompt: "Bugün aklında ne var? Anlat, dinliyorum.",
+    composerPlaceholder: "EVA'ya bir şey yaz…",
+    together: "Birlikte",
+    explore: "Keşfet",
+    privacyLine: "Her şey şifreli ve senin. İstediğin an unutturabilirsin.",
   },
   memories: {
     title: "EVA ne biliyor?",

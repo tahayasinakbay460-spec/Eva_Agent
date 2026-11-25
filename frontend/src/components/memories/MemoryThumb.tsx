@@ -21,7 +21,7 @@ export function MemoryThumb({
   memory: Pick<Memory, "emotion">;
   className?: string;
 }) {
-  const tone = (memory.emotion && TONES[memory.emotion]) || "from-indigo-400 to-purple-500";
+  const tone = (memory.emotion && TONES[memory.emotion]) || "from-orange-300 to-rose-500";
   return (
     <span
       className={`flex shrink-0 items-center justify-center bg-gradient-to-br text-white/90 ${tone} ${className}`}

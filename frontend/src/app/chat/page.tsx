@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AuthScreen } from "@/components/auth/AuthScreen";
 import { SessionFallback } from "@/components/SessionFallback";
 import { CharacterFace } from "@/components/characters/CharacterFace";
 import { AppShell } from "@/components/AppShell";
 import { CrisisBanner } from "@/components/CrisisBanner";
-import { EvaPortrait } from "@/components/EvaPortrait";
+import { EvaAura } from "@/components/EvaPortrait";
 import {
   ArrowLeft,
   ClockIcon,
@@ -56,7 +56,13 @@ export default function ChatPage() {
 function Chat() {
   const { personaId, kind, name, character, failed } = usePersonaParam();
   // Geçmiş sayfasından belirli bir sohbet açılabilir (?sohbet=<id>).
-  const requested = useSearchParams().get("sohbet");
+  const params = useSearchParams();
+  const requested = params.get("sohbet");
+  // Ana sayfadaki kutuya yazılan ilk mesaj (?yaz=...): sohbet hazır olunca bir kez gönderilir.
+  const opening = params.get("yaz");
+  const openingSent = useRef(false);
+  const router = useRouter();
+  const pathname = usePathname();
   // Her personanın son sohbeti ayrı hatırlanır.
   const storageKey = personaId ? `${CONVERSATION_KEY}.${personaId}` : CONVERSATION_KEY;
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -196,6 +202,17 @@ function Chat() {
     [conversationId, streaming],
   );
 
+  useEffect(() => {
+    if (!opening || !conversationId || openingSent.current) return;
+    openingSent.current = true;
+    void send(opening.slice(0, 4000));
+    // Sayfa yenilenirse aynı mesaj ikinci kez gitmesin: parametreyi adres çubuğundan kaldır.
+    const rest = new URLSearchParams(params.toString());
+    rest.delete("yaz");
+    const query = rest.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname);
+  }, [opening, conversationId, send, params, pathname, router]);
+
   function submit(e: FormEvent) {
     e.preventDefault();
     const text = draft.trim();
@@ -244,7 +261,7 @@ function Chat() {
                 className="h-11 w-11 rounded-full text-sm"
               />
             ) : (
-              <EvaPortrait className="h-11 w-11 rounded-full" />
+              <EvaAura speaking={streaming} className="h-11 w-11" />
             )}
             <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-bg-0 bg-mint" />
           </span>
@@ -295,7 +312,8 @@ function Chat() {
 
       <main className="flex-1 space-y-3 px-4 py-5 lg:px-6">
         {bubbles.length === 0 && (
-          <div className="pt-16 text-center">
+          <div className="flex flex-col items-center pt-12 text-center">
+            {!personaId && <EvaAura className="mb-6 h-28 w-28" />}
             <p className="text-sm text-muted">{personaId ? t.chat.emptyCharacter : t.chat.empty}</p>
             {!personaId && (
               <div className="mt-5 flex flex-wrap justify-center gap-2">
@@ -398,8 +416,8 @@ function BubbleView({
   return (
     <div className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
       <div
-        className={`max-w-[82%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${
-          mine ? "btn-primary rounded-br-sm" : "rounded-bl-sm border border-border bg-bubble"
+        className={`rise max-w-[82%] whitespace-pre-wrap rounded-[22px] px-4 py-2.5 text-[15px] leading-relaxed ${
+          mine ? "btn-primary rounded-br-md" : "rounded-bl-md bg-bubble"
         }`}
       >
         {bubble.pending ? (

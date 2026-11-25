@@ -83,7 +83,7 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: (user: User) => void })
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-end px-5 pb-10 pt-16 lg:justify-center">
       <div className="mb-auto lg:mb-10">
         <div className="wordmark text-6xl">EVA</div>
-        <p className="mt-1 font-script text-2xl text-muted">{messages().app.tagline}</p>
+        <p className="mt-1 font-serif text-xl italic text-muted">{messages().app.tagline}</p>
         {goodbye && (
           <p role="status" className="mt-6 rounded-xl bg-surface p-3 text-sm text-muted">
             {goodbye}

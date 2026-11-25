@@ -104,6 +104,17 @@ export const en: Messages = {
     },
     controlLink: "Privacy and account",
     dailyMessage: "Quote of the day",
+    greetings: {
+      morning: "Good morning",
+      afternoon: "Hi",
+      evening: "Good evening",
+      night: "Still up",
+    },
+    evaPrompt: "What's on your mind today? Tell me, I'm listening.",
+    composerPlaceholder: "Write something to EVA…",
+    together: "Together",
+    explore: "Explore",
+    privacyLine: "Everything is encrypted and yours. Make me forget anything, anytime.",
   },
   memories: {
     title: "What does EVA know?",

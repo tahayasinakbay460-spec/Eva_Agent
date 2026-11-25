@@ -1,77 +1,101 @@
 @import "tailwindcss";
 
 /*
- * EVA tasarım değişkenleri (renkler tek yerde). İki tema var:
- * - koyu: gece mavisi zemin, maviden mora geçen vurgu (telefon tasarımı),
- * - açık: krem zemin, mürdüm vurgu, altın ayrıntılar (masaüstü tasarımı).
+ * EVA tasarım değişkenleri (renkler tek yerde). Yön (2026-11-25): "gece sohbeti" sıcaklığı.
+ * - koyu (varsayılan): sıcak siyah zemin, kor/mercan vurgu, EVA'nın aurası mercan -> gül -> mor.
+ * - açık: kâğıt rengi zemin, aynı sıcak vurgu.
  * Seçim <html data-theme="dark|light"> ile; seçilmemişse cihazın ayarı geçerli.
  * Sayfalar renk adı değil, bu değişkenleri kullanır (ör. text-muted, bg-surface).
  */
 :root {
-  --bg-0: #0a0e22;
-  --bg-1: #0e1330;
-  --bg-2: #151b3d;
-  --surface: #131938;
-  --surface-strong: #1c2348;
-  --border: rgba(148, 163, 255, 0.14);
-  --text: #eef0ff;
-  --text-muted: #9aa2c8;
-  --accent: #5b6cff;
-  --accent-2: #8b5cf6;
-  --on-accent: #ffffff;
-  --cyan: #60a5fa;
-  --mint: #34d399;
-  --amber: #fbbf24;
-  --danger: #f87171;
-  --bubble: #1a2147;
-  --hero-glow: radial-gradient(90% 70% at 70% 30%, #4b3a9e 0%, #1b1f4d 45%, transparent 80%);
-  --shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  --bg-0: #0c090b;
+  --bg-1: #120e11;
+  --bg-2: #1a1418;
+  --surface: #171216;
+  --surface-strong: #221a1f;
+  --border: rgba(255, 214, 196, 0.09);
+  --text: #f6eee8;
+  --text-muted: #a8988f;
+  --accent: #ff7a59;
+  --accent-2: #e8457c;
+  --on-accent: #1a0d0a;
+  --cyan: #7cc4ff;
+  --mint: #5fd4a0;
+  --amber: #f5b65b;
+  --danger: #ff6b6b;
+  --bubble: #1d161b;
+  --aura-1: #ff8a5c;
+  --aura-2: #e8457c;
+  --aura-3: #8b5cf6;
+  --hero-glow: radial-gradient(
+    80% 60% at 50% 35%,
+    rgba(255, 122, 89, 0.22) 0%,
+    rgba(232, 69, 124, 0.1) 40%,
+    transparent 75%
+  );
+  --shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --bg-0: #f6f1e9;
-    --bg-1: #faf6f0;
-    --bg-2: #efe8dc;
-    --surface: #fffdf9;
-    --surface-strong: #f1eae0;
-    --border: #e7ddcd;
-    --text: #2a2033;
-    --text-muted: #7a6f80;
-    --accent: #4b3868;
-    --accent-2: #6d5590;
+    --bg-0: #f7f1ea;
+    --bg-1: #fbf7f2;
+    --bg-2: #efe6dc;
+    --surface: #fffcf8;
+    --surface-strong: #f2e9df;
+    --border: rgba(60, 30, 20, 0.09);
+    --text: #241a1f;
+    --text-muted: #7d6c66;
+    --accent: #e2553a;
+    --accent-2: #c8336a;
     --on-accent: #ffffff;
-    --cyan: #34598f;
-    --mint: #2f7d5b;
-    --amber: #9a6a24;
+    --cyan: #2f6fae;
+    --mint: #23845a;
+    --amber: #a8681c;
     --danger: #b42318;
-    --bubble: #f1eae0;
-    --hero-glow: radial-gradient(90% 70% at 70% 30%, #f3d9b8 0%, #efe3d2 45%, transparent 80%);
-    --shadow: 0 18px 50px rgba(74, 56, 40, 0.12);
+    --bubble: #f2e9df;
+    --aura-1: #ff9a6b;
+    --aura-2: #ee5f8c;
+    --aura-3: #a98bff;
+    --hero-glow: radial-gradient(
+      80% 60% at 50% 35%,
+      rgba(255, 140, 100, 0.28) 0%,
+      rgba(238, 95, 140, 0.12) 40%,
+      transparent 75%
+    );
+    --shadow: 0 20px 50px rgba(80, 40, 20, 0.12);
     color-scheme: light;
   }
 }
 
 :root[data-theme="light"] {
-  --bg-0: #f6f1e9;
-  --bg-1: #faf6f0;
-  --bg-2: #efe8dc;
-  --surface: #fffdf9;
-  --surface-strong: #f1eae0;
-  --border: #e7ddcd;
-  --text: #2a2033;
-  --text-muted: #7a6f80;
-  --accent: #4b3868;
-  --accent-2: #6d5590;
+  --bg-0: #f7f1ea;
+  --bg-1: #fbf7f2;
+  --bg-2: #efe6dc;
+  --surface: #fffcf8;
+  --surface-strong: #f2e9df;
+  --border: rgba(60, 30, 20, 0.09);
+  --text: #241a1f;
+  --text-muted: #7d6c66;
+  --accent: #e2553a;
+  --accent-2: #c8336a;
   --on-accent: #ffffff;
-  --cyan: #34598f;
-  --mint: #2f7d5b;
-  --amber: #9a6a24;
+  --cyan: #2f6fae;
+  --mint: #23845a;
+  --amber: #a8681c;
   --danger: #b42318;
-  --bubble: #f1eae0;
-  --hero-glow: radial-gradient(90% 70% at 70% 30%, #f3d9b8 0%, #efe3d2 45%, transparent 80%);
-  --shadow: 0 18px 50px rgba(74, 56, 40, 0.12);
+  --bubble: #f2e9df;
+  --aura-1: #ff9a6b;
+  --aura-2: #ee5f8c;
+  --aura-3: #a98bff;
+  --hero-glow: radial-gradient(
+    80% 60% at 50% 35%,
+    rgba(255, 140, 100, 0.28) 0%,
+    rgba(238, 95, 140, 0.12) 40%,
+    transparent 75%
+  );
+  --shadow: 0 20px 50px rgba(80, 40, 20, 0.12);
   color-scheme: light;
 }
 
@@ -93,8 +117,7 @@
   --color-danger: var(--danger);
   --color-bubble: var(--bubble);
   --font-sans: var(--font-geist-sans);
-  --font-serif: var(--font-playfair);
-  --font-script: var(--font-caveat);
+  --font-serif: var(--font-display);
 }
 
 html,
@@ -124,15 +147,110 @@ body {
 }
 
 .wordmark {
-  font-family: var(--font-playfair), Georgia, serif;
-  font-weight: 500;
-  letter-spacing: 0.06em;
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--text);
 }
 
 .btn-primary {
-  background: linear-gradient(90deg, var(--accent) 0%, var(--accent-2) 100%);
+  background: linear-gradient(120deg, var(--accent) 0%, var(--accent-2) 100%);
   color: var(--on-accent);
+}
+
+/* Yumuşak, sıcak bir ışık: büyük başlıkların ve önemli düğmelerin arkasında. */
+.text-glow {
+  background: linear-gradient(120deg, var(--text) 30%, var(--accent) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/*
+ * EVA'nın aurası: yavaşça nefes alan, dönen bir ışık küresi. EVA'nın "burada" olduğunu
+ * gösteren imza öğesi; fotoğrafı yokken portrenin yerini de bu tutar.
+ * data-state="speaking" iken daha hızlı ve parlak atar.
+ */
+.aura {
+  position: relative;
+  isolation: isolate;
+  border-radius: 9999px;
+}
+.aura::before,
+.aura::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+}
+.aura::before {
+  background:
+    radial-gradient(circle at 30% 30%, var(--aura-1), transparent 60%),
+    radial-gradient(circle at 70% 40%, var(--aura-2), transparent 60%),
+    radial-gradient(circle at 45% 75%, var(--aura-3), transparent 65%);
+  filter: blur(18px);
+  opacity: 0.9;
+  animation:
+    aura-spin 14s linear infinite,
+    aura-breathe 6s ease-in-out infinite;
+}
+.aura::after {
+  inset: 14%;
+  background:
+    radial-gradient(circle at 40% 35%, rgba(255, 255, 255, 0.55), transparent 55%),
+    radial-gradient(circle at 50% 50%, var(--aura-1), var(--aura-2) 55%, var(--aura-3));
+  box-shadow: inset 0 0 40px rgba(255, 255, 255, 0.15);
+  animation: aura-breathe 6s ease-in-out infinite reverse;
+}
+.aura[data-state="speaking"]::before {
+  animation-duration: 5s, 1.6s;
+  opacity: 1;
+}
+@keyframes aura-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes aura-breathe {
+  0%,
+  100% {
+    scale: 0.94;
+  }
+  50% {
+    scale: 1.04;
+  }
+}
+
+/* Telefonda yüzen alt menü. */
+.dock {
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Yatay kaydırılan şeritlerde kaydırma çubuğu görünmesin. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .glow-ring {
@@ -178,7 +296,10 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .typing-dot,
-  .wave-bar {
+  .wave-bar,
+  .aura::before,
+  .aura::after,
+  .rise {
     animation: none;
   }
 }
