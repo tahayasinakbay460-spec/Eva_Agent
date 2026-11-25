@@ -4,6 +4,48 @@ Ne yaptık, nerede kaldık, nasıl çalıştırılır. Her oturum sonunda günce
 
 ---
 
+## 25 Kasım 2026 (16. oturum) — Ömür boyu hafıza: 40 yıl testi
+
+**Soru (sahibin):** "40 sene sonra bu adamı hatırlayacak mı?" Cevabı tahminle değil testle
+verdik: `backend/tests/test_memory_40_years.py` 2026-2065 arasını simüle ediyor (günde 3 anı,
+43.808 anı, çoğu sıradan ve birbirine benzer). Farklı yıllara 8 "iğne" anı gömüldü (çocukluk
+köpeği Karabaş, babaannenin baklavası, ilk patron, eşle tanışma, kızın doğumu...); 40. yılda
+soruluyor. Çalıştırma: `cd backend && uv run pytest tests/test_memory_40_years.py -s` (~10 sn).
+
+| | Önce | Sonra |
+|---|---|---|
+| 40 yıl sonra bulunan iğne anı | 4/8 (2026-2028'in hepsi kayıp) | **8/8** |
+| 40. yılda yeni anı | reddedildi (5000 sınırı) | kabul (sınır 200.000) |
+| Hayatın büyük resmi | yok | 40 yıl özeti sırayla prompt'ta |
+| "Unut" | anıyı siliyordu | özetten de siliyor |
+| Arama süresi (SQLite) | p50 79 ms | p50 ~105 ms (Postgres + trigram ölçülecek) |
+
+**Yapılanlar (ADR 0015):**
+- Arama artık nadir kelimeye değer veriyor (IDF): "Karabaş" 44 bin anıda bir kez geçer, "adı"
+  binlerce kez. Önceden yalnızca en yeni 2000 eşleşme okunduğu için eski anılar hiç aday olmuyordu.
+- Ayıklanan hata: hiçbir anıda geçmeyen bir kelime ("neydi") SQL'de sıfıra bölmeye yol açıyor,
+  bütün puanı NULL yapıyordu; sıralama sessizce bozuluyordu.
+- Yıl özetleri: `memory_summaries` tablosu + `summarize_year` arka plan işi. Her mesajda
+  "kullanıcının hayatı, yıl yıl" bloğu prompt'a giriyor.
+- Anı çıkarma, sohbetle ilgili eski anıları da modele gösteriyor (aynı şeyi tekrar eklemesin).
+- Postgres için trigram indeksi (migration `a40e1f7c2d15`). Dışa aktarmaya yıl özetleri eklendi.
+- Testler: 578 geçti + 1 beklenen başarısızlık: "Küçükken evcil hayvanın var mıydı?" sorusu
+  Karabaş'ı bulamıyor, çünkü kelime ortak değil. Anlam araması (embedding) gelince geçecek.
+
+**Embedding önerisi:** açık ağırlıklı, kendi sunucumuzda çalışabilen bir model (aday
+Qwen3-Embedding, Apache-2.0). Kesin seçim Türkçe testiyle yapılacak: 40 yıl testine anlamla
+sorulan iğneler eklenip adaylar aynı veride yarıştırılacak. Ham metin saklandığı için model
+değiştirmek yalnızca yeniden hesaplama demek, veri kaybı yok.
+
+**Yeni kavramlar:** IDF (nadir kelime ağırlığı), pencere fonksiyonu (`SUM() OVER ()`: her satıra
+tüm sonucun toplamını yazar), trigram indeksi (metni 3'er harflik parçalara bölüp "içinde geçiyor
+mu" aramasını hızlandırır), türetilmiş veri (özet, vektör: ham veriden yeniden üretilebilir).
+
+**Sırada:** embedding adayları için Türkçe testi → anlam araması (adım 2); tasarım (sahip ekran
+görüntüsü gönderecek); Docker + Postgres'te gecikme ölçümü.
+
+---
+
 ## 24 Kasım 2026 (15. oturum) — FlashHead Pro denendi, yeterli bulunmadı
 
 **Ölçümler (RunPod):** Pro, RTX PRO 6000'de saniyede 21,4 kare (yetmez), H200'de 29,4 kare

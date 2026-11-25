@@ -80,7 +80,8 @@ eva/
 │   │   ├── database.py      # async engine, session, Base (SQLite'ta yabancı anahtarlar açık)
 │   │   ├── core/            # config (Settings), security (token/auth), ratelimit, middleware, telemetry
 │   │   ├── models/          # users (role), sessions (step_up_at), passkeys, auth_*, personas,
-│   │   │                    # conversations, messages, memories, memory_embeddings, jobs,
+│   │   │                    # conversations, messages, memories, memory_embeddings, memory_summaries
+│   │   │                    # (yıl özetleri, ADR 0015), jobs,
 │   │   │                    # call_sessions, turn_latencies, user_data_keys, biometric_enrollments,
 │   │   │                    # enrollment_samples, provider_assets, consents, consent_records, audit_log,
 │   │   │                    # media_preferences (kullanıcının seçtiği ses/yüz),
@@ -91,7 +92,8 @@ eva/
 │   │   │                    # media (ses/yüz kataloğu, seçim, hazır ses önizlemesi), account (sil + dışa aktar),
 │   │   │                    # billing (planlar + bakiyem)
 │   │   ├── services/        # iş mantığı: auth, password_auth, persona, character (Karakter Stüdyosu), chat (akışlı tur),
-│   │   │                    # memory (CRUD), memory_retrieval (sıcak yol), memory_extraction (işçi),
+│   │   │                    # memory (CRUD), memory_retrieval (sıcak yol, IDF ağırlıklı), memory_extraction (işçi),
+│   │   │                    # memory_summary (yıl özetleri: işçi üretir, sıcak yol okur; ADR 0015),
 │   │   │                    # voice (görüşme + CallTurns), biometric, consent_texts, audit,
 │   │   │                    # media (EVA'nın sesi/yüzü: katalog ya da kullanıcının kendi klonu),
 │   │   │                    # crisis (kriz bekçisi), account (hesap silme iki aşamalı + dışa aktarma),
@@ -307,9 +309,12 @@ Metin, sesli ve görüntülü sohbet aynı persona, hafıza ve ilişki geçmişi
 ### 6.3 Okuma
 Hibrit arama: vektör benzerliği + anahtar kelime + yakınlık + önem. İlk-k sonuç prompt'a veri bloğu olarak eklenir. Oturum başında ön yükleme ve cache.
 
+### 6.3.1 Ömür boyu hafıza (ADR 0015)
+40 yıllık kullanıcı için: ham veri asıl kaynaktır (özet ve vektör türetilmiştir, yeniden üretilir); her yılın kısa özeti her mesajda prompt'a girer, ayrıntıyı arama getirir; arama nadir kelimeye ağırlık verir (IDF). `backend/tests/test_memory_40_years.py` (~44 bin anı) hafızaya dokunan her değişiklikte geçmeli.
+
 ### 6.4 Kullanıcı kontrolü
 - "EVA benim hakkımda ne biliyor?" ekranı: tüm hafıza görülür, düzenlenir, silinir.
-- "Bunu unut" gerçek silme yapar: DB + vektör + cache + türetilmiş özetler.
+- "Bunu unut" gerçek silme yapar: DB + vektör + cache + türetilmiş özetler (o yılın özeti aynı işlemde silinir, kalan anılardan yeniden üretilir).
 - Veri dışa aktarma ve hesap silme self-servistir (Profil → Gizlilik ve hesap; `POST /account/delete`, `GET /account/export`, ikisi de adım-yukarı ister). Silme iki aşamalı: istek anında girişler kapanır, veri anahtarı imha edilir, karakterler/Miras kalkar; `account_delete` işi sağlayıcı klonlarını ve dosyaları silip kullanıcı satırını siler (tehdit modeli §8).
 
 ### 6.5 Güvenlik
@@ -522,7 +527,7 @@ Kullanıcıya sorulacak; karar verilene kadar ilgili özellik kapalı kalır.
 - [ ] Platform önceliği: mobil mi, web mi, ikisi birlikte mi?
 - [ ] Eski EVA kodundan taşınacak bir şey var mı (veri, prompt'lar, tasarım)?
 - [ ] STT sağlayıcısı — Türkçe doğruluk ve gecikme testiyle seçilecek
-- [ ] Embedding ve SMS sağlayıcıları. E-posta → Brevo (AB/Fransa, ücretsiz katman; sahip "e-postayı hallet" dedi, 2026-10-22); Türkiye'deki teslim oranı gerçek anahtarla ölçülecek. Moderasyon şimdilik OpenAI (ücretsiz, aynı anahtar; 2026-10-21); Türkçe dolaylı ifadelerde zayıf, yerel liste destekliyor
+- [ ] Embedding ve SMS sağlayıcıları. Embedding önerisi (ADR 0015): açık ağırlıklı, kendimiz çalıştırabileceğimiz model (aday Qwen3-Embedding); Türkçe 40 yıl testiyle seçilecek. E-posta → Brevo (AB/Fransa, ücretsiz katman; sahip "e-postayı hallet" dedi, 2026-10-22); Türkiye'deki teslim oranı gerçek anahtarla ölçülecek. Moderasyon şimdilik OpenAI (ücretsiz, aynı anahtar; 2026-10-21); Türkçe dolaylı ifadelerde zayıf, yerel liste destekliyor
 - [ ] Ülkeye göre kriz kaynakları (şu an yalnızca 112; Türkiye'deki ruh sağlığı destek hatları doğrulanıp eklenecek)
 - [x] Kimlik doğrulama çözümü → kendi backend'imizde passkey (py_webauthn) + e-posta/şifre (Argon2id) ve e-postaya gelen kod (ADR 0002 ve eki, 2026-10-16); oturumlar httpOnly çerez + dönen yenileme token'ı (ADR 0012, 2026-10-21)
 - [ ] Barındırma bölgesi: AB/Frankfurt mı, Türkiye mi (KVKK yurt dışı aktarım etkisi)
