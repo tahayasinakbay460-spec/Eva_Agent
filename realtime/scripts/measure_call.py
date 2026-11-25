@@ -206,12 +206,13 @@ async def main() -> None:
     parser.add_argument("--timeout", type=float, default=45.0)
     parser.add_argument("--speech", type=Path, help="konuşulacak ses (24 kHz 16 bit mono PCM)")
     parser.add_argument("--turns", type=int, default=2, help="arama başına konuşma turu")
+    parser.add_argument("--handle", default="olcum-botu", help="hangi hesapla aranacak (dev)")
     args = parser.parse_args()
     speech = args.speech.read_bytes() if args.speech else None
 
     async with httpx.AsyncClient(base_url=args.api, timeout=30) as client:
         login = await client.post(
-            "/auth/dev-login", json={"handle": "olcum-botu", "display_name": "Ölçüm"}
+            "/auth/dev-login", json={"handle": args.handle, "display_name": "Ölçüm"}
         )
         login.raise_for_status()
         client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"

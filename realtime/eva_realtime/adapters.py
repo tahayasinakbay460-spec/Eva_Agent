@@ -384,10 +384,18 @@ class EvaLLMStream(llm.LLMStream):
                 async for event in opening.events():
                     sent = True
                     yield event
-            except Exception:
+            except Exception as exc:
                 if sent:
                     raise
-                log.warning("prefetched opening failed, asking again")
+                chain, inner = [type(exc).__name__], exc.__cause__
+                while inner is not None and len(chain) < 5:
+                    chain.append(type(inner).__name__)
+                    inner = inner.__cause__
+                # Yalnızca sınıf adları ve sağlayıcının kısa hata kodu; içerik yok (§2.6).
+                log.warning(
+                    "prefetched opening failed, asking again",
+                    extra={"error": "<".join(chain), "detail": str(exc)[:120]},
+                )
                 async for event in fresh():
                     yield event
 
