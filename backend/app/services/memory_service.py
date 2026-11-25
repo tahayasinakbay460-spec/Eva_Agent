@@ -15,12 +15,13 @@ from app.database import utcnow_after
 from app.models.memory import Memory, MemoryEmbedding
 from app.models.persona import Persona
 from app.models.user import User
-from app.services import persona_service
+from app.services import memory_summary, persona_service
 from app.worker import queue
 from app.worker.jobs import EMBED_MEMORY
 
 # Bir kullanıcının bir persona için tutabileceği en fazla anı sayısı (kötüye kullanıma karşı).
-MAX_MEMORIES_PER_PERSONA = 5000
+# Ömür boyu yetmeli: 40 yıl x günde ~13 anı (ADR 0015). Eski sınır (5000) 4-5 yılda doluyordu.
+MAX_MEMORIES_PER_PERSONA = 200_000
 # Kullanıcının kendi eklediği anı, otomatik çıkarılandan biraz daha önemli sayılır:
 # madem uğraşıp eklemiş, onun için değerli.
 USER_ADDED_IMPORTANCE = 0.7
@@ -134,6 +135,9 @@ async def add_memory(
     await db.flush()
     # Vektöre çevirme işi anıyla AYNI commit'te sıraya girer: biri olup diğeri kaybolamaz.
     await queue.enqueue(db, EMBED_MEMORY, {"memory_id": str(memory.id)})
+    await memory_summary.schedule(
+        db, user.id, persona.id, [memory_summary.year_of(memory.occurred_on, memory.created_at)]
+    )
     await db.commit()
     return memory
 
@@ -153,6 +157,7 @@ async def update_memory(
     db: AsyncSession, user: User, memory_id: uuid.UUID, patch: MemoryPatch
 ) -> Memory:
     memory = await get_memory(db, user, memory_id)
+    old_year = memory_summary.year_of(memory.occurred_on, memory.created_at)
     if patch.kind is not None:
         memory.kind = patch.kind
     if patch.content is not None:
@@ -176,6 +181,12 @@ async def update_memory(
     if patch.content is not None or patch.people is not None:
         # Metin değişti: eski vektör artık yanlış; yenisini üret.
         await queue.enqueue(db, EMBED_MEMORY, {"memory_id": str(memory.id)})
+    # Eski metin o yılın özetinde kalmasın: özet hemen silinir, yeniden üretilir. Tarih
+    # değiştiyse anı başka bir yıla geçmiştir; o yılın özeti de yenilenir.
+    await memory_summary.forget_year(db, memory.user_id, memory.persona_id, old_year)
+    new_year = memory_summary.year_of(memory.occurred_on, memory.created_at)
+    if new_year != old_year:
+        await memory_summary.schedule(db, memory.user_id, memory.persona_id, [new_year])
     await db.commit()
     return memory
 
@@ -188,6 +199,10 @@ async def forget_memory(db: AsyncSession, user: User, memory_id: uuid.UUID) -> N
     kapalı kalsa bile vektör geride kalmasın.
     """
     memory = await get_memory(db, user, memory_id)
+    year = memory_summary.year_of(memory.occurred_on, memory.created_at)
+    persona_id = memory.persona_id
     await db.execute(delete(MemoryEmbedding).where(MemoryEmbedding.memory_id == memory.id))
     await db.execute(delete(Memory).where(Memory.id == memory.id, Memory.user_id == user.id))
+    # Türetilmiş özet de unutur: o yılın özeti hemen silinir, kalan anılardan yeniden üretilir.
+    await memory_summary.forget_year(db, user.id, persona_id, year)
     await db.commit()

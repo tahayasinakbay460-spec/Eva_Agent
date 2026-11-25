@@ -14,3 +14,5 @@ LEGACY_SYNTHESIZE = "legacy_synthesize"
 LEGACY_POSTHUMOUS_SWEEP = "legacy_posthumous_sweep"
 # Hesap silme: sağlayıcı klonları, dosyalar ve kullanıcı satırı (services/account_service.py).
 ACCOUNT_DELETE = "account_delete"
+# Hayatın bir yılının özeti (services/memory_summary.py, ADR 0015).
+SUMMARIZE_YEAR = "summarize_year"

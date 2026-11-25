@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Text,
     TypeDecorator,
+    UniqueConstraint,
     Uuid,
     event,
 )
@@ -37,7 +38,17 @@ class Memory(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """
 
     __tablename__ = "memories"
-    __table_args__ = (Index("ix_memories_user_persona", "user_id", "persona_id"),)
+    __table_args__ = (
+        Index("ix_memories_user_persona", "user_id", "persona_id"),
+        # Postgres'te trigram indeksi: "metnin içinde geçiyor mu" (LIKE '%kök%') aramasını
+        # tabloyu baştan sona taramadan yapar (ADR 0015). Diğer veritabanlarında düz indeks.
+        Index(
+            "ix_memories_search_trgm",
+            "search_text",
+            postgresql_using="gin",
+            postgresql_ops={"search_text": "gin_trgm_ops"},
+        ),
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
@@ -67,6 +78,36 @@ class Memory(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # Kayıttan hemen önce otomatik doldurulur (aşağıdaki olay dinleyicisi); elle yazılmaz.
     # Sohbet sırasında veritabanı sadece mesajdaki kelimeleri içeren anıları getirsin diye var.
     search_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+
+class MemorySummary(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Kullanıcının hayatından bir yılın kısa özeti (ADR 0015).
+
+    40 yıllık hafızanın hepsi prompt'a sığmaz; ama 40 kısa yıl özeti sığar. EVA böylece
+    kişinin hayatının ana hatlarını ("2031'de Zeynep'le tanıştı, 2037'de kızı Defne doğdu")
+    her zaman bilir; ayrıntıyı ise arama getirir.
+
+    Türetilmiş veridir: o yılın anılarından arka plan işçisi üretir, asıl kaynak anılardır.
+    Bir anı silinince ("bunu unut") o yılın özeti hemen silinir ve yeniden üretilir; silinen
+    şey özetin içinde yaşamaya devam edemez (§6.4).
+    """
+
+    __tablename__ = "memory_summaries"
+    __table_args__ = (
+        UniqueConstraint("user_id", "persona_id", "year", name="uq_memory_summaries_year"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    persona_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("personas.id", ondelete="CASCADE"), nullable=False
+    )
+    # Hayatın hangi yılı: anının olay tarihi (biliniyorsa), yoksa anlatıldığı tarih.
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    # Özet kaç anıdan üretildi (bilgi amaçlı; az anılı yıllar daha kısa özetlenir).
+    memory_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class VectorType(TypeDecorator[list[float]]):

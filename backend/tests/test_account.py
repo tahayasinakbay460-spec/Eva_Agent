@@ -164,6 +164,7 @@ async def test_export_contains_only_my_data(client: httpx.AsyncClient, app: Fast
     for headers, text in ((me, "Kahveyi sütsüz içerim."), (other, "Ayşe'nin sırrı")):
         r = await client.post("/memories", headers=headers, json={"kind": "fact", "content": text})
         assert r.status_code == 201, r.text
+    await drain(app.state.worker_context)  # yıl özetleri üretilsin
     await _create(client, me, name="Benim Karakterim")
     await _ready(client, me)
 
@@ -173,6 +174,7 @@ async def test_export_contains_only_my_data(client: httpx.AsyncClient, app: Fast
     data = r.json()
     assert data["profile"]["display_name"]
     assert [m["content"] for m in data["memories"]] == ["Kahveyi sütsüz içerim."]
+    assert len(data["life_summaries"]) == 1, "yalnızca benim yıl özetim"
     assert [c["name"] for c in data["characters"]] == ["Benim Karakterim"]
     assert data["voice_and_face"][0]["kind"] == "voice"
     text = r.text

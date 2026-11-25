@@ -32,7 +32,7 @@ from app.models.biometric import (
 from app.models.conversation import Conversation, Message
 from app.models.job import Job
 from app.models.legacy import LegacyPosthumous
-from app.models.memory import Memory
+from app.models.memory import Memory, MemorySummary
 from app.models.persona import Persona
 from app.models.session import AuthSession
 from app.models.user import User
@@ -198,6 +198,14 @@ async def export(db: AsyncSession, user: User) -> dict[str, Any]:
         )
     ).scalars()
 
+    summaries = (
+        await db.execute(
+            select(MemorySummary)
+            .where(MemorySummary.user_id == user.id)
+            .order_by(MemorySummary.year)
+        )
+    ).scalars()
+
     conversations = list(
         (
             await db.execute(
@@ -277,6 +285,11 @@ async def export(db: AsyncSession, user: User) -> dict[str, Any]:
                 "created_at": _iso(m.created_at),
             }
             for m in memories
+        ],
+        # Anılardan üretilen yıl özetleri (ADR 0015): türetilmiş veri de kişinin verisidir.
+        "life_summaries": [
+            {"persona": persona_names.get(sm.persona_id), "year": sm.year, "content": sm.content}
+            for sm in summaries
         ],
         "conversations": [
             {

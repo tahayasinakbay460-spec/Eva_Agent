@@ -23,6 +23,7 @@ from app.services import (
     legacy_posthumous_service,
     legacy_service,
     memory_extraction,
+    memory_summary,
     password_auth_service,
     relationship_service,
 )
@@ -35,6 +36,7 @@ from app.worker.jobs import (
     EXTRACT_MEMORIES,
     LEGACY_POSTHUMOUS_SWEEP,
     LEGACY_SYNTHESIZE,
+    SUMMARIZE_YEAR,
 )
 from app.worker.runner import WorkerContext, handler
 
@@ -79,6 +81,19 @@ async def extract_memories(ctx: WorkerContext, payload: dict[str, Any]) -> None:
         conversation = await db.get(Conversation, conversation_id)
         if conversation is not None:
             await relationship_service.recompute(db, conversation.user_id, conversation.persona_id)
+
+
+@handler(SUMMARIZE_YEAR)
+async def summarize_year(ctx: WorkerContext, payload: dict[str, Any]) -> None:
+    """Hayatın bir yılının özeti (bkz. services/memory_summary.py)."""
+    async with ctx.session_factory() as db:
+        await memory_summary.summarize_year(
+            db,
+            ctx.registry,
+            uuid.UUID(str(payload["user_id"])),
+            uuid.UUID(str(payload["persona_id"])),
+            int(payload["year"]),
+        )
 
 
 @handler(LEGACY_SYNTHESIZE)

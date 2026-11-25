@@ -280,3 +280,24 @@ async def test_long_chat_is_processed_without_waiting(
     async with app.state.session_factory() as db:
         conversation = await db.get(Conversation, uuid.UUID(conversation_id))
     assert conversation is not None and conversation.memories_extracted_until is not None
+
+
+async def test_model_sees_old_related_memories_to_avoid_duplicates(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    auth_headers: dict[str, str],
+    scripted: ScriptedProvider,
+) -> None:
+    """Yıllar önce kaydedilen anı "en önemliler" listesine girmese de sohbette konusu açılınca
+    modele gösterilir; böylece model aynı şeyi ikinci kez eklemez, gerekirse günceller."""
+    old = (
+        await client.post(
+            "/memories", json={"content": "Kedimin adı Tarçın."}, headers=auth_headers
+        )
+    ).json()
+    for i in range(memory_extraction.MAX_KNOWN + 5):
+        await client.post("/memories", json={"content": f"Gündelik şey {i}."}, headers=auth_headers)
+    await _chat(client, auth_headers, "Tarçın bugün yine kanepeyi tırmaladı")
+    await _run_extraction_now(app)
+    known = scripted.extraction_requests[-1].messages[0].content.split("</known_memories>")[0]
+    assert f"id={old['id']}" in known

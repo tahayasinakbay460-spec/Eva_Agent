@@ -35,6 +35,7 @@ from app.persona.compiler import escape_untrusted
 from app.providers.base import LLMMessage, LLMRequest, SystemBlock, TextDelta
 from app.providers.registry import ProviderRegistry
 from app.schemas.memory import Emotion
+from app.services import memory_retrieval, memory_summary
 from app.services.memory_service import MAX_MEMORIES_PER_PERSONA, legacy_scope_for
 from app.worker import queue
 from app.worker.jobs import EMBED_MEMORY, EXTRACT_MEMORIES
@@ -45,8 +46,12 @@ log = logging.getLogger("eva.memory")
 MAX_MESSAGES = 60
 # Bir çalıştırmada en fazla bu kadar yeni anı eklenir.
 MAX_NEW = 10
-# Yapay zekâya "zaten bildiklerin" olarak gösterilecek en fazla anı.
-MAX_KNOWN = 50
+# Yapay zekâya "zaten bildiklerin" olarak gösterilecek anılar: en önemliler + sohbetle
+# ilgili olanlar. İkincisi 40 yıllık hafızada şart: 30 yıl önce kaydedilen "köpeğinin adı
+# Karabaş" en önemli 30'a girmez; ama sohbette Karabaş geçince modele gösterilmezse model aynı
+# şeyi tekrar ekler (ADR 0015).
+MAX_KNOWN = 30
+MAX_RELATED = 30
 
 _INSTRUCTIONS = """\
 You maintain the long-term memory of a companion app about ONE user.
@@ -185,6 +190,19 @@ async def extract(
             )
         ).scalars()
     )
+    user_text = " ".join(m.content for m in messages if m.role == "user")
+    related, _ = await memory_retrieval.search(
+        db,
+        user_id=conversation.user_id,
+        persona_id=conversation.persona_id,
+        query_text=user_text,
+        top_k=MAX_RELATED,
+        core_facts=0,
+    )
+    known_ids = {m.id for m in known}
+    missing = [c.id for c in related if c.id not in known_ids]
+    if missing:
+        known += list((await db.execute(select(Memory).where(Memory.id.in_(missing)))).scalars())
     _, feature = registry.llm("background")
     text = await _complete(
         registry, build_request(feature.model, feature.max_tokens, messages, known)
@@ -193,6 +211,7 @@ async def extract(
 
     added: list[uuid.UUID] = []
     updated: list[uuid.UUID] = []
+    touched_years: set[int] = set()
     if result is not None:
         count = await db.scalar(select(func.count()).select_from(Memory).where(*owned)) or 0
         for item in result.memories:
@@ -217,6 +236,7 @@ async def extract(
                 db.add(memory)
                 await db.flush()
                 added.append(memory.id)
+                touched_years.add(memory_summary.year_of(memory.occurred_on, memory.created_at))
             else:
                 # Sadece bu kullanıcının bu personadaki, otomatik çıkarılmış anısı güncellenebilir.
                 target = await db.scalar(
@@ -225,11 +245,15 @@ async def extract(
                 if target is None:
                     continue
                 target.content = item.content.strip()
+                touched_years.add(memory_summary.year_of(target.occurred_on, target.created_at))
                 if item.importance is not None:
                     target.importance = item.importance
                 updated.append(target.id)
         for memory_id in added + updated:
             await queue.enqueue(db, EMBED_MEMORY, {"memory_id": str(memory_id)})
+        await memory_summary.schedule(
+            db, conversation.user_id, conversation.persona_id, touched_years
+        )
     else:
         log.warning("memory_extraction_unparseable", extra={"chars": len(text)})
 

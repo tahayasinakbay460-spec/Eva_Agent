@@ -495,13 +495,13 @@ class CallTurns:
             else:
                 history = [m for m in history if m.id != already.id]
             content = user_text
-        memories: list[str] = []
+        recalled = memory_retrieval.Recall(life=[], memories=[])
         crisis = NO_CRISIS
         if user_text:
             # Metin sohbetindeki gibi: anı araması ve kriz kontrolü (§11.6) aynı anda.
             recent = [m.content for m in history if m.role == "user"]
-            memories, crisis = await asyncio.gather(
-                memory_retrieval.retrieve(
+            recalled, crisis = await asyncio.gather(
+                memory_retrieval.recall(
                     db, user_id=user.id, persona_id=persona.id, query_text=user_text
                 ),
                 self._chat.crisis.check(
@@ -519,7 +519,8 @@ class CallTurns:
             user,
             history,
             content,
-            memories,
+            recalled.memories,
+            life=recalled.life,
             feature="realtime",
             channel="voice",
             definition=definition,

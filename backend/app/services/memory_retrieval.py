@@ -5,7 +5,9 @@ veritabanı sorgusu atar ve puanlamayı bellekte yapar (hedef: 20 ms altı, §4.
 
 Puan (her biri 0 ile 1 arası) dört parçadan oluşur:
 - kelime eşleşmesi: mesajdaki kelimeler anıda geçiyor mu? Türkçe ekler için kelimelerin
-  ilk 5 harfi karşılaştırılır ("Bodrum'a" ile "Bodrum" eşleşir).
+  ilk 5 harfi karşılaştırılır ("Bodrum'a" ile "Bodrum" eşleşir). Nadir kelime daha değerlidir
+  (IDF): 40 yıllık hafızada "adı" binlerce anıda geçer, "Karabaş" bir kez; eşleşme puanı
+  kelimenin kaç anıda geçtiğine göre ağırlıklandırılır (ADR 0015).
 - anlam benzerliği: embedding vektörleri. Embedding sağlayıcısı seçilene kadar (§15)
   sıfır sayılır; adım 3'te bağlanacak.
 - yakınlık: yeni anılar biraz öne çıkar.
@@ -18,19 +20,21 @@ eklenir; EVA'nın seni tanıdığı hissi buradan gelir.
 import math
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import or_, select, union_all
+from sqlalchemy import case, func, literal, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.telemetry import record_memory_retrieval
 from app.database import utcnow
 from app.models.memory import Memory, turkish_lower
+from app.services import memory_summary
 
-# Kaç anı adayı okunacak. Kullanıcı başına sınır 5000; en yeni 2000 tanesi fazlasıyla yeter.
+# Kaç anı adayı okunacak. Adaylar veritabanında nadir kelime ağırlığıyla sıralanır, yani
+# 40 yıl önceki bir anı da (en yenilerin arasında kaybolmadan) aday olabilir (ADR 0015).
 CANDIDATE_LIMIT = 2000
 # Mesajla ilgili olarak eklenecek en fazla anı sayısı.
 TOP_K = 6
@@ -52,6 +56,14 @@ STEM_LEN = 5
 
 
 @dataclass(frozen=True, slots=True)
+class Recall:
+    """Bir mesaj için hafızadan gelenler: hayatın yıl özetleri + mesajla ilgili anılar."""
+
+    life: list[str]
+    memories: list[str]
+
+
+@dataclass(frozen=True, slots=True)
 class Candidate:
     """Puanlama için gereken alanlar. Tam ORM nesnesi yüklemek 2000 anıda çok yavaş."""
 
@@ -69,10 +81,27 @@ def _stems(text: str) -> set[str]:
     return {w[:STEM_LEN] for w in words if len(w) >= 3 and w not in _STOPWORDS}
 
 
-def _keyword_score(query: set[str], memory: set[str]) -> float:
+def _keyword_score(
+    query: set[str], memory: set[str], weights: Mapping[str, float] | None = None
+) -> float:
+    """Eşleşen kelimelerin ağırlık toplamı / mesajdaki kelimelerin ağırlık toplamı.
+
+    Ağırlık verilmezse her kelime 1 sayılır. Hiçbir anıda geçmeyen kelimenin ağırlığı 0'dır
+    (sıralamayı değiştirmez, sadece puanı düşürürdü).
+    """
     if not query or not memory:
         return 0.0
-    return len(query & memory) / len(query)
+    if weights is None:
+        return len(query & memory) / len(query)
+    total = sum(weights.get(s, 0.0) for s in query)
+    if total == 0.0:
+        return 0.0
+    return sum(weights.get(s, 0.0) for s in query & memory) / total
+
+
+def idf_weights(doc_freq: Mapping[str, int], total: int) -> dict[str, float]:
+    """Kelime kaç anıda geçiyorsa o kadar az değerli: log(1 + toplam / geçtiği anı sayısı)."""
+    return {s: math.log(1 + total / df) for s, df in doc_freq.items() if df > 0}
 
 
 def _recency_score(created_at: datetime, now: datetime) -> float:
@@ -95,13 +124,19 @@ def render_memory(memory: Candidate | Memory) -> str:
 
 
 def rank[M: (Candidate, Memory)](
-    memories: Sequence[M], query_text: str, *, now: datetime, top_k: int, core_facts: int
+    memories: Sequence[M],
+    query_text: str,
+    *,
+    now: datetime,
+    top_k: int,
+    core_facts: int,
+    weights: Mapping[str, float] | None = None,
 ) -> list[M]:
     """Saf fonksiyon (veritabanı yok): test etmesi ve ölçmesi kolay."""
     query = _stems(query_text)
     scored: list[tuple[float, M]] = []
     for m in memories:
-        keyword = _keyword_score(query, _stems(m.content + " " + " ".join(m.people)))
+        keyword = _keyword_score(query, _stems(m.content + " " + " ".join(m.people)), weights)
         if keyword == 0.0:
             continue  # konuyla ilgisi yok; kalıcı bilgiler aşağıda ayrıca ele alınıyor
         score = (
@@ -137,30 +172,76 @@ def _columns() -> tuple[Any, ...]:
 async def retrieve(
     db: AsyncSession, *, user_id: object, persona_id: object, query_text: str
 ) -> list[str]:
-    """Mesaja göre prompt'a eklenecek anı satırlarını döndürür. Süresi ölçülür.
+    """Mesaja göre prompt'a eklenecek anı satırlarını döndürür. Süresi ölçülür."""
+    started = time.perf_counter()
+    picked, candidates = await search(
+        db, user_id=user_id, persona_id=persona_id, query_text=query_text
+    )
+    record_memory_retrieval((time.perf_counter() - started) * 1000, candidates=candidates)
+    return [render_memory(m) for m in picked]
+
+
+async def search(
+    db: AsyncSession,
+    *,
+    user_id: object,
+    persona_id: object,
+    query_text: str,
+    top_k: int = TOP_K,
+    core_facts: int = CORE_FACTS,
+) -> tuple[list[Candidate], int]:
+    """Metne en uygun anılar ve kaç aday okunduğu. Sohbet ve anı çıkarma ortak kullanır.
 
     Tek sorgu, iki parça (UNION ALL):
-    1. arama metninde mesajdaki kelime köklerinden biri geçen anılar,
+    1. arama metninde mesajdaki kelime köklerinden biri geçen anılar. Veritabanı her kökün
+       kaç anıda geçtiğini de sayar (pencere fonksiyonu, ``OVER ()``) ve adayları nadir
+       kelime ağırlığıyla sıralar; böylece 40 bin anıda bile en ilgili 2000 aday okunur.
     2. en önemli kalıcı bilgiler.
-    Böylece 2000 anının hepsi değil, sadece işe yarayabilecekler okunur.
     """
-    started = time.perf_counter()
     owned = (Memory.user_id == user_id, Memory.persona_id == persona_id)
+    stems = sorted(_stems(query_text))
+    # Her iki parçanın sütunları aynı olmalı: aday sütunları + her kök için "kaç anıda geçti".
     facts = (
-        select(*_columns())
+        select(*_columns(), *(literal(0).label(f"df{i}") for i in range(len(stems))))
         .where(*owned, Memory.kind == "fact")
         .order_by(Memory.importance.desc())
-        .limit(CORE_FACTS + TOP_K)
+        .limit(core_facts + top_k)
         .subquery()
     )
     query: Any = select(facts)
-    stems = sorted(_stems(query_text))
     if stems:
         # Kökler sadece harf/rakam içerir (regex), yani LIKE'ın % ve _ işaretleri giremez.
-        matches = (
-            select(*_columns())
+        hits = [
+            case((Memory.search_text.like(f"%{stem}%"), 1), else_=0).label(f"h{i}")
+            for i, stem in enumerate(stems)
+        ]
+        matched = (
+            select(*_columns(), *hits)
             .where(*owned, or_(*(Memory.search_text.like(f"%{stem}%") for stem in stems)))
-            .order_by(Memory.created_at.desc())
+            .subquery()
+        )
+        # Önce her satıra "kaç anıda geçti" sayıları eklenir, sonra dış sorguda sıralanır.
+        # (Pencere fonksiyonunu doğrudan ORDER BY içinde kullanmak SQLite'ta yanlış sıralıyor.)
+        counted = select(
+            matched,
+            *(func.sum(matched.c[f"h{i}"]).over().label(f"df{i}") for i in range(len(stems))),
+        ).subquery()
+        # Kaba ön sıralama: eşleşen her kök 1 / (geçtiği anı sayısı) kadar puan getirir.
+        # Hiçbir anıda geçmeyen kökte sayı 0'dır; sıfıra bölme SQL'de NULL verir ve bütün
+        # toplamı NULL yapar, o yüzden o kök 0 puan sayılır.
+        rarity = sum(
+            (
+                func.coalesce(counted.c[f"h{i}"] * 1.0 / func.nullif(counted.c[f"df{i}"], 0), 0)
+                for i in range(len(stems))
+            ),
+            literal(0.0),
+        )
+        matches = (
+            select(
+                *(counted.c[c.key] for c in _columns()),
+                *(counted.c[f"df{i}"] for i in range(len(stems))),
+            )
+            .order_by(rarity.desc(), counted.c.importance.desc(), counted.c.created_at.desc())
             .limit(CANDIDATE_LIMIT)
             .subquery()
         )
@@ -169,10 +250,26 @@ async def retrieve(
 
     seen: set[object] = set()
     memories: list[Candidate] = []
+    doc_freq_by_stem: dict[str, int] = dict.fromkeys(stems, 0)
+    width = len(_columns())
     for row in rows:
+        for i, stem in enumerate(stems):
+            doc_freq_by_stem[stem] = max(doc_freq_by_stem[stem], int(row[width + i] or 0))
         if row[0] not in seen:
             seen.add(row[0])
-            memories.append(Candidate(*row))
-    picked = rank(memories, query_text, now=utcnow(), top_k=TOP_K, core_facts=CORE_FACTS)
-    record_memory_retrieval((time.perf_counter() - started) * 1000, candidates=len(memories))
-    return [render_memory(m) for m in picked]
+            memories.append(Candidate(*row[:width]))
+    weights = idf_weights(doc_freq_by_stem, total=len(memories))
+    picked = rank(
+        memories, query_text, now=utcnow(), top_k=top_k, core_facts=core_facts, weights=weights
+    )
+    return picked, len(memories)
+
+
+async def recall(
+    db: AsyncSession, *, user_id: object, persona_id: object, query_text: str
+) -> Recall:
+    """Sıcak yolda hafıza: anı araması + yıl özetleri (ikincisi en fazla 100 satırlık,
+    indeksli küçük bir sorgu; ölçüm 40 yıl testinde)."""
+    memories = await retrieve(db, user_id=user_id, persona_id=persona_id, query_text=query_text)
+    life = await memory_summary.life_overview(db, user_id=user_id, persona_id=persona_id)
+    return Recall(life=life, memories=memories)

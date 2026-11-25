@@ -24,7 +24,7 @@ from app.legacy import keys
 from app.models.call import CallSession
 from app.models.conversation import Conversation
 from app.models.legacy import LegacyAccess, LegacyGrant, LegacyRedeemFailure
-from app.models.memory import Memory
+from app.models.memory import Memory, MemorySummary
 from app.models.persona import Persona
 from app.models.user import User
 from app.services import audit, legacy_service, password_auth_service
@@ -462,6 +462,11 @@ async def delete_access(db: AsyncSession, user: User, access_id: uuid.UUID) -> N
     await _end_calls(db, user.id, access.persona_id, "legacy_deleted")
     await db.execute(
         delete(Memory).where(Memory.user_id == user.id, Memory.persona_id == access.persona_id)
+    )
+    await db.execute(
+        delete(MemorySummary).where(
+            MemorySummary.user_id == user.id, MemorySummary.persona_id == access.persona_id
+        )
     )
     await db.execute(
         delete(Conversation).where(

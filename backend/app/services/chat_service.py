@@ -286,8 +286,8 @@ class ChatService:
         # Sıcak yoldaki tek hafıza sorgusu (§4.3) ve kriz kontrolü (§11.6) aynı anda çalışır;
         # kriz kontrolü süre sınırlı olduğu için cevabı en fazla o kadar geciktirebilir.
         recent = [m.content for m in history if m.role == "user"]
-        memories, crisis = await asyncio.gather(
-            memory_retrieval.retrieve(
+        recalled, crisis = await asyncio.gather(
+            memory_retrieval.recall(
                 db, user_id=user.id, persona_id=persona_row.id, query_text=content
             ),
             self.crisis.check(content, key=str(conversation.id), recent=recent, channel="text"),
@@ -300,7 +300,8 @@ class ChatService:
             user,
             history,
             content,
-            memories,
+            recalled.memories,
+            life=recalled.life,
             definition=definition,
             crisis=crisis,
             stage=stage,
@@ -394,6 +395,7 @@ class ChatService:
         content: str,
         memories: Sequence[str] = (),
         *,
+        life: Sequence[str] = (),
         feature: str = "chat",
         channel: Channel = "text",
         definition: PersonaDefinition | None = None,
@@ -409,6 +411,7 @@ class ChatService:
             definition,
             relationship=relationship,
             retrieved_memories=memories,
+            life_overview=life,
             channel=channel,
             crisis=sorted(crisis.categories),
         )

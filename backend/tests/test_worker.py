@@ -25,6 +25,11 @@ def _ctx(app: FastAPI) -> WorkerContext:
     return ctx
 
 
+async def _embed_jobs(app: FastAPI, **filters: Any) -> list[Job]:
+    """Sadece vektör işleri (anı ekleme/düzenleme yıl özeti işi de ekler; o, kendi testlerinde)."""
+    return await _jobs(app, kind=EMBED_MEMORY, **filters)
+
+
 async def _jobs(app: FastAPI, **filters: Any) -> list[Job]:
     async with app.state.session_factory() as db:
         query = select(Job)
@@ -53,15 +58,15 @@ async def test_new_memory_is_embedded_in_the_background(
     app: FastAPI, client: httpx.AsyncClient, auth_headers: dict[str, str]
 ) -> None:
     memory_id = await _add_memory(client, auth_headers, "Kedimin adı Tarçın.")
-    (job,) = await _jobs(app, kind=EMBED_MEMORY)
+    (job,) = await _embed_jobs(app)
     assert job.status == "pending" and job.payload == {"memory_id": memory_id}
     assert await _embedding(app, memory_id) is None, "sohbet/istek vektörü beklemez"
 
-    assert await drain(_ctx(app)) == 1
+    assert await drain(_ctx(app)) == 2, "vektör + yıl özeti"
     embedding = await _embedding(app, memory_id)
     assert embedding is not None
     assert embedding.provider == "mock" and embedding.dimensions == len(embedding.vector) == 64
-    assert [j.status for j in await _jobs(app)] == ["done"]
+    assert [j.status for j in await _embed_jobs(app)] == ["done"]
 
 
 async def test_editing_text_re_embeds_but_other_edits_do_not(
@@ -74,12 +79,12 @@ async def test_editing_text_re_embeds_but_other_edits_do_not(
     await client.patch(
         f"/memories/{memory_id}", json={"sensitivity": "sensitive"}, headers=auth_headers
     )
-    assert await _jobs(app, status="pending") == []
+    assert await _embed_jobs(app, status="pending") == []
 
     await client.patch(
         f"/memories/{memory_id}", json={"content": "Kedimin adı Zeytin."}, headers=auth_headers
     )
-    assert len(await _jobs(app, status="pending")) == 1
+    assert len(await _embed_jobs(app, status="pending")) == 1
     await drain(_ctx(app))
     after = await _embedding(app, memory_id)
     assert before is not None and after is not None and before.vector != after.vector
@@ -103,7 +108,7 @@ async def test_embedding_a_memory_that_was_forgotten_meanwhile_is_a_no_op(
     memory_id = await _add_memory(client, auth_headers, "Geçici anı.")
     await client.delete(f"/memories/{memory_id}", headers=auth_headers)
     await drain(_ctx(app))
-    assert [j.status for j in await _jobs(app)] == ["done"]
+    assert [j.status for j in await _embed_jobs(app)] == ["done"]
     assert await _embedding(app, memory_id) is None
 
 

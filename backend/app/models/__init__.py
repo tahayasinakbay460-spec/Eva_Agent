@@ -23,7 +23,7 @@ from app.models.legacy import (
     PersonaVersion,
 )
 from app.models.media import MediaPreference
-from app.models.memory import Memory, MemoryEmbedding
+from app.models.memory import Memory, MemoryEmbedding, MemorySummary
 from app.models.persona import Persona
 from app.models.relationship import Relationship
 from app.models.session import AuthSession
@@ -51,6 +51,7 @@ __all__ = [
     "MediaPreference",
     "Memory",
     "MemoryEmbedding",
+    "MemorySummary",
     "Message",
     "MinutePack",
     "Passkey",
