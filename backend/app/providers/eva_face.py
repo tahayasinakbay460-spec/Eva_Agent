@@ -30,6 +30,7 @@ from app.providers.base import (
     ProviderAssetRef,
     ProviderError,
 )
+from app.providers.http import ssl_context
 
 PCM_16K = AudioFormat(sample_rate=16_000)
 IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
@@ -117,7 +118,10 @@ class EvaFaceProvider:
         headers = {"Authorization": f"Bearer {_api_key()}"}
         try:
             async with httpx.AsyncClient(
-                headers=headers, timeout=self._timeout, transport=self._transport
+                verify=ssl_context(),
+                headers=headers,
+                timeout=self._timeout,
+                transport=self._transport,
             ) as client:
                 r = await client.post(f"{base}{path}", files=files, json=body)
         except httpx.ConnectError as exc:

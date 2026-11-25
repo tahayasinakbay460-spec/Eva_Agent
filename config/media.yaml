@@ -11,7 +11,7 @@
 # Yüzler: LemonSlice için lemonslice.com'da oluşturulan avatarın id'si, herkese açık bir görselin
 # https adresi ya da bu klasöre göre yerel bir görsel: "file:media/<ad>.png" (2x3 dikey, yüz ve
 # omuzlar kadrajı doldursun). config/media/ git'e girmez (görsellerin lisansı bize ait olmalı).
-# Diğer sağlayıcılar: LiveAvatar GET /v1/avatars/public · Anam Lab > Avatars.
+# Diğer sağlayıcılar: Anam Lab > Avatars.
 
 # Personaların varsayılanı. Sahibin kararı: EVA'nın sesi EVA'ya özgü (özgün ses tasarlanana kadar
 # ElevenLabs'in hazır sesi Jessica; genç yetişkin, sıcak bir kadın sesi).
@@ -48,7 +48,6 @@ avatars:
   eva:
     name: EVA
     mock: eva-mock
-    liveavatar: ""
     anam: "edf6fdcb-acab-44b8-b974-ded72665ee26"   # Mia (studio)
     lemonslice: ""
   # Hazır karakterlerin yüzleri (görseller config/media/ altında; git'e girmez):

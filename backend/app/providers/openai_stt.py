@@ -24,7 +24,6 @@ import os
 from collections.abc import AsyncIterable, AsyncIterator, Callable
 from typing import Any
 
-from websockets.asyncio.client import connect as ws_connect
 from websockets.exceptions import WebSocketException
 
 from app.providers.base import (
@@ -36,6 +35,7 @@ from app.providers.base import (
     STTInput,
     TranscriptEvent,
 )
+from app.providers.http import ws_connect
 
 DEFAULT_URL = "wss://api.openai.com/v1/realtime?intent=transcription"
 

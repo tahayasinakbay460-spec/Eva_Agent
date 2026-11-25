@@ -23,6 +23,7 @@ import os
 import httpx
 
 from app.providers.base import MessageReceipt, OutboundMessage, ProviderError
+from app.providers.http import ssl_context
 from app.providers.message_templates import render
 
 DEFAULT_HTTP = "https://api.brevo.com"
@@ -70,6 +71,7 @@ class BrevoMessagingProvider:
         }
         try:
             async with httpx.AsyncClient(
+                verify=ssl_context(),
                 base_url=self._http_base,
                 headers={"api-key": _api_key(), "accept": "application/json"},
                 timeout=self._timeout_s,

@@ -1,27 +1,19 @@
-"""Görüntülü görüşmede EVA'nın sesini avatara yönlendiren köprü (Faz 3; CLAUDE.md §4.3).
+"""Görüntülü görüşmede EVA'nın sesi avatara gider (Faz 3; CLAUDE.md §4.3).
 
-Normalde ajan TTS sesini doğrudan odaya basar. Görüntülü görüşmede ses önce avatara gider;
-avatar (LiveAvatar LITE) dudak senkronlu videoyu **ve** sesi odaya kendisi yayınlar, böylece
-kullanıcı ikisini birlikte duyar/görür (sesi iki kez duymaz).
-
-LiveKit'e "ne kadarını söyledi" bilgisini avatar verir: avatar konuşmaya başlayınca / bitirince
-gelen olaylar LiveKit'e iletilir. Kullanıcı söze girince LiveKit tamponu temizler; köprü avatara
-``interrupt`` gönderir ve kesilen sözü bildirir.
+Normalde ajan TTS sesini doğrudan odaya basar. Görüntülü görüşmede ses, LiveKit'in standart
+avatar kanalıyla (data stream) yalnızca avatar katılımcısına gider; avatar (LemonSlice, Anam ya
+da kendi yüz sunucumuz) dudak senkronlu videoyu **ve** sesi aynı saatle odaya kendisi yayınlar.
+Böylece ses ile görüntü aynı yerden çıkar, kayma olmaz ve kullanıcı sesi iki kez duymaz.
 """
 
-import asyncio
-import contextlib
-from collections.abc import Callable, Coroutine
 from datetime import timedelta
-from typing import Any
 
 from livekit import api, rtc
-from livekit.agents.voice.avatar import AudioSegmentEnd, DataStreamAudioOutput, QueueAudioOutput
-from livekit.agents.voice.io import AudioOutput
+from livekit.agents.voice.avatar import DataStreamAudioOutput
 from livekit.agents.voice.room_io import ATTRIBUTE_PUBLISH_ON_BEHALF
 
 from app.core.config import Settings
-from app.providers.base import AudioChunk, AvatarPlaybackStarted, AvatarSession, RoomAvatarSession
+from app.providers.base import RoomAvatarSession
 
 AVATAR_IDENTITY = "eva-avatar"
 # Söz kesildiğinde avatarın "sustum" cevabını en fazla bu kadar bekle.
@@ -29,12 +21,11 @@ CLEAR_BUFFER_TIMEOUT_S = 3.0
 
 
 def room_avatar_output(room: rtc.Room, avatar: RoomAvatarSession) -> DataStreamAudioOutput:
-    """Sesi odadan kendisi alan avatar (ör. Anam, LemonSlice) için ajanın ses çıkışı.
+    """Avatar için ajanın ses çıkışı.
 
-    Ses, LiveKit'in standart avatar kanalıyla (data stream) yalnızca avatar katılımcısına
-    gider. Söz kesince tampon temizleme ve "oynatma bitti" bilgisi aynı kanaldan gelir; bu
-    yüzden ``AvatarBridge`` gerekmez. Avatarın görüntüsü gelene kadar ses bekletilir ki ilk
-    söz kaybolmasın.
+    Ses yalnızca avatar katılımcısına gider. Söz kesince tampon temizleme ve "oynatma bitti"
+    bilgisi aynı kanaldan gelir. Avatarın görüntüsü gelene kadar ses bekletilir ki ilk söz
+    kaybolmasın (avatar odaya geç girerse EVA'nın selamı onu bekler).
 
     Avatar "başladım" bildirimi yolluyorsa (``reports_playback``) ilk konuşan kare ölçülür.
     Söz kesince avatarın "bitti" bildirimi en fazla ``CLEAR_BUFFER_TIMEOUT_S`` beklenir:
@@ -74,84 +65,3 @@ def mint_avatar_token(settings: Settings, *, room_name: str, agent_identity: str
         .with_attributes({ATTRIBUTE_PUBLISH_ON_BEHALF: agent_identity})
         .to_jwt()
     )
-
-
-class AvatarBridge:
-    def __init__(self, avatar: AvatarSession) -> None:
-        self._avatar = avatar
-        self._format = avatar.input_format
-        self.audio_output = QueueAudioOutput(
-            sample_rate=self._format.sample_rate, wait_playback_start=True
-        )
-        self._resampler: rtc.AudioResampler | None = None
-        self._position = 0.0  # bu sözde avatara gönderilen ses (saniye)
-        self._playing = False
-        self._tasks: set[asyncio.Task[None]] = set()
-
-    async def attach(self, replace_audio_tail: Callable[[AudioOutput], None]) -> None:
-        """Ajanın ses çıkışının sonuna köprüyü takar (``session.output.replace_audio_tail``)."""
-        await self.audio_output.start()
-        # "clear_buffer" QueueAudioOutput'un kendi olayı; üst sınıfın tip listesinde yok.
-        self.audio_output.on("clear_buffer", self._on_clear)  # type: ignore[arg-type]
-        replace_audio_tail(self.audio_output)
-        self._spawn(self._forward())
-        self._spawn(self._playback_events())
-
-    def _spawn(self, coro: Coroutine[Any, Any, None]) -> None:
-        task = asyncio.create_task(coro)
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
-
-    def _frames(self, frame: rtc.AudioFrame) -> list[rtc.AudioFrame]:
-        if frame.sample_rate == self._format.sample_rate and frame.num_channels == 1:
-            return [frame]
-        if self._resampler is None:
-            self._resampler = rtc.AudioResampler(
-                input_rate=frame.sample_rate, output_rate=self._format.sample_rate, num_channels=1
-            )
-        return list(self._resampler.push(frame))
-
-    async def _forward(self) -> None:
-        async for item in self.audio_output:
-            if isinstance(item, AudioSegmentEnd):
-                await self._avatar.end_of_speech()
-                continue
-            for frame in self._frames(item):
-                self._playing = True
-                self._position += frame.duration
-                await self._avatar.send_audio(AudioChunk(frame.data.tobytes(), self._format))
-
-    async def _playback_events(self) -> None:
-        async for event in self._avatar.events():
-            if isinstance(event, AvatarPlaybackStarted):
-                self.audio_output.notify_playback_started()
-            elif not event.interrupted and self._playing:
-                # Kesilen sözler _on_clear'da bildirilir; burada sadece sonuna kadar söylenenler.
-                self._playing = False
-                self.audio_output.notify_playback_finished(
-                    playback_position=self._position, interrupted=False
-                )
-                self._position = 0.0
-
-    def _on_clear(self) -> None:
-        was_playing, position = self._playing, self._position
-        self._playing = False
-        self._position = 0.0
-
-        async def interrupt() -> None:
-            await self._avatar.interrupt()
-            if was_playing:
-                self.audio_output.notify_playback_finished(
-                    playback_position=position, interrupted=True
-                )
-
-        self._spawn(interrupt())
-
-    async def aclose(self) -> None:
-        for task in list(self._tasks):
-            task.cancel()
-        for task in list(self._tasks):
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await task
-        await self._avatar.close()
-        await self.audio_output.aclose()

@@ -29,6 +29,7 @@ from app.providers.base import (
     ModerationResult,
     ProviderError,
 )
+from app.providers.http import SharedClient
 
 DEFAULT_HTTP = "https://api.openai.com"
 _RETRYABLE_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504})
@@ -73,9 +74,8 @@ class OpenAIModerationProvider:
         # istemiyorum") ölçümde 0,16-0,18 aldı; gündelik cümleler 0,00. Yanlış alarmın bedeli
         # yalnızca daha yumuşak bir cevap ve ekranda yardım bandı.
         self._self_harm_threshold = float(self_harm_threshold)
-        self._http_base = http_base
-        self._transport = transport
-        self._timeout_s = float(timeout_s)
+        # Tek istemci, açık bağlantı: kriz kontrolü her turda çalışır ve 0,25 sn'de yetişmeli.
+        self._http = SharedClient(base_url=http_base, timeout=float(timeout_s), transport=transport)
 
     async def classify(
         self, text: str, *, direction: ModerationDirection, language: str
@@ -83,13 +83,11 @@ class OpenAIModerationProvider:
         if not text.strip():
             return ModerationResult()
         try:
-            async with httpx.AsyncClient(
-                base_url=self._http_base,
+            r = await self._http.get().post(
+                "/v1/moderations",
+                json={"model": self._model, "input": text},
                 headers={"Authorization": f"Bearer {_api_key()}"},
-                timeout=self._timeout_s,
-                transport=self._transport,
-            ) as client:
-                r = await client.post("/v1/moderations", json={"model": self._model, "input": text})
+            )
         except httpx.HTTPError as exc:
             raise ProviderError("moderation connection error", retryable=True) from exc
         if r.status_code != 200:

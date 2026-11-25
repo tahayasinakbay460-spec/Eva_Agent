@@ -1,6 +1,6 @@
 """Sağlayıcıdan bağımsız arayüzler ve veri tipleri.
 
-Her adaptör (mock, anthropic, ileride kendi sunucumuz, ...) yalnızca bu tiplerle konuşur.
+Her adaptör (mock, openai, ileride kendi sunucumuz, ...) yalnızca bu tiplerle konuşur.
 """
 
 from collections.abc import AsyncIterable, AsyncIterator, Mapping, Sequence
@@ -232,51 +232,6 @@ class AvatarSessionRequest:
     image: EnrollmentSample | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class AvatarPlaybackStarted:
-    """Avatar konuşmaya başladı (ilk kare kullanıcıya gidiyor)."""
-
-
-@dataclass(frozen=True, slots=True)
-class AvatarPlaybackFinished:
-    """Avatar bu sözü bitirdi; ``interrupted`` = sonuna kadar söyleyemeden kesildi."""
-
-    interrupted: bool = False
-
-
-AvatarEvent = AvatarPlaybackStarted | AvatarPlaybackFinished
-
-
-class AvatarSession(Protocol):
-    """Sesi bizim gönderdiğimiz avatar (ör. LiveAvatar): TTS sesi ``send_audio`` ile gider."""
-
-    session_id: str
-    audio_via_room: Literal[False]
-    # Avatarın beklediği ses biçimi (ör. LiveAvatar: 24 kHz, 16 bit, mono).
-    input_format: AudioFormat
-
-    async def send_audio(self, chunk: AudioChunk) -> None:
-        """TTS sesini gönderir; sağlayıcı odaya dudak senkronlu video basar."""
-        ...
-
-    async def end_of_speech(self) -> None:
-        """Bu söz bitti (bütün sesi gönderildi); avatar sırayı bitirip dinlemeye geçer."""
-        ...
-
-    async def interrupt(self) -> None:
-        """Sırada bekleyen sesi hemen atar (kullanıcı söz kesti / barge-in)."""
-        ...
-
-    def events(self) -> AsyncIterator[AvatarEvent]:
-        """Avatarın gerçekten konuşmaya başladığı / bitirdiği anlar. Gerçek zamanlı katman
-        bunlarla "EVA ne kadarını söyleyebildi" hesabını yapar."""
-        ...
-
-    async def close(self) -> None:
-        """İdempotent; oturumun ücretlendirmesini bitirir."""
-        ...
-
-
 class RoomAvatarSession(Protocol):
     """Sesi bizim medya odamızdan kendisi alan avatar (ör. Anam).
 
@@ -304,9 +259,7 @@ class AvatarProvider(Protocol):
     # Öyleyse kullanıcının yüzü sağlayıcıda saklanmaz; her görüşmede bizim depomuzdan gönderilir.
     accepts_image: bool
 
-    async def start_session(
-        self, request: AvatarSessionRequest
-    ) -> AvatarSession | RoomAvatarSession: ...
+    async def start_session(self, request: AvatarSessionRequest) -> RoomAvatarSession: ...
 
 
 # --- embedding'ler (metni anlam vektörüne çevirme) ------------------------------

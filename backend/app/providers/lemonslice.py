@@ -40,6 +40,7 @@ from app.providers.base import (
     ProviderAssetRef,
     ProviderError,
 )
+from app.providers.http import ssl_context
 
 DEFAULT_API = "https://lemonslice.com/api/liveai/sessions"
 PCM_16K = AudioFormat(sample_rate=16_000)
@@ -129,7 +130,7 @@ class LemonSliceProvider:
         headers = {"X-API-Key": _api_key()}
         try:
             async with httpx.AsyncClient(
-                headers=headers, timeout=60.0, transport=self._transport
+                verify=ssl_context(), headers=headers, timeout=60.0, transport=self._transport
             ) as client:
                 if image is None:
                     r = await client.post(url, json=body)

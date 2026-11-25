@@ -474,32 +474,21 @@ class CallTurns:
         user_text: str | None,
         on_crisis: CrisisSink | None = None,
     ) -> LLMRequest:
-        """Kullanıcının sözünü kaydeder (aynı tur iki kez gelirse bir kez) ve EVA'nın
-        cevabı için LLM isteğini kurar. ``user_text`` yoksa görüşmenin açılış selamıdır.
+        """EVA'nın cevabı için LLM isteğini kurar. ``user_text`` yoksa görüşmenin açılış
+        selamıdır. Veritabanına yazmaz: LiveKit kullanıcı daha konuşurken cevabı erkenden
+        hazırlamaya başlar (``preemptive_generation``) ve kullanıcı devam ederse o denemeyi
+        atar; söz, tur kesinleşince ``save_user_turn`` ile kaydedilir.
 
         ``on_crisis``: kriz bekçisi bir sinyal görürse çağrılır (ajan ekrana yardım bandı
         açtırır). Sınıflandırıcı geç kalırsa sonucu arkada beklenir, gelince yine çağrılır."""
         _call, conversation, persona, user = await self._load(db, call_id)
         history = await self._chat.load_history(db, conversation)
         content = CALL_OPENING_CUE
-        if user_text and user_item_id:
-            key = _item_key(user_item_id)
-            already = next((m for m in history if m.idempotency_key == key), None)
-            if already is None:
-                db.add(
-                    Message(
-                        conversation_id=conversation.id,
-                        role="user",
-                        content=user_text,
-                        channel="voice",
-                        idempotency_key=key,
-                        created_at=utcnow_after(history[-1].created_at if history else None),
-                    )
-                )
-                conversation.updated_at = utcnow()
-                await db.commit()
-            else:
-                history = [m for m in history if m.id != already.id]
+        if user_text:
+            # Bu söz kaydedildiyse (aynı tur yeniden üretiliyorsa) geçmişte iki kez görünmesin.
+            if user_item_id:
+                key = _item_key(user_item_id)
+                history = [m for m in history if m.idempotency_key != key]
             content = user_text
         recalled = memory_retrieval.Recall(life=[], memories=[])
         crisis = NO_CRISIS
@@ -533,6 +522,43 @@ class CallTurns:
             crisis=crisis,
             stage=await relationship_service.stage_of(db, user.id, persona.id),
         )
+
+    async def save_user_turn(
+        self, db: AsyncSession, call_id: uuid.UUID, *, item_id: str, text: str
+    ) -> None:
+        """Kullanıcının kesinleşmiş sözünü yazar. Aynı tur iki kez gelirse bir kez kaydedilir."""
+        if not text.strip():
+            return
+        call = await db.get(CallSession, call_id)
+        if call is None:
+            return
+        key = _item_key(item_id)
+        exists = await db.scalar(
+            select(func.count())
+            .select_from(Message)
+            .where(Message.conversation_id == call.conversation_id, Message.idempotency_key == key)
+        )
+        if exists:
+            return
+        last = await db.scalar(
+            select(func.max(Message.created_at)).where(
+                Message.conversation_id == call.conversation_id
+            )
+        )
+        db.add(
+            Message(
+                conversation_id=call.conversation_id,
+                role="user",
+                content=text,
+                channel="voice",
+                idempotency_key=key,
+                created_at=utcnow_after(last),
+            )
+        )
+        conversation = await db.get(Conversation, call.conversation_id)
+        if conversation is not None:
+            conversation.updated_at = utcnow()
+        await db.commit()
 
     async def save_reply(
         self,

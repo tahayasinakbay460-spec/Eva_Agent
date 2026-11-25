@@ -102,9 +102,9 @@ eva/
 │   │   ├── persona/         # domain çekirdeği: PersonaDefinition, safety_core, eva, builtin (hazır karakterler),
 │   │   │                    # blocklist (telif + hassas figür), PersonaCompiler, media
 │   │   ├── providers/       # sağlayıcı sınırı: base (9 arayüz), mock, registry; gerçek adaptörler:
-│   │   │                    # openai_llm, openai_stt, elevenlabs (TTS + ses klonu), liveavatar (LITE),
+│   │   │                    # openai_llm, openai_stt, elevenlabs (TTS + ses klonu),
 │   │   │                    # anam ve lemonslice (yalnızca yüz; sesi LiveKit odasından alır;
-│   │   │                    # lemonslice tek fotoğraftan çalışır, ADR 0007), anthropic,
+│   │   │                    # lemonslice tek fotoğraftan çalışır, ADR 0007),
 │   │   │                    # dev_mailbox, brevo (e-posta), mock_payment (ödeme, ADR 0013),
 │   │   │                    # eva_face (kendi yüz sunucumuz, ADR 0014)
 │   │   ├── storage/         # şifreli dosya deposu: kullanıcı başına veri anahtarı (AES-256-GCM), KMS arayüzü
@@ -166,6 +166,8 @@ make web          # cd frontend && npm run dev   (http://localhost:3000)
                   # kendi yüz sunucusu: cd face_server && FACE_SERVER_API_KEY=... uv run python -m eva_face
                   #   (port 8100; FACE_GENERATOR=mock|flashhead; providers.yaml'da avatar: eva_face)
                   # admin yapmak: cd backend && uv run python scripts/make_admin.py <e-posta|ad>
+                  # görüşme hızı ölçümü: cd realtime && uv run python scripts/measure_call.py --runs 3
+                  #   ("Ara"dan EVA'nın ilk sesine kadar aşama aşama; ajan logu: "call setup ms")
 make test         # backend: uv run pytest  ·  realtime: uv run pytest  ·  face_server: uv run pytest  ·  frontend: npm run typecheck
 make lint         # backend: ruff format --check, ruff check, mypy  ·  frontend: prettier --check, eslint, tsc
 make format       # ruff format + ruff --fix  ·  prettier --write
@@ -186,7 +188,7 @@ Giriş ekranı (ADR 0016): Google (`POST /auth/google`, `EVA_GOOGLE_CLIENT_ID` y
 
 ### Ortam değişkenleri
 
-Sırlar yalnızca ortam değişkeni / secret manager'dan okunur. `backend/.env.example` sadece anahtar adlarını içerir: uygulama ayarları `EVA_` önekiyle (`EVA_ENV`, `EVA_DATABASE_URL`, `EVA_REDIS_URL`, `EVA_CORS_ORIGINS`, `EVA_LLM_PROVIDER_OVERRIDE`), sağlayıcı anahtarları öneksiz (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `LIVEAVATAR_API_KEY`, `ANAM_API_KEY`, `LEMONSLICE_API_KEY`, `FACE_SERVER_API_KEY`, `BREVO_API_KEY`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `KMS_KEY_ID`). `.env` git'e girmez; pre-commit'te gitleaks çalışır (kurulacak). Her ortamın (dev / staging / prod) anahtarları ayrıdır.
+Sırlar yalnızca ortam değişkeni / secret manager'dan okunur. `backend/.env.example` sadece anahtar adlarını içerir: uygulama ayarları `EVA_` önekiyle (`EVA_ENV`, `EVA_DATABASE_URL`, `EVA_REDIS_URL`, `EVA_CORS_ORIGINS`, `EVA_LLM_PROVIDER_OVERRIDE`), sağlayıcı anahtarları öneksiz (`ELEVENLABS_API_KEY`, `ANAM_API_KEY`, `LEMONSLICE_API_KEY`, `FACE_SERVER_API_KEY`, `BREVO_API_KEY`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `KMS_KEY_ID`). `.env` git'e girmez; pre-commit'te gitleaks çalışır (kurulacak). Her ortamın (dev / staging / prod) anahtarları ayrıdır.
 
 ---
 
@@ -216,7 +218,7 @@ Domain kodu sağlayıcıları yalnızca `libs/eva_providers` arayüzleriyle kull
 | `STTProvider` | akışlı konuşma → metin + tur sonu tespiti | Türkçe testiyle seçilecek (§15) | kendi STT sunucumuz |
 | `TTSProvider` | akışlı metin → ses | ElevenLabs (WebSocket, düşük gecikmeli Flash ailesi) | kendi ses sunucumuz |
 | `VoiceEnrollmentProvider` | rızalı ses klonu oluştur / sil | ElevenLabs | kendi ses sunucumuz |
-| `AvatarProvider` | gerçek zamanlı konuşan yüz videosu | LemonSlice (tek fotoğraftan, ADR 0007); Anam ve LiveAvatar adaptörleri de var | kendi yüz sunucumuz `face_server/` (`eva_face`, ADR 0014; hedef model SoulX-FlashHead) |
+| `AvatarProvider` | gerçek zamanlı konuşan yüz videosu | LemonSlice (tek fotoğraftan, ADR 0007); Anam adaptörü de var | kendi yüz sunucumuz `face_server/` (`eva_face`, ADR 0014; hedef model SoulX-FlashHead) |
 | `AvatarEnrollmentProvider` | rızalı yüz avatarı oluştur / sil | LemonSlice: sağlayıcıya bir şey gitmez, fotoğraf bizde kalır | kendi simülasyon sunucumuz |
 | `EmbeddingProvider` | hafıza vektörleri | seçilecek | kendi |
 | `ModerationProvider` | girdi/çıktı güvenlik sınıflandırması | OpenAI `omni-moderation-latest` (ücretsiz; kriz bekçisinin ikinci katmanı) | kendi |
@@ -229,7 +231,7 @@ Kurallar:
 - **Dayanıklılık:** zaman aşımı, yalnızca idempotent çağrılarda retry, circuit breaker, yedek zincir (ör. ana TTS düşerse ikincil).
 - **Varlıklar bizimdir:** rızalı ham ses/yüz örnekleri kendi depomuzda şifreli tutulur; sağlayıcıdaki klon ID'leri yalnızca eşlemedir (`provider_assets`). Kendi sunucumuza geçişte kullanıcıdan yeniden kayıt istenmez; klon kendi örneklerimizden yeniden üretilir.
 - **Self-hosted sözleşmesi:** kendi sunucularımız `docs/contracts/` altındaki akış sözleşmesini (ses formatı, olaylar, kesme/iptal) uygular; adaptör ince bir istemci olur.
-- **Avatar yalnızca yüz:** STT/LLM/TTS bizim ajanımızda çalışır, avatar sağlayıcısı yalnızca yüzü üretir (LiveAvatar'da LITE modu; FULL modu persona, hafıza ve sağlayıcı seçimini HeyGen'e kilitler).
+- **Avatar yalnızca yüz:** STT/LLM/TTS bizim ajanımızda çalışır, avatar sağlayıcısı yalnızca yüzü üretir. Bütün avatarlar sesi odadan (LiveKit avatar kanalı) alır; LiveAvatar ve Anthropic adaptörleri kullanılmadığı için silindi (2026-11-25).
 - **Ses ve yüz seçimi (ADR 0008):** kullanıcı EVA'nın sesini ve yüzünü birbirinden bağımsız seçer: `config/media.yaml` kataloğundan ya da kendi onaylı klon sesi / fotoğrafı (`own`). Varsayılan EVA'nın kendi sesi ve yüzü. Seçim görüşme başlarken `call_sessions.voice_key/avatar_key`'e kopyalanır; `own` olan taraf için rıza her turda kontrol edilir.
 - **Fotoğraftan avatar (ADR 0007):** `AvatarProvider.accepts_image` diyen sağlayıcıya (LemonSlice) kullanıcının rızalı fotoğrafı her görüşmede şifreli depodan, yalnızca o oturum için gönderilir; sağlayıcıda klon tutulmaz. `avatar.realtime` ile `avatar_enrollment.default` aynı sağlayıcı olmalı (yoksa `avatar_provider_mismatch`).
 - **Maliyet ölçümü:** her sağlayıcı çağrısı kullanıcı ve özellik bazında ölçülür (karakter, saniye, dakika, token).

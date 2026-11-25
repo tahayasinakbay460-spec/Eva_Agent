@@ -24,6 +24,7 @@ from app.providers.base import (
     StreamEnd,
     TextDelta,
 )
+from app.providers.http import ssl_context
 
 # 429 gelse bile tekrar denemenin anlamsız olduğu durumlar: kota / bütçe bitti.
 _NON_RETRYABLE_429 = frozenset(
@@ -47,7 +48,12 @@ class OpenAILLMProvider:
     def _get_client(self) -> Any:
         # İstemci ilk kullanımda kurulur: anahtar yokken (mock ile çalışırken) uygulama açılabilsin.
         if self._client is None:
-            self._client = openai.AsyncOpenAI(timeout=self._timeout_s, max_retries=1)
+            self._client = openai.AsyncOpenAI(
+                timeout=self._timeout_s,
+                max_retries=1,
+                # Sertifika deposu her istemcide yeniden yüklenmesin (~200 ms, providers/http.py).
+                http_client=openai.DefaultAsyncHttpxClient(verify=ssl_context()),
+            )
         return self._client
 
     async def stream(self, request: LLMRequest) -> AsyncIterator[LLMEvent]:

@@ -21,6 +21,8 @@ EVA'nın OpenAI GPT modelleriyle konuşmasına karar verdi (ücretli anahtar al�
 - Hata politikası: zaman aşımı, bağlantı hatası, 5xx ve gerçek istek sınırı (429) tekrar
   denenebilir; kota/bütçe bitti (429 `insufficient_quota` vb.), 400/401/403/404 denenmez.
 - Anthropic adaptörü silinmedi; tek satır config değişikliğiyle geri dönülebilir.
+  **Güncelleme (2026-11-25):** kullanılmadığı ve ses ajanının açılışını ~1,6 sn yavaşlattığı için
+  silindi (sahip: "gereksiz olan her şeyi sil"). Gerekirse git geçmişinden geri alınır.
 - `Effort` tipine `none` eklendi (yalnızca destekleyen modellerde; Claude adaptörü bunu yok sayar).
 
 ## Sonuçlar

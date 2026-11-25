@@ -4,6 +4,46 @@ Ne yaptık, nerede kaldık, nasıl çalıştırılır. Her oturum sonunda günce
 
 ---
 
+## 25 Kasım 2026 (17. oturum) — "EVA geliyor" 20 saniye: ölçüm, temizlik, hızlandırma
+
+**Şikâyet (sahibin):** görüşmede "EVA geliyor…" 20 sn sürüyor. Tahmin değil ölçüm yapıldı:
+- Gerçek görüşmeler (23-24 Kasım, veritabanından): görüntülü görüşmede EVA'nın ilk sözü 10-47 sn.
+  Tur başına: tur sonu kararı 1,1-2,5 sn, STT 1,1-1,5 sn, LLM ilk kelime 1,1-4,3 sn, TTS 0,4 sn,
+  yüz 0,9-2,4 sn → toplam 3,6-9 sn (hedef 2,5 sn).
+- Yeni ölçüm aracı: `realtime/scripts/measure_call.py` (tarayıcının yaptığını yapar, "Ara"dan
+  ilk sese kadar her aşamayı yazar). Ajan da her görüşmede `call setup ms: ...` ve her turda
+  `turn prepare ms: ...` loglar (yalnızca süre). Ücretsiz ölçüm: API ve ajanı
+  `EVA_PROVIDERS_CONFIG=../config/providers.yaml EVA_MEDIA_CONFIG=../config/media.yaml
+  EVA_LLM_PROVIDER_OVERRIDE=mock` ile aç.
+
+**Bulunan sebepler ve çözümler:**
+
+| Sebep | Etki | Çözüm |
+|---|---|---|
+| Tur sonu modeli `dev`'de LiveKit bulutundaydı | her görüşmede selam 1,5-1,9 sn bekliyordu + her turda ağ | yerel küçük model (`v1-mini`, Türkçe var; üretim zaten bunu seçiyordu) |
+| Açılış selamı sırayla: bağlan → avatar → sonra LLM | LLM'in 1-4 sn'si bekleniyordu | selam en başta üretilmeye başlıyor (`OpeningPrefetch`) |
+| Avatar, ajan odaya bağlandıktan sonra başlatılıyordu | bağlanma (~2-3 sn) + avatar açılışı toplanıyordu | ikisi aynı anda |
+| Her istekte yeni HTTP istemcisi | sertifika yükleme ~200 ms, olay döngüsünü (ve sesi) bloklar; kriz kontrolü her turda ödüyordu | ortak sertifika bağlamı ısınmada yükleniyor, kriz kontrolü tek açık bağlantı (`providers/http.py`) |
+| Cevap, "bitti mi" kararını bekliyordu | tur başına 0-1,2 sn | erken üretim açık (`preemptive_generation`); söz tur kesinleşince kaydediliyor (atılan denemeler geçmişe girmiyor) |
+| Hazır bekleyen süreç 1 | art arda ikinci arama soğuk süreci bekliyordu | 2 |
+| Tarayıcı: mikrofon bağlandıktan sonra açılıyordu | yüzlerce ms | aynı anda |
+
+**Silinenler (kullanılmıyordu):** Anthropic adaptörü ve kütüphanesi (ajanın açılışını ~1,6 sn
+yavaşlatıyordu), LiveAvatar adaptörü ve `AvatarBridge` (bütün avatarlar artık sesi odadan alıyor).
+
+**Kalan (kodla değil yerle ilgili):** ajan bu laptopta; LiveKit Cloud'a (İsrail bölgesi) bağlanması
+1,9-3,8 sn, ilk sesi yayınlaması 1-3 sn daha, ağ zaman zaman çok dalgalı (bir ölçümde ses hiç
+gelmedi). Ajan sunucuda (LiveKit'e yakın) çalışınca bu birkaç yüz ms'ye iner. Sıradaki kod adımı:
+ajanı görüşme açılırken API'den çağırmak (tarayıcının bağlanmasını beklemeden, ~1-2 sn); çift ajan
+riski yüzünden önce koruma yazılacak.
+
+**Ses-görüntü senkronu (kendi yüz modelimiz için):** ajan görüntülü görüşmede sesi odaya basmaz;
+sesi yüz sunucusuna yollar, yüz sunucusu aynı saatle hem görüntüyü hem sesi yayınlar
+(`face_server` → LiveKit `AvatarRunner`/`AVSynchronizer`). Yeni modelin tek şartı: ses parçasından
+gerçek zamandan hızlı kare üretmek (25 kare/sn'de kare başına 40 ms ses).
+
+---
+
 ## 25 Kasım 2026 (16. oturum) — Ömür boyu hafıza: 40 yıl testi
 
 **Soru (sahibin):** "40 sene sonra bu adamı hatırlayacak mı?" Cevabı tahminle değil testle

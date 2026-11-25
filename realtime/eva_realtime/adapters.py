@@ -31,6 +31,7 @@ from app.providers.base import (
     AudioChunk,
     AudioFormat,
     FinalTranscript,
+    LLMEvent,
     LLMProvider,
     LLMRequest,
     ProviderError,
@@ -186,6 +187,39 @@ class EvaSTTStream(stt.RecognizeStream):
 PrepareReply = Callable[[str | None, str | None], Awaitable[LLMRequest]]
 
 
+class OpeningPrefetch:
+    """Görüşmenin açılış selamı, odaya bağlanmayı ve avatarın açılmasını beklemeden üretilmeye
+    başlar (bağlantı ~2-3 sn, LLM ilk kelime ~1-4 sn; ikisi üst üste biner). Gelen parçalar
+    sırayla tutulur; ilk ``EvaLLM`` turu (açılış) onları buradan okur.
+
+    Hata olursa (ör. sağlayıcı düştü) açılış turunda aynı hata yükselir ve LiveKit normal yoldan
+    yeniden dener."""
+
+    def __init__(self, provider: LLMProvider, request: Awaitable[LLMRequest]) -> None:
+        self._events: asyncio.Queue[LLMEvent | BaseException | None] = asyncio.Queue()
+        self._task = asyncio.create_task(self._run(provider, request))
+
+    async def _run(self, provider: LLMProvider, request: Awaitable[LLMRequest]) -> None:
+        try:
+            async for event in provider.stream(await request):
+                self._events.put_nowait(event)
+        except asyncio.CancelledError:
+            raise
+        except BaseException as exc:
+            self._events.put_nowait(exc)
+        finally:
+            self._events.put_nowait(None)
+
+    async def events(self) -> AsyncIterator[LLMEvent]:
+        while (item := await self._events.get()) is not None:
+            if isinstance(item, BaseException):
+                raise item
+            yield item
+
+    def cancel(self) -> None:
+        self._task.cancel()
+
+
 class EvaLLM(llm.LLM[Never]):
     """LiveKit'in tuttuğu sohbet geçmişini kullanmaz: isteği her turda bizim veritabanımızdan,
     metin sohbetiyle aynı persona/hafıza/geçmiş kurallarıyla kurar (``PrepareReply``)."""
@@ -194,6 +228,22 @@ class EvaLLM(llm.LLM[Never]):
         super().__init__()
         self._provider = provider
         self._prepare = prepare
+        self._opening: OpeningPrefetch | None = None
+
+    def prefetch_opening(self) -> None:
+        """Açılış selamını şimdiden üretmeye başla (ilk ``generate_reply`` onu kullanır)."""
+        self._opening = OpeningPrefetch(self._provider, self._prepare(None, None))
+
+    async def aclose_opening(self) -> None:
+        """Kullanılmadan kalan açılışı durdur (ör. kurulum yarıda kesildi)."""
+        if self._opening is not None:
+            self._opening.cancel()
+            self._opening = None
+
+    def take_opening(self) -> OpeningPrefetch | None:
+        """Önceden başlatılmış açılış selamı (bir kez verilir; yeniden denemede normal yol)."""
+        opening, self._opening = self._opening, None
+        return opening
 
     @property
     def model(self) -> str:
@@ -242,12 +292,23 @@ class EvaLLMStream(llm.LLMStream):
         super().__init__(owner, chat_ctx=chat_ctx, tools=tools, conn_options=conn_options)
         self._owner = owner
 
+    def _events(self, item_id: str | None, text: str | None) -> AsyncIterator[LLMEvent]:
+        opening = self._owner.take_opening() if text is None else None
+        if opening is not None:
+            return opening.events()
+
+        async def fresh() -> AsyncIterator[LLMEvent]:
+            request = await self._owner._prepare(item_id, text)
+            async for event in self._owner._provider.stream(request):
+                yield event
+
+        return fresh()
+
     async def _run(self) -> None:
         item_id, text = last_user_turn(self._chat_ctx)
-        request = await self._owner._prepare(item_id, text)
         chunk_id = utils.shortuuid("eva_")
         try:
-            async for event in self._owner._provider.stream(request):
+            async for event in self._events(item_id, text):
                 if isinstance(event, TextDelta):
                     self._event_ch.send_nowait(
                         llm.ChatChunk(

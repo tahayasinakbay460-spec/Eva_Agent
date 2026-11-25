@@ -42,9 +42,7 @@ tts:
 voice_enrollment:
   default: { provider: mock }
 # Avatar (görüntülü görüşme). Anahtar gelince:
-#   avatar.realtime -> { provider: liveavatar, video_quality: high }   (LIVEAVATAR_API_KEY)
-#   Denemek için ücretsiz "sandbox": sandbox: true (yalnızca "Wayne" avatarı, ~1 dk).
-# Ya da Anam (ANAM_API_KEY):
+# Anam (ANAM_API_KEY):
 #   avatar.realtime -> { provider: anam, avatar_model: cara-4 }
 #   region: eu ücretsiz planda yasak (403 session_region_not_available); Anam zaten AB seçiyor.
 #   Ücretsiz plan: ayda 30 dk, görüşme başına 3 dk, aynı anda 1 görüşme, filigranlı.
@@ -57,7 +55,7 @@ voice_enrollment:
 #   Boşta geçen süre de ücretli; idle_timeout bizim boşta kalma sınırımızdan gelir.
 #   Aynı anda görüşme sınırını aşan görüşmeler 2 kat ücretlenir (Starter: 3).
 # İki ayar birlikte değişmeli: kullanıcının yüzü hangi sağlayıcıyla kaydedildiyse görüşme de
-# onunla yapılır (yoksa "avatar_provider_mismatch"). LiveAvatar ve Anam için avatar_enrollment
+# onunla yapılır (yoksa "avatar_provider_mismatch"). Anam için avatar_enrollment
 # adaptörü yok (özel avatar API'si yok / panelden), o yüzden kullanıcı yüzü yalnızca LemonSlice'ta.
 # Ya da kendi yüz sunucumuz (face_server/, ADR 0014; FACE_SERVER_API_KEY iki tarafta aynı):
 #   avatar.realtime           -> { provider: eva_face, api_url: "http://localhost:8100" }

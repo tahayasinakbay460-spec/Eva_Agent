@@ -1,7 +1,7 @@
 """``AvatarProvider`` için Anam adaptörü — yalnızca yüz (avatar-only) modu (CLAUDE.md §4.2).
 
 Konuşmayı (STT → LLM → TTS) biz yaparız; Anam yalnızca verdiğimiz sese göre dudak senkronlu
-yüz videosunu üretir. LiveAvatar'dan farkı: Anam **bizim** LiveKit odamıza katılır ve sesi
+yüz videosunu üretir. Anam **bizim** LiveKit odamıza katılır ve sesi
 odanın standart avatar kanalından (LiveKit data stream) kendisi alır. Bu yüzden oturum
 ``RoomAvatarSession``'dır; sesi gerçek zamanlı katman yollar.
 
@@ -29,6 +29,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.providers.base import AudioFormat, AvatarSessionRequest, ProviderError
+from app.providers.http import ssl_context
 
 DEFAULT_API = "https://api.anam.ai"
 PCM_24K = AudioFormat(sample_rate=24_000)
@@ -105,7 +106,11 @@ class AnamProvider:
         headers = {"Authorization": f"Bearer {_api_key()}"}
         try:
             async with httpx.AsyncClient(
-                base_url=self._api_base, headers=headers, timeout=15.0, transport=self._transport
+                verify=ssl_context(),
+                base_url=self._api_base,
+                headers=headers,
+                timeout=15.0,
+                transport=self._transport,
             ) as client:
                 r = await client.post(path, json=body)
         except httpx.HTTPError as exc:

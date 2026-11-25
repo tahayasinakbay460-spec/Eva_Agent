@@ -24,7 +24,6 @@ from collections.abc import AsyncIterable, AsyncIterator, Callable, Sequence
 from typing import Any
 
 import httpx
-from websockets.asyncio.client import connect as ws_connect
 from websockets.exceptions import WebSocketException
 
 from app.providers.base import (
@@ -34,6 +33,7 @@ from app.providers.base import (
     ProviderError,
     TTSRequest,
 )
+from app.providers.http import ssl_context, ws_connect
 
 DEFAULT_HTTP = "https://api.elevenlabs.io"
 DEFAULT_WS = "wss://api.elevenlabs.io"
@@ -136,6 +136,7 @@ class ElevenLabsVoiceEnrollmentProvider:
 
     def _client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
+            verify=ssl_context(),
             base_url=self._http_base,
             headers={"xi-api-key": _api_key()},
             timeout=self._timeout_s,

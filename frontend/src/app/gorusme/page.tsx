@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   ConnectionState,
+  createLocalAudioTrack,
   Room,
   RoomEvent,
   Track,
@@ -285,11 +286,14 @@ function VoiceCall() {
       }
     });
 
+    // Mikrofon izni ve açılışı odaya bağlanmayla aynı anda (ikisi de yüzlerce ms sürebilir).
+    const mic = createLocalAudioTrack({ echoCancellation: true, noiseSuppression: true });
     try {
-      await room.connect(call.livekit_url, call.token);
-      await room.localParticipant.setMicrophoneEnabled(true);
+      const [track] = await Promise.all([mic, room.connect(call.livekit_url, call.token)]);
+      await room.localParticipant.publishTrack(track);
       await room.startAudio();
     } catch (err) {
+      void mic.then((track) => track.stop()).catch(() => undefined);
       await room.disconnect();
       roomRef.current = null;
       setPhase("idle");

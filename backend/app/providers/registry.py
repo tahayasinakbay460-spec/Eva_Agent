@@ -11,7 +11,6 @@ if TYPE_CHECKING:
     from app.core.config import Settings
 
 from app.providers.anam import AnamProvider
-from app.providers.anthropic import AnthropicLLMProvider
 from app.providers.base import (
     AvatarEnrollmentProvider,
     AvatarProvider,
@@ -30,7 +29,6 @@ from app.providers.dev_mailbox import DevMailboxMessagingProvider
 from app.providers.elevenlabs import ElevenLabsTTSProvider, ElevenLabsVoiceEnrollmentProvider
 from app.providers.eva_face import EvaFaceAvatarEnrollmentProvider, EvaFaceProvider
 from app.providers.lemonslice import LemonSliceAvatarEnrollmentProvider, LemonSliceProvider
-from app.providers.liveavatar import LiveAvatarProvider
 from app.providers.mock import (
     MockAvatarEnrollmentProvider,
     MockAvatarProvider,
@@ -131,7 +129,6 @@ def load_provider_config(path: Path) -> ProviderConfig:
 
 _LLM_FACTORIES: dict[str, Callable[[], LLMProvider]] = {
     "mock": MockLLMProvider,
-    "anthropic": AnthropicLLMProvider,
     "openai": OpenAILLMProvider,
 }
 
@@ -145,7 +142,6 @@ _FACTORIES: dict[ProviderKind, dict[str, Callable[..., object]]] = {
     },
     "avatar": {
         "mock": MockAvatarProvider,
-        "liveavatar": LiveAvatarProvider,
         "anam": AnamProvider,
         "lemonslice": LemonSliceProvider,
         "eva_face": EvaFaceProvider,
@@ -170,7 +166,7 @@ _FACTORIES: dict[ProviderKind, dict[str, Callable[..., object]]] = {
 # çalıştıramaz; onlar kendi sahte bağlantılı testlerinden ve anahtarla çalışan "integration"
 # testlerinden geçer.
 _NETWORK_ADAPTERS: frozenset[str] = frozenset(
-    {"openai", "elevenlabs", "liveavatar", "anam", "lemonslice", "eva_face", "brevo"}
+    {"openai", "elevenlabs", "anam", "lemonslice", "eva_face", "brevo"}
 )
 
 

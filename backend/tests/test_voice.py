@@ -155,20 +155,44 @@ async def test_turns_save_user_speech_once_and_build_a_voice_prompt(
         opened = await turns.open(db, call_id)
         assert opened.status == "active" and opened.started_at is not None
 
-        for _ in range(2):  # aynı tur iki kez gelirse bir kez kaydedilir
-            request = await turns.prepare_reply(
-                db, call_id, user_item_id="item_1", user_text="Bugün çok yoruldum"
-            )
+        request = await turns.prepare_reply(
+            db, call_id, user_item_id="item_1", user_text="Bugün çok yoruldum"
+        )
         assert request.model == "gpt-6-luna"
         assert request.max_tokens == 400, "realtime feature config is used"
         assert any("live voice call" in b.text for b in request.system)
         assert request.messages[-1].content == "Bugün çok yoruldum"
-        assert sum(m.content == "Bugün çok yoruldum" for m in request.messages) == 1
 
+        for _ in range(2):  # aynı tur iki kez gelirse bir kez kaydedilir
+            await turns.save_user_turn(db, call_id, item_id="item_1", text="Bugün çok yoruldum")
         messages = (await db.execute(select(Message))).scalars().all()
         assert [(m.role, m.channel, m.content) for m in messages] == [
             ("user", "voice", "Bugün çok yoruldum")
         ]
+        # Kaydedilmiş tur yeniden üretilirse (ör. LiveKit yeniden denedi) söz bir kez görünür.
+        again = await turns.prepare_reply(
+            db, call_id, user_item_id="item_1", user_text="Bugün çok yoruldum"
+        )
+        assert sum(m.content == "Bugün çok yoruldum" for m in again.messages) == 1
+
+
+async def test_early_reply_attempts_leave_no_trace(
+    voice_app: FastAPI, vclient: httpx.AsyncClient
+) -> None:
+    """LiveKit kullanıcı konuşurken cevabı erkenden hazırlar (preemptive generation); kullanıcı
+    devam ederse o deneme atılır. Atılan denemeler geçmişe yarım söz olarak girmemeli."""
+    headers = await login(vclient)
+    call_id = uuid.UUID((await _start(vclient, headers))["call_id"])
+    turns = _turns(voice_app)
+    async with voice_app.state.session_factory() as db:
+        await turns.open(db, call_id)
+        await turns.prepare_reply(db, call_id, user_item_id="p1", user_text="Bugün")
+        await turns.prepare_reply(db, call_id, user_item_id="p2", user_text="Bugün işte")
+        assert (await db.execute(select(Message))).scalars().all() == []
+        await turns.save_user_turn(db, call_id, item_id="p3", text="Bugün işte çok yoruldum")
+        request = await turns.prepare_reply(db, call_id, user_item_id="p4", user_text="Peki?")
+    # Art arda gelen kullanıcı sözleri tek mesajda birleşir; atılan denemeler ("Bugün") yok.
+    assert [m.content for m in request.messages] == ["Bugün işte çok yoruldum\nPeki?"]
 
 
 async def test_crisis_in_a_call_reaches_the_screen_and_the_prompt(
@@ -216,7 +240,7 @@ async def test_reply_is_saved_with_interruption_and_latency(
     turns = _turns(voice_app)
     async with voice_app.state.session_factory() as db:
         await turns.open(db, call_id)
-        await turns.prepare_reply(db, call_id, user_item_id="u1", user_text="Selam")
+        await turns.save_user_turn(db, call_id, item_id="u1", text="Selam")
         timings = TurnTimings(e2e_ms=640.0, llm_ttft_ms=300.0, tts_ttfb_ms=120.0)
         for _ in range(2):
             await turns.save_reply(
