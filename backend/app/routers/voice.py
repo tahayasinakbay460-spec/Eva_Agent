@@ -57,6 +57,8 @@ async def start_call(request: Request, body: CallCreate, user: CurrentUser, db: 
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "voice_not_configured") from exc
     except voice_service.MediaNotReadyError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, exc.code) from exc
+    except voice_service.GuestNotAllowedError as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "sign_in_required") from exc
     except billing_service.MinutesExhaustedError as exc:
         raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, "minutes_exhausted") from exc
     except billing_service.ProviderBudgetExhaustedError as exc:

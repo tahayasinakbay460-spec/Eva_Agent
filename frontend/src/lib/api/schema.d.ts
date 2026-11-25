@@ -106,6 +106,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Providers
+         * @description Giriş ekranı hangi düğmeleri çalışır göstersin. Apple ve telefon henüz yok.
+         */
+        get: operations["providers_auth_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Google Sign In */
+        post: operations["google_sign_in_auth_google_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Guest Sign In */
+        post: operations["guest_sign_in_auth_guest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/me": {
         parameters: {
             query?: never;
@@ -1636,6 +1690,18 @@ export interface components {
              */
             consent_is_clear: true;
         };
+        /**
+         * AuthProvidersOut
+         * @description Hangi giriş yolları açık. Google istemci kimliği gizli değildir (tarayıcıda kullanılır).
+         */
+        AuthProvidersOut: {
+            /** Google Client Id */
+            google_client_id: string | null;
+            /** Apple */
+            apple: boolean;
+            /** Phone */
+            phone: boolean;
+        };
         /** BalanceOut */
         BalanceOut: {
             /** Allowance S */
@@ -2053,6 +2119,50 @@ export interface components {
             user: string;
             /** Persona */
             persona: string;
+        };
+        /**
+         * GoogleSignInRequest
+         * @description Google'ın tarayıcıda verdiği kimlik token'ı (JWT). Beyanlar yalnızca ilk kayıtta
+         *     zorunludur; daha önce kayıt olmuş biri için gönderilmeseler de olur.
+         */
+        GoogleSignInRequest: {
+            /** Credential */
+            credential: string;
+            /**
+             * Locale
+             * @default tr
+             * @enum {string}
+             */
+            locale: "tr" | "en";
+            /**
+             * Age Confirmed
+             * @default false
+             */
+            age_confirmed: boolean;
+            /**
+             * Ai Disclosure Accepted
+             * @default false
+             */
+            ai_disclosure_accepted: boolean;
+        };
+        /** GuestSignInRequest */
+        GuestSignInRequest: {
+            /**
+             * Locale
+             * @default tr
+             * @enum {string}
+             */
+            locale: "tr" | "en";
+            /**
+             * Age Confirmed
+             * @constant
+             */
+            age_confirmed: true;
+            /**
+             * Ai Disclosure Accepted
+             * @constant
+             */
+            ai_disclosure_accepted: true;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -3002,6 +3112,11 @@ export interface components {
              * @enum {string}
              */
             role: "user" | "admin";
+            /**
+             * Is Guest
+             * @default false
+             */
+            is_guest: boolean;
         };
         /** ValidationError */
         ValidationError: {
@@ -3174,6 +3289,92 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DevLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    providers_auth_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthProvidersOut"];
+                };
+            };
+        };
+    };
+    google_sign_in_auth_google_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleSignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    guest_sign_in_auth_guest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestSignInRequest"];
             };
         };
         responses: {

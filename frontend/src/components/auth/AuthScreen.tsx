@@ -13,7 +13,9 @@ import {
   passwordSignUpStart,
   type User,
 } from "@/lib/api/client";
+import { EvaAura } from "@/components/EvaPortrait";
 import { errorText, type ErrorContext } from "./errors";
+import { Welcome } from "./Welcome";
 import {
   Checkbox,
   ErrorText,
@@ -28,6 +30,7 @@ const IS_DEV = process.env.NODE_ENV === "development";
 const NOTICE_KEY = "eva.notice";
 
 type Step =
+  | { kind: "welcome" }
   | { kind: "sign_up" }
   | { kind: "sign_in"; notice?: string }
   | { kind: "code"; purpose: "signup" | "login"; flowId: string; email: string }
@@ -35,12 +38,13 @@ type Step =
   | { kind: "reset_code"; flowId: string; email: string };
 
 /**
- * Kayıt ve giriş ekranı (ADR 0002). Önerilen yol passkey; e-posta + şifre yolu ise her
- * zaman e-postaya gönderilen bir kodla devam eder. Kayıtta iki yolda da "18 yaşından
+ * Kayıt ve giriş ekranı. İlk adım karşılama (Welcome.tsx, ADR 0016): Google, Apple, telefon,
+ * e-posta ve misafir. E-posta yolu (ADR 0002) her zaman e-postaya giden bir kodla devam eder;
+ * passkey hâlâ var ama küçük bir bağlantının arkasında. Her yeni hesapta "18 yaşından
  * büyüğüm" (§12) ve "yapay zekâyla konuştuğumu biliyorum" (§7) onayları zorunludur.
  */
 export function AuthScreen({ onSignedIn }: { onSignedIn: (user: User) => void }) {
-  const [step, setStep] = useState<Step>({ kind: "sign_up" });
+  const [step, setStep] = useState<Step>({ kind: "welcome" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Hesap silindikten sonra bir kez gösterilen veda notu (Profil → Hesabımı sil).
@@ -80,16 +84,31 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: (user: User) => void })
   const shared = { busy, error, run, go, onSignedIn };
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-end px-5 pb-10 pt-16 lg:justify-center">
-      <div className="mb-auto lg:mb-10">
-        <div className="wordmark text-6xl">EVA</div>
-        <p className="mt-1 font-serif text-xl italic text-muted">{messages().app.tagline}</p>
+    <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5 pb-10 pt-10">
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 h-96"
+        style={{ background: "var(--hero-glow)" }}
+      />
+      <div className="relative mb-8 flex flex-col items-center text-center">
+        <EvaAura className="rise h-24 w-24" />
+        <div className="wordmark mt-5 text-5xl">EVA</div>
+        <p className="mt-1 font-serif text-lg italic text-muted">{messages().app.tagline}</p>
         {goodbye && (
           <p role="status" className="mt-6 rounded-xl bg-surface p-3 text-sm text-muted">
             {goodbye}
           </p>
         )}
       </div>
+      {step.kind === "welcome" && (
+        <Welcome
+          busy={busy}
+          error={error}
+          run={run}
+          onSignedIn={onSignedIn}
+          onEmail={() => go({ kind: "sign_up" })}
+          onSignIn={() => go({ kind: "sign_in" })}
+        />
+      )}
       {step.kind === "sign_up" && <SignUp {...shared} />}
       {step.kind === "sign_in" && <SignIn {...shared} notice={step.notice} />}
       {step.kind === "code" && <CodeStep {...shared} step={step} />}
@@ -118,7 +137,8 @@ function Card({ onSubmit, children }: { onSubmit?: (e: FormEvent) => void; child
 /* ---------------------------------------------------------------- kayıt */
 
 function SignUp({ busy, error, run, go, onSignedIn }: Shared) {
-  const [method, setMethod] = useState<"passkey" | "password">("passkey");
+  // Varsayılan e-posta + şifre; passkey küçük bir bağlantıyla seçilir (ADR 0016).
+  const [method, setMethod] = useState<"passkey" | "password">("password");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -160,7 +180,6 @@ function SignUp({ busy, error, run, go, onSignedIn }: Shared) {
         autoComplete="given-name"
         autoFocus
       />
-      <MethodToggle method={method} onChange={setMethod} />
       {method === "password" && (
         <>
           <TextField
@@ -203,41 +222,19 @@ function SignUp({ busy, error, run, go, onSignedIn }: Shared) {
       <SecondaryButton onClick={() => go({ kind: "sign_in" })} disabled={busy}>
         {t.haveAccount}
       </SecondaryButton>
+      <div className="flex justify-between text-xs text-muted">
+        <button type="button" onClick={() => go({ kind: "welcome" })} className="hover:text-text">
+          ← {t.back}
+        </button>
+        <button
+          type="button"
+          onClick={() => setMethod(method === "passkey" ? "password" : "passkey")}
+          className="hover:text-text"
+        >
+          {method === "passkey" ? t.methodPassword : t.welcome.otherWays}
+        </button>
+      </div>
     </Card>
-  );
-}
-
-function MethodToggle({
-  method,
-  onChange,
-}: {
-  method: "passkey" | "password";
-  onChange: (m: "passkey" | "password") => void;
-}) {
-  const option = (value: "passkey" | "password", label: ReactNode) => (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={method === value}
-      onClick={() => onChange(value)}
-      className={`flex-1 rounded-lg px-3 py-2 text-sm transition ${
-        method === value ? "bg-surface font-semibold text-text shadow-sm" : "text-muted"
-      }`}
-    >
-      {label}
-    </button>
-  );
-  return (
-    <div role="radiogroup" className="flex gap-1 rounded-xl border border-border bg-bg-0/60 p-1">
-      {option(
-        "passkey",
-        <>
-          {t.methodPasskey}{" "}
-          <span className="text-[10px] font-normal text-mint">{t.recommended}</span>
-        </>,
-      )}
-      {option("password", t.methodPassword)}
-    </div>
   );
 }
 
@@ -260,17 +257,6 @@ function SignIn({ busy, error, run, go, onSignedIn, notice }: Shared & { notice?
     <Card onSubmit={submit}>
       <Heading title={t.signInTitle} body={t.signInBody} />
       {notice && <p className="text-xs text-mint">{notice}</p>}
-      <PrimaryButton
-        onClick={() => void run("passkey", async () => onSignedIn(await passkeyLogin()))}
-        disabled={busy}
-      >
-        {t.signInWithPasskey}
-      </PrimaryButton>
-      <div className="flex items-center gap-3 text-xs text-muted">
-        <span className="h-px flex-1 bg-border" />
-        {t.or}
-        <span className="h-px flex-1 bg-border" />
-      </div>
       <TextField
         label={t.emailLabel}
         type="email"
@@ -289,19 +275,25 @@ function SignIn({ busy, error, run, go, onSignedIn, notice }: Shared & { notice?
         maxLength={128}
       />
       {error && <ErrorText>{error}</ErrorText>}
-      <button
-        type="submit"
-        disabled={busy || !email.trim() || !password}
-        className="w-full rounded-xl border border-border bg-surface-strong py-3 font-semibold disabled:opacity-50"
-      >
+      <PrimaryButton type="submit" disabled={busy || !email.trim() || !password}>
         {t.signInWithPassword}
-      </button>
+      </PrimaryButton>
       <SecondaryButton onClick={() => go({ kind: "reset_request" })} disabled={busy}>
         {t.forgotPassword}
       </SecondaryButton>
-      <SecondaryButton onClick={() => go({ kind: "sign_up" })} disabled={busy}>
-        {t.noAccount}
-      </SecondaryButton>
+      <div className="flex justify-between text-xs text-muted">
+        <button type="button" onClick={() => go({ kind: "welcome" })} className="hover:text-text">
+          ← {t.back}
+        </button>
+        <button
+          type="button"
+          onClick={() => void run("passkey", async () => onSignedIn(await passkeyLogin()))}
+          disabled={busy}
+          className="hover:text-text"
+        >
+          {t.signInWithPasskey}
+        </button>
+      </div>
     </Card>
   );
 }

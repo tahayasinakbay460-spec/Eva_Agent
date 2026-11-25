@@ -133,6 +133,18 @@ export const passwordLoginStart = (email: string, password: string) =>
 export const passwordLoginFinish = (flowId: string, code: string) =>
   finishWithCode("/auth/password/login/verify", flowId, code);
 
+// --- Google ve misafir (ADR 0016) ---
+export type AuthProviders = Schemas["AuthProvidersOut"];
+export const authProviders = () => request<AuthProviders>("/auth/providers");
+
+export async function googleSignIn(body: Schemas["GoogleSignInRequest"]): Promise<User> {
+  return (await post<Schemas["TokenOut"]>("/auth/google", body)).user;
+}
+
+export async function guestSignIn(body: Schemas["GuestSignInRequest"]): Promise<User> {
+  return (await post<Schemas["TokenOut"]>("/auth/guest", body)).user;
+}
+
 /** Bu cihazdaki oturumu kapatır; sunucuya ulaşılamasa bile token burada silinir. */
 export async function logout(): Promise<void> {
   try {

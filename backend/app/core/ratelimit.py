@@ -37,7 +37,7 @@ class MemoryRateLimiter:
         self._hits.clear()
 
 
-def _client_key(request: Request, *, per_ip: bool = False) -> str:
+def client_key(request: Request, *, per_ip: bool = False) -> str:
     """Giriş yapmış istek oturumuna, yapmamış istek IP adresine göre sayılır.
 
     Sınır, kimlik doğrulamadan önce çalışır (pahalı işe gelmeden kessin); bu yüzden kullanıcıyı
@@ -61,7 +61,7 @@ def rate_limited(
         settings = request.app.state.settings
         limiter: RateLimiter = request.app.state.rate_limiter
         limit: int = getattr(settings, setting)
-        key = f"{scope}:{_client_key(request, per_ip=per_ip)}"
+        key = f"{scope}:{client_key(request, per_ip=per_ip)}"
         if not await limiter.hit(key, limit, 60.0):
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,

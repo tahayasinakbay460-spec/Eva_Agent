@@ -101,6 +101,13 @@ class Settings(BaseSettings):
     # Adım-yukarı doğrulama (§11.2) bu kadar saniye geçerli, sonra yeniden sorulur.
     step_up_ttl_s: int = 600
 
+    # Google ile giriş (ADR 0016). Bu "istemci kimliği" gizli değildir (tarayıcıda da görünür);
+    # Google Cloud Console -> APIs & Services -> Credentials -> OAuth client ID (Web).
+    # Boşsa Google düğmesi "yakında" görünür ve /auth/google 404 döner.
+    google_client_id: str | None = None
+    # Misafir hesabı açma sınırı: IP başına saatte (bot ve maliyet koruması).
+    guest_signups_per_hour: int = 5
+
     rate_limit_auth_per_minute: int = 10
     rate_limit_chat_per_minute: int = 30
     rate_limit_default_per_minute: int = 120

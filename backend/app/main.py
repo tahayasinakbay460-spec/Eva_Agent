@@ -36,7 +36,7 @@ from app.routers import (
     personas,
     voice,
 )
-from app.services import persona_service
+from app.services import persona_service, social_auth_service
 from app.services.chat_service import ChatService
 from app.storage.factory import build_encrypted_store, check_storage
 from app.worker import handlers, queue  # noqa: F401 - iş işleyicilerini kaydeder
@@ -149,6 +149,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
     app.state.rate_limiter = MemoryRateLimiter()
+    # Google ile giriş (ADR 0016); istemci kimliği yoksa kapalı. Testler sahtesini koyar.
+    app.state.google_verifier = (
+        social_auth_service.GoogleTokenVerifier(settings.google_client_id)
+        if settings.google_client_id
+        else None
+    )
     app.state.registry = registry
     app.state.store = build_encrypted_store(settings)
     # Miras anahtar özetlerinin biberi; gerçek ortamda yoksa uygulama açılışta durur (ADR 0010).

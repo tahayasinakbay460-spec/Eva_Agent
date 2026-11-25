@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import LargeBinary, String
+from sqlalchemy import Boolean, LargeBinary, String, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -34,3 +34,11 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # Son kimlik doğrulamalı istek (saatte en çok bir kez yazılır). Vefat sonrası Miras'ın
     # hareketsizlik tetikleyicisi buna bakar (ADR 0011).
     last_active_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # Google ile giriş: Google'ın kalıcı kullanıcı numarası ("sub"). E-posta değişebilir,
+    # bu değişmez; kullanıcı her zaman bununla tanınır (Google dokümanı, ADR 0016).
+    google_sub: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
+    # Misafir: bilgi vermeden "dene" diyerek giren kullanıcı. Yazışabilir; maliyetli
+    # özellikler (görüntülü görüşme) kapalıdır. Google bağlanınca misafirlik biter.
+    is_guest: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )

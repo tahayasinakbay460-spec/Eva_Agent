@@ -6,6 +6,22 @@ export const tr = {
     aiBadge: "AI simülasyonu",
   },
   auth: {
+    welcome: {
+      title: "Merhaba, ben EVA.",
+      body: "Seni dinleyen, hatırlayan bir dost. Başlamak için bir yol seç.",
+      consent:
+        "18 yaşından büyüğüm ve EVA'nın gerçek bir insan değil, yapay zekâ olduğunu biliyorum.",
+      crisis: "Acil bir durumda 112'yi ara.",
+      google: "Google ile devam et",
+      apple: "Apple ile devam et",
+      phone: "Telefonla devam et",
+      email: "E-posta ile devam et",
+      guest: "Misafir olarak dene",
+      guestHint: "Bilgi vermeden yazışabilirsin; görüntülü görüşme için giriş gerekir.",
+      soon: "yakında",
+      consentFirst: "Devam etmek için önce kutuyu işaretle.",
+      otherWays: "Passkey ile",
+    },
     welcomeTitle: "Merhaba, ben EVA.",
     welcomeBody: "Sana ismini sorayım; gerisini konuştukça öğrenirim.",
     nameLabel: "Sana nasıl hitap edeyim?",
@@ -30,7 +46,7 @@ export const tr = {
     haveAccount: "Zaten hesabım var",
     noAccount: "Hesabın yok mu? Kayıt ol",
     signInTitle: "Tekrar hoş geldin.",
-    signInBody: "Passkey'inle ya da e-posta ve şifrenle giriş yap.",
+    signInBody: "E-posta ve şifrenle giriş yap.",
     signInWithPasskey: "Passkey ile giriş yap",
     or: "veya",
     signInWithPassword: "Giriş yap",
@@ -58,6 +74,10 @@ export const tr = {
       weakPassword: "Şifre en az 10 karakter olmalı ve e-posta adresinle aynı olmamalı.",
       invalidEmail: "Geçerli bir e-posta adresi yaz.",
       tooMany: "Çok fazla deneme yaptın. Bir dakika sonra tekrar dene.",
+      guestTooMany:
+        "Bu bağlantıdan çok fazla misafir hesabı açıldı. Google ya da e-postayla devam et.",
+      declarationsRequired: "İlk girişte kutuyu işaretlemen gerekiyor.",
+      emailInUse: "Bu e-postayla açılmış bir hesabın var. Önce e-postayla giriş yap.",
     },
   },
   home: {

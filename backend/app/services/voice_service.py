@@ -80,6 +80,10 @@ class CallNotFoundError(LookupError):
     pass
 
 
+class GuestNotAllowedError(RuntimeError):
+    """Misafir hesabı görüntülü görüşme açamaz (dakikası pahalı; ADR 0016). Giriş yapmalı."""
+
+
 class MediaNotReadyError(RuntimeError):
     """Kendi sesinle/yüzünle görüşme istendi ama aktif (onaylı, rızası geçerli) klon yok."""
 
@@ -119,6 +123,8 @@ async def start_call(
 ) -> StartedCall:
     if not settings.voice_configured:
         raise VoiceNotConfiguredError
+    if mode == "video" and user.is_guest:
+        raise GuestNotAllowedError
     if persona_id is None:
         persona = await persona_service.get_default_eva(db)
     else:

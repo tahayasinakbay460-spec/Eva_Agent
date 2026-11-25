@@ -19,6 +19,7 @@ class UserOut(BaseModel):
     locale: str
     email: str | None = None
     role: Literal["user", "admin"] = "user"
+    is_guest: bool = False
 
 
 class TokenOut(BaseModel):
@@ -65,6 +66,30 @@ class PasswordSignUpRequest(BaseModel):
     locale: Literal["tr", "en"] = "tr"
     age_confirmed: Literal[True]
     ai_disclosure_accepted: Literal[True]
+
+
+class GoogleSignInRequest(BaseModel):
+    """Google'ın tarayıcıda verdiği kimlik token'ı (JWT). Beyanlar yalnızca ilk kayıtta
+    zorunludur; daha önce kayıt olmuş biri için gönderilmeseler de olur."""
+
+    credential: str = Field(min_length=20, max_length=4096)
+    locale: Literal["tr", "en"] = "tr"
+    age_confirmed: bool = False
+    ai_disclosure_accepted: bool = False
+
+
+class GuestSignInRequest(BaseModel):
+    locale: Literal["tr", "en"] = "tr"
+    age_confirmed: Literal[True]
+    ai_disclosure_accepted: Literal[True]
+
+
+class AuthProvidersOut(BaseModel):
+    """Hangi giriş yolları açık. Google istemci kimliği gizli değildir (tarayıcıda kullanılır)."""
+
+    google_client_id: str | None
+    apple: bool
+    phone: bool
 
 
 class PasswordLoginRequest(BaseModel):

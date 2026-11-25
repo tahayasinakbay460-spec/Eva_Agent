@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.ratelimit import rate_limited
+from app.core.ratelimit import client_key, rate_limited
 from app.core.security import (
     REFRESH_COOKIE,
     CurrentUser,
@@ -29,9 +29,12 @@ from app.database import get_db, utcnow
 from app.models.auth import Passkey
 from app.models.user import User
 from app.schemas.auth import (
+    AuthProvidersOut,
     CodeFlowOut,
     CodeVerifyRequest,
     DevLoginRequest,
+    GoogleSignInRequest,
+    GuestSignInRequest,
     PasskeyOptionsOut,
     PasskeySignUpRequest,
     PasskeyVerifyRequest,
@@ -47,7 +50,12 @@ from app.schemas.auth import (
     TokenOut,
     UserOut,
 )
-from app.services import auth_service, password_auth_service, session_service
+from app.services import (
+    auth_service,
+    password_auth_service,
+    session_service,
+    social_auth_service,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -136,6 +144,60 @@ async def dev_login(
         user = User(handle=body.handle, display_name=body.display_name)
         db.add(user)
         await db.commit()
+    return await _signed_in(db, request, response, user)
+
+
+# --- Google ve misafir (ADR 0016) --------------------------------------------------
+
+
+@router.get("/providers", response_model=AuthProvidersOut, dependencies=DEFAULT_LIMIT)
+async def providers(request: Request) -> AuthProvidersOut:
+    """Giriş ekranı hangi düğmeleri çalışır göstersin. Apple ve telefon henüz yok."""
+    settings = request.app.state.settings
+    return AuthProvidersOut(google_client_id=settings.google_client_id, apple=False, phone=False)
+
+
+@router.post("/google", response_model=TokenOut, dependencies=AUTH_LIMIT)
+async def google_sign_in(
+    request: Request, response: Response, body: GoogleSignInRequest, db: DB
+) -> TokenOut:
+    verifier: social_auth_service.GoogleVerifier | None = request.app.state.google_verifier
+    if verifier is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    try:
+        identity = await verifier.verify(body.credential)
+        user = await social_auth_service.sign_in_with_google(
+            db,
+            identity,
+            locale=body.locale,
+            declarations=body.age_confirmed and body.ai_disclosure_accepted,
+        )
+    except auth_service.AuthFailedError as exc:
+        raise _auth_failed() from exc
+    except social_auth_service.DeclarationsRequiredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="declarations_required"
+        ) from exc
+    except social_auth_service.EmailTakenError as exc:
+        # Hesap var ama Google o adresin sahibi değil: e-postayla girip sonra bağlamalı.
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="email_in_use") from exc
+    return await _signed_in(db, request, response, user)
+
+
+@router.post("/guest", response_model=TokenOut, dependencies=AUTH_LIMIT)
+async def guest_sign_in(
+    request: Request, response: Response, body: GuestSignInRequest, db: DB
+) -> TokenOut:
+    settings = request.app.state.settings
+    limiter = request.app.state.rate_limiter
+    key = f"guest:{client_key(request, per_ip=True)}"
+    if not await limiter.hit(key, settings.guest_signups_per_hour, 3600.0):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many requests",
+            headers={"Retry-After": "3600"},
+        )
+    user = await social_auth_service.create_guest(db, locale=body.locale)
     return await _signed_in(db, request, response, user)
 
 
