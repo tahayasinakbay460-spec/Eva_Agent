@@ -26,8 +26,16 @@ def ssl_context() -> ssl.SSLContext:
     return ssl.create_default_context(cafile=certifi.where())
 
 
+# Bağlantı kapanırken karşı tarafın "kapandı" cevabı en fazla bu kadar beklenir. Kütüphanenin
+# varsayılanı 10 sn: kullanıcı EVA'nın sözünü kesince TTS bağlantısı kapanırken bunu bekliyordu,
+# yavaş internette LiveKit 5 sn sonra sesi zorla kesiyor ve EVA o süre donuyordu ("speech not
+# done in time after interruption", 2026-11-25). Bu oturumların düzgün kapanmasına ihtiyacımız yok.
+WS_CLOSE_TIMEOUT_S = 0.5
+
+
 def ws_connect(url: str, **options: Any) -> connect:
     """``websockets`` bağlantısı, paylaşılan sertifika bağlamıyla (yalnızca ``wss://``)."""
+    options.setdefault("close_timeout", WS_CLOSE_TIMEOUT_S)
     return connect(url, ssl=ssl_context() if url.startswith("wss://") else None, **options)
 
 
