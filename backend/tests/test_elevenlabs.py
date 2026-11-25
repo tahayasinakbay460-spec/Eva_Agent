@@ -90,6 +90,24 @@ async def test_tts_streams_pcm_in_requested_format() -> None:
     assert [m["text"] for m in socket.sent[1:]] == ["Merhaba. ", "Nasılsın? ", ""]
 
 
+async def test_tts_starts_speaking_without_waiting_for_120_characters() -> None:
+    """ElevenLabs varsayılan olarak 120 karakter biriktirmeden ses üretmiyordu: ekranda yazı
+    çıkıyor, ses sonradan geliyordu. auto_mode varsayılan; istenirse eşik 50'ye indirilebilir."""
+    connect = FakeConnect()
+    _ = [c async for c in ElevenLabsTTSProvider(connect=connect).synthesize(_text(["Selam"]), REQUEST)]
+    assert "auto_mode=true" in connect.socket.url
+    assert connect.socket.sent[0]["generation_config"]["chunk_length_schedule"][0] == 120
+
+    connect = FakeConnect()
+    tts = ElevenLabsTTSProvider(connect=connect, first_chunk_chars=50, auto_mode=False)
+    _ = [c async for c in tts.synthesize(_text(["Selam"]), REQUEST)]
+    assert "auto_mode=false" in connect.socket.url
+    assert connect.socket.sent[0]["generation_config"]["chunk_length_schedule"][0] == 50
+
+    with pytest.raises(ValueError):
+        ElevenLabsTTSProvider(first_chunk_chars=10)
+
+
 async def test_tts_cancellation_stops_sending_text() -> None:
     connect = FakeConnect()
     tts = ElevenLabsTTSProvider(connect=connect)

@@ -52,6 +52,14 @@ AVATAR_ATTRIBUTE = "eva.avatar"
 
 log = logging.getLogger("eva.realtime")
 
+# Tur sonu ayarları (ölçüm 2026-11-25, `scripts/measure_call.py --speech`): modelin Türkçe eşiği
+# 0,255; tamamlanmış cümlelerimiz ("...biraz konuşalım mı?") 0,19-0,24 aldı, model "bitmedi" deyip
+# her turda en uzun bekleme olan 2,5 sn'yi bekliyordu. Gerçek konuşmada bitmiş cümleler 0,18-0,65.
+# Eşik 0,15; emin olamazsa en fazla 1,5 sn bekler. Lafı erken kesiyorsa eşik ya da süre artırılır.
+TURN_END_THRESHOLD_TR = 0.15
+TURN_END_MAX_WAIT_S = 1.5
+VAD_MIN_SILENCE_S = 0.4
+
 # EVA'nın sesi 24 kHz üretilir (avatar farklı hız isterse LiveKit çevirir).
 OUTPUT_SAMPLE_RATE = 24_000
 
@@ -141,7 +149,9 @@ server = AgentServer(
 
 def prewarm(proc: JobProcess) -> None:
     # Ses aktivitesi modeli (VAD) her görüşmede yeniden yüklenmesin (ısınma, §4.3).
-    proc.userdata["vad"] = silero.VAD.load()
+    # "Sustu" kararı için gereken sessizlik: varsayılan 0,55 sn. Asıl "sözü bitti mi" kararını
+    # tur sonu modeli verdiği için kısa tutulur; yazıya çevirme bu an başlar.
+    proc.userdata["vad"] = silero.VAD.load(min_silence_duration=VAD_MIN_SILENCE_S)
     # Sertifika deposu (~200 ms, olay döngüsünü bloklar) görüşme gelmeden yüklensin; olay
     # döngüsüne bağlı değildir. Sağlayıcı istemcileri (runtime) ise burada kurulmaz: ısınma,
     # görüşmenin olay döngüsünden farklı bir döngüde çalışır; burada kurulan nesneler görüşmede
@@ -218,7 +228,10 @@ async def entrypoint(ctx: JobContext) -> None:
             # bağlanması 1,5-1,9 sn sürüyor ve EVA'nın selamı onu bekliyordu, her turda da ağ
             # gidiş-dönüşü ekleniyordu (ölçüm 2026-11-25). Üretimde zaten bu sürüm seçiliyor;
             # geliştirme ile üretim artık aynı.
-            turn_detection=inference.TurnDetector(version="v1-mini"),
+            turn_detection=inference.TurnDetector(
+                version="v1-mini", unlikely_threshold={"tr": TURN_END_THRESHOLD_TR}
+            ),
+            endpointing={"min_delay": 0.3, "max_delay": TURN_END_MAX_WAIT_S},
             interruption={"enabled": True, "mode": "vad"},
             # Kullanıcının sözü yazıya dökülünce cevap, "bitti mi" kararı beklenmeden hazırlanmaya
             # başlar (ölçüm: tur sonu kararı 1,1-2,5 sn sürüyor). Kullanıcı devam ederse deneme

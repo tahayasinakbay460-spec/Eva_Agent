@@ -60,10 +60,21 @@ class ElevenLabsTTSProvider:
         stability: float = 0.5,
         similarity_boost: float = 0.75,
         speed: float = 1.0,
+        first_chunk_chars: int = 120,
+        auto_mode: bool = True,
         connect: Callable[..., Any] = ws_connect,
     ) -> None:
         self._model_id = model_id
         self._ws_base = ws_base
+        # ElevenLabs ilk sesi, biriken metin bu kadar karaktere ulaşınca üretir (varsayılan 120,
+        # izin verilen 50-500; elevenlabs.io/docs, 2026-11-25). LLM kelime kelime aktığı için
+        # ilk ses buna takılıyordu: yazı ekranda, ses sonradan. ``auto_mode`` bu kararı
+        # ElevenLabs'e bırakır. Ölçüm (``scripts/bench_voice.py``, 2026-11-25), kelime kelime
+        # akan metinde ilk ses: varsayılan 1,50 sn · 50 karakter 0,87 sn · auto_mode 0,54 sn.
+        if not 50 <= first_chunk_chars <= 500:
+            raise ValueError("first_chunk_chars must be between 50 and 500")
+        self._chunk_schedule = [first_chunk_chars, 160, 250, 290]
+        self._auto_mode = auto_mode
         self._voice_settings = {
             "stability": stability,
             "similarity_boost": similarity_boost,
@@ -81,10 +92,16 @@ class ElevenLabsTTSProvider:
             f"{self._ws_base}/v1/text-to-speech/{request.voice_id}/stream-input"
             f"?model_id={self._model_id}&output_format=pcm_{fmt.sample_rate}"
             f"&language_code={request.language}&inactivity_timeout=60"
+            f"&auto_mode={'true' if self._auto_mode else 'false'}"
         )
+        first = {
+            "text": " ",
+            "voice_settings": self._voice_settings,
+            "generation_config": {"chunk_length_schedule": self._chunk_schedule},
+        }
         try:
             async with self._connect(url, additional_headers={"xi-api-key": _api_key()}) as ws:
-                await ws.send(json.dumps({"text": " ", "voice_settings": self._voice_settings}))
+                await ws.send(json.dumps(first))
                 sender = asyncio.create_task(_send_text(ws, text))
                 try:
                     async for raw in ws:
