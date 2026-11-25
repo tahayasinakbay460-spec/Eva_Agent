@@ -140,6 +140,48 @@ async def test_prefetch_error_surfaces_in_the_opening_turn() -> None:
                 pass
 
 
+class FlakyLLM:
+    """İlk çağrıda hata verir (bir anlık ağ kopması), sonrakilerde cevap verir."""
+
+    name = "flaky"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def stream(self, request: LLMRequest) -> AsyncIterator[LLMEvent]:
+        self.calls += 1
+        if self.calls == 1:
+            raise ProviderError("blip", retryable=False)
+        yield TextDelta("Selam!")
+        yield StreamEnd(stop_reason="end_turn", input_tokens=1, output_tokens=1)
+
+
+async def test_failed_prefetch_is_asked_again_instead_of_dropping_the_call() -> None:
+    """Önceden hazırlanan selam düştüyse görüşme kapanmaz: selam o an yeniden istenir
+    (2026-11-25: kullanıcının görüşmesi açılır açılmaz kapanıyordu)."""
+    provider = FlakyLLM()
+    prepare = Recorder()
+    eva_llm = EvaLLM(provider, prepare)
+    eva_llm.prefetch_opening()
+    text = await _say(eva_llm, llm.ChatContext.empty())
+    assert text == "Selam!"
+    assert provider.calls == 2 and prepare.calls == [(None, None), (None, None)]
+
+
+def test_error_kind_names_the_chain_without_messages() -> None:
+    from eva_realtime.agent import _error_kind
+
+    try:
+        try:
+            raise ProviderError("gizli içerik", retryable=True)
+        except ProviderError as exc:
+            raise APIConnectionError("tts connection error") from exc
+    except APIConnectionError as outer:
+        kind = _error_kind(outer)
+    assert kind == "APIConnectionError<ProviderError"
+    assert "gizli" not in kind
+
+
 async def test_unused_opening_is_cancelled_on_shutdown() -> None:
     provider = GatedLLM()
     eva_llm = EvaLLM(provider, Recorder())

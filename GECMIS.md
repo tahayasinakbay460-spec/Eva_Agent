@@ -37,6 +37,25 @@ gelmedi). Ajan sunucuda (LiveKit'e yakın) çalışınca bu birkaç yüz ms'ye i
 ajanı görüşme açılırken API'den çağırmak (tarayıcının bağlanmasını beklemeden, ~1-2 sn); çift ajan
 riski yüzünden önce koruma yazılacak.
 
+**Aynı gün, gerçek sağlayıcılarla test (sahibin "her şeyiyle test et" isteği):**
+- Araçlar: `backend/scripts/bench_voice.py` (her sağlayıcı ayrı ayrı) ve
+  `realtime/scripts/measure_call.py --speech scripts/speech_tr.pcm` (gerçek bir cümle konuşup
+  sustuktan sonra cevabın ilk sesine kadar ölçer).
+- "Yazı geliyor, ses sonra": ElevenLabs ilk sesi 120 karakter biriktirmeden üretmiyordu;
+  `auto_mode` ile ilk ses 1,50 → 0,54 sn.
+- Tur sonu modeli tamamlanmış cümlelere 0,19-0,24 verip her turda 2,5 sn bekliyordu; Türkçe eşik
+  0,15, en uzun bekleme 1,5 sn → bekleme 0,3 sn.
+- "Görüşme bir anda kapandı": ajan tek bir hatada (ör. internet bir an koptu) görüşmeyi
+  kapatıyordu; artık o cevap atlanıyor (LiveKit art arda 3 hatada kapatır). Önceden hazırlanan
+  selam düşerse yeniden isteniyor. Hata türü loga yazılıyor.
+- Söz kesince 5 sn donma: ses bağlantısı kapanırken 10 sn bekleniyordu → 0,5 sn.
+- OpenAI ara sıra ilk kelimeyi 12-14 sn geciktiriyor (bugün 3 kez): 2,5 sn'de gelmezse yedek
+  istek gidiyor, önce cevap veren kullanılıyor (`HedgedLLM`); en kötü tur 14,7 → 4,3 sn.
+- Sonuç (sustuktan sonra cevabın ilk sesi): 3,65 → **3,3-3,4 sn**; kalan: OpenAI yazıya çevirme
+  1,0-1,2 sn + OpenAI ilk kelime ~1,1 sn + ElevenLabs 0,4 sn. Sıradaki: daha hızlı Türkçe STT
+  testi, ajanı sunucuya taşımak. Laptop pildeyken işlemci yavaşlıyor (40 yıl hafıza hız testi
+  p95 281 ms ile kaldı; kod değişmedi, şarjda tekrar denenecek).
+
 **Ses-görüntü senkronu (kendi yüz modelimiz için):** ajan görüntülü görüşmede sesi odaya basmaz;
 sesi yüz sunucusuna yollar, yüz sunucusu aynı saatle hem görüntüyü hem sesi yayınlar
 (`face_server` → LiveKit `AvatarRunner`/`AVSynchronizer`). Yeni modelin tek şartı: ses parçasından

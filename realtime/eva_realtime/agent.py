@@ -43,7 +43,7 @@ from app.services.chat_service import ChatService
 from app.services.voice_service import CallTurns, EndReason, TurnTimings
 from app.storage.encrypted import EncryptedStore
 from app.storage.factory import build_encrypted_store
-from eva_realtime.adapters import EvaLLM, EvaSTT, EvaTTS
+from eva_realtime.adapters import EvaLLM, EvaSTT, EvaTTS, HedgedLLM
 from eva_realtime.avatar import mint_avatar_token, room_avatar_output
 
 # Ajanın odadaki katılımcı özellikleri (tarayıcı okur). İçerik taşımazlar, yalnızca işaret.
@@ -59,6 +59,8 @@ log = logging.getLogger("eva.realtime")
 TURN_END_THRESHOLD_TR = 0.15
 TURN_END_MAX_WAIT_S = 1.5
 VAD_MIN_SILENCE_S = 0.4
+# OpenAI'nin ilk kelimesi bu kadar gecikirse yedek istek gönderilir (bkz. HedgedLLM).
+LLM_BACKUP_AFTER_S = 2.5
 
 # EVA'nın sesi 24 kHz üretilir (avatar farklı hız isterse LiveKit çevirir).
 OUTPUT_SAMPLE_RATE = 24_000
@@ -216,7 +218,7 @@ async def entrypoint(ctx: JobContext) -> None:
         return request
 
     eva_stt = EvaSTT(stt_provider)
-    eva_llm = EvaLLM(llm_provider, prepare)
+    eva_llm = EvaLLM(HedgedLLM(llm_provider, after_s=LLM_BACKUP_AFTER_S), prepare)
     session: AgentSession[None] = AgentSession(
         vad=ctx.proc.userdata["vad"],
         stt=eva_stt,
@@ -300,9 +302,23 @@ async def entrypoint(ctx: JobContext) -> None:
 
     @session.on("error")
     def _on_error(ev: Any) -> None:
-        if not getattr(ev.error, "recoverable", True):
-            log.warning("realtime session error", extra={"source": type(ev.source).__name__})
-            finish("error")
+        # Tek bir hatada görüşme KAPATILMAZ: o cevap atlanır, kullanıcı tekrar konuşabilir.
+        # Önceden ilk hatada kapatıyorduk; internet bir an kopunca (ElevenLabs "WinError 64")
+        # ya da OpenAI bir kez hata verince görüşme "bir anda kapanıyordu" (2026-11-25).
+        # LiveKit art arda 3 hatada oturumu kendisi kapatır; sebebi "close" olayında yazılır.
+        log.warning(
+            "realtime component error",
+            extra={
+                "source": type(ev.source).__name__,
+                "error": _error_kind(ev.error),
+                "recoverable": getattr(ev.error, "recoverable", None),
+            },
+        )
+
+    @session.on("close")
+    def _on_close(ev: Any) -> None:
+        if ev.error is not None:
+            end_reason[0] = "error"
 
     async def on_shutdown() -> None:
         if pending:
@@ -382,6 +398,17 @@ async def entrypoint(ctx: JobContext) -> None:
     guard = asyncio.create_task(max_duration_guard())
     ctx.add_shutdown_callback(lambda: _cancel(guard))
     session.generate_reply()  # açılış selamı (önceden üretilmeye başlandı)
+
+
+def _error_kind(error: Any) -> str:
+    """Hatanın türü ve sebep zinciri (ör. "LLMError<APIConnectionError<ProviderError>").
+    Yalnızca sınıf adları; mesaj içerik taşıyabileceği için yazılmaz (§2.6)."""
+    names = [type(error).__name__]
+    inner = getattr(error, "error", None) or error.__cause__
+    while inner is not None and len(names) < 5:
+        names.append(type(inner).__name__)
+        inner = inner.__cause__
+    return "<".join(names)
 
 
 async def _drop_room(ctx: JobContext) -> None:

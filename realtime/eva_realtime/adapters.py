@@ -10,6 +10,7 @@ iptal edilir (``CancelledError``); sağlayıcı çağrıları da onunla birlikte
 """
 
 import asyncio
+import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Never
@@ -43,6 +44,8 @@ from app.providers.base import (
     TTSProvider,
     TTSRequest,
 )
+
+log = logging.getLogger("eva.realtime")
 
 # Sağlayıcı hatasını LiveKit'in tekrar deneme mantığının anladığı hataya çevirir.
 # LiveKit ilk parça gönderildikten sonra asla tekrar denemez (kullanıcı aynı şeyi iki kez duymaz).
@@ -187,6 +190,76 @@ class EvaSTTStream(stt.RecognizeStream):
 PrepareReply = Callable[[str | None, str | None], Awaitable[LLMRequest]]
 
 
+class HedgedLLM:
+    """İlk kelime geç kalırsa aynı isteği bir kez daha gönderir, önce cevap vereni kullanır.
+
+    Ölçüm (2026-11-25): OpenAI'nin ilk kelimesi normalde 0,7-1,6 sn; ama ara sıra 12-14 sn
+    (aynı gün üç kez). Kullanıcı o turda 14 sn sessizlik duyuyordu. ``after_s`` içinde ilk kelime
+    gelmezse ikinci istek açılır; kazanan seçilince diğeri iptal edilir. Bedeli, nadir olan bu
+    turlarda giriş token'larının iki kez ödenmesi.
+    """
+
+    def __init__(self, inner: LLMProvider, *, after_s: float) -> None:
+        self._inner = inner
+        self._after_s = after_s
+        self.name = inner.name
+
+    async def stream(self, request: LLMRequest) -> AsyncIterator[LLMEvent]:
+        tasks: list[asyncio.Task[None]] = []
+        queues: list[asyncio.Queue[LLMEvent | BaseException | None]] = []
+
+        def start() -> int:
+            queue: asyncio.Queue[LLMEvent | BaseException | None] = asyncio.Queue()
+
+            async def pump() -> None:
+                try:
+                    async for event in self._inner.stream(request):
+                        queue.put_nowait(event)
+                except asyncio.CancelledError:
+                    raise
+                except BaseException as exc:
+                    queue.put_nowait(exc)
+                finally:
+                    queue.put_nowait(None)
+
+            tasks.append(asyncio.create_task(pump()))
+            queues.append(queue)
+            return len(queues) - 1
+
+        def failed(item: object) -> bool:
+            return item is None or isinstance(item, BaseException)
+
+        try:
+            start()
+            gets = {0: asyncio.ensure_future(queues[0].get())}
+            done, _ = await asyncio.wait(gets.values(), timeout=self._after_s)
+            if not done:
+                log.info("llm first token late, sending a backup request")
+                backup = start()
+                gets[backup] = asyncio.ensure_future(queues[backup].get())
+            chosen, first = -1, None
+            while gets:
+                done, _ = await asyncio.wait(gets.values(), return_when=asyncio.FIRST_COMPLETED)
+                index = next(i for i, g in gets.items() if g in done)
+                first = gets.pop(index).result()
+                chosen = index
+                # Hata veren istek, diğeri hâlâ sürüyorsa kazanan sayılmaz.
+                if not failed(first) or not gets:
+                    break
+            for index, get in gets.items():
+                get.cancel()
+                tasks[index].cancel()
+            item = first
+            while item is not None:
+                if isinstance(item, BaseException):
+                    raise item
+                yield item
+                item = await queues[chosen].get()
+        finally:
+            for task in tasks:
+                task.cancel()
+
+
 class OpeningPrefetch:
     """Görüşmenin açılış selamı, odaya bağlanmayı ve avatarın açılmasını beklemeden üretilmeye
     başlar (bağlantı ~2-3 sn, LLM ilk kelime ~1-4 sn; ikisi üst üste biner). Gelen parçalar
@@ -294,15 +367,31 @@ class EvaLLMStream(llm.LLMStream):
 
     def _events(self, item_id: str | None, text: str | None) -> AsyncIterator[LLMEvent]:
         opening = self._owner.take_opening() if text is None else None
-        if opening is not None:
-            return opening.events()
 
         async def fresh() -> AsyncIterator[LLMEvent]:
             request = await self._owner._prepare(item_id, text)
             async for event in self._owner._provider.stream(request):
                 yield event
 
-        return fresh()
+        if opening is None:
+            return fresh()
+
+        async def prefetched() -> AsyncIterator[LLMEvent]:
+            # Önceden hazırlanan selam, kullanıcıya tek kelime gitmeden düştüyse (ör. bir anlık
+            # ağ hatası) selam şimdi yeniden istenir; görüşme bunun yüzünden kapanmaz.
+            sent = False
+            try:
+                async for event in opening.events():
+                    sent = True
+                    yield event
+            except Exception:
+                if sent:
+                    raise
+                log.warning("prefetched opening failed, asking again")
+                async for event in fresh():
+                    yield event
+
+        return prefetched()
 
     async def _run(self) -> None:
         item_id, text = last_user_turn(self._chat_ctx)
