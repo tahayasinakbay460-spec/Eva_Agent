@@ -52,7 +52,14 @@ dönen bir ışık küresi (yazarken ve EVA cevap verirken hızlanır; hareket a
 - Diğer sayfalar yeni renkleri ve fontu otomatik aldı; düzenleri henüz elden geçmedi.
 - Tarayıcıda masaüstü, telefon (390 px) ve açık temada bakıldı; build, tip kontrolü, lint temiz.
 
-**Sırada:** sahibin arayüz yorumu → diğer sayfalar (anılar, görüşme, keşfet, profil); Docker +
+**Yeni giriş ekranı (ADR 0016; sahip: "passkey'i kimse anlamaz"):** Google, Apple ve telefon
+(bu ikisi "yakında"), e-posta ve "Misafir olarak dene". Tek onay kutusu (18+ ve yapay zekâ).
+Google token'ı Google'ın kütüphanesiyle doğrulanıyor; başkasının e-postasıyla açılmış Google hesabı
+mevcut hesaba giremiyor (testli). Misafir: IP başına saatte 5 hesap, görüntülü görüşme yok.
+Google'ı açmak için: Google Cloud'da OAuth istemci kimliği -> backend/.env EVA_GOOGLE_CLIENT_ID.
+
+**Sırada:** ilk açılışta "Dijital Miras" vitrini (avatar seç, tanıtım, girişten sonra 1 dk canlı);
+misafir -> Google bağlama; sahibin arayüz yorumu → diğer sayfalar (anılar, görüşme, keşfet, profil); Docker +
 Postgres gecikme ölçümü + yüz modeli denemeleri; embedding Türkçe testi (adım 2).
 
 ---
