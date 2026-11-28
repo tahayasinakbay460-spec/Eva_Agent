@@ -337,8 +337,16 @@ async def delete_file(
     await db.commit()
 
 
-async def submit(db: AsyncSession, user: User, enrollment: BiometricEnrollment) -> None:
-    """Örnekler + rıza videosu tamamsa incelemeye gönderir ve değiştirilemez rıza kaydını yazar."""
+async def submit(
+    db: AsyncSession,
+    user: User,
+    enrollment: BiometricEnrollment,
+    settings: Settings | None = None,
+) -> None:
+    """Örnekler + rıza videosu tamamsa incelemeye gönderir ve değiştirilemez rıza kaydını yazar.
+
+    ``skip_biometric_review`` açıksa (yalnızca dev, geçici) inceleme beklenmez: kayıt hemen
+    onaylanır, denetim kaydında "kendi onayı" olarak görünür."""
     if enrollment.status != "collecting":
         raise BiometricError("enrollment_not_collecting")
     files = await _files(db, enrollment.id)
@@ -386,6 +394,8 @@ async def submit(db: AsyncSession, user: User, enrollment: BiometricEnrollment) 
         meta={"kind": kind, "samples": len(samples)},
     )
     await db.commit()
+    if settings is not None and settings.is_dev and settings.skip_biometric_review:
+        await approve(db, settings, user, enrollment)
 
 
 async def revoke(db: AsyncSession, user: User, enrollment: BiometricEnrollment) -> None:

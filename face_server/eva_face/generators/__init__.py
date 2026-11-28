@@ -2,7 +2,8 @@
 
 Model ile LiveKit tesisatı ayrıdır. Model yalnızca ``FaceModel`` / ``FaceStream`` arayüzünü
 uygular (sayılar girer, kareler çıkar); odaya bağlanma, ses-görüntü eşleme ve söz kesme
-``eva_face.video`` içindedir. Yeni bir model (ör. FlashHead) eklemek = bu arayüzü uygulamak.
+``eva_face.video`` içindedir. Yeni bir model eklemek = bu arayüzü uygulamak. Modeller:
+``mock`` (GPU istemez), ``avtr1``, ``ditto``, ``flashhead`` (``FACE_GENERATOR`` ile seçilir).
 """
 
 import os
@@ -75,4 +76,12 @@ def load_model(name: str, *, isolate: bool | None = None) -> FaceModel:
         from eva_face.generators.flashhead import FlashHeadFaceModel
 
         return FlashHeadFaceModel.from_env()
+    if name == "avtr1":
+        from eva_face.generators.avtr1 import AVTR1FaceModel
+
+        return AVTR1FaceModel.from_env()
+    if name == "ditto":
+        from eva_face.generators.ditto import DittoFaceModel
+
+        return DittoFaceModel.from_env()
     raise ValueError(f"unknown face generator {name!r}")

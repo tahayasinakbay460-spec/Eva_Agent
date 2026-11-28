@@ -41,6 +41,10 @@ class Settings:
     # ".livekit.cloud" = o alanın tüm alt adresleri). Boşsa kısıt yok (yerel geliştirme).
     # Anahtar sızsa bile sunucu başka yere bağlandırılamasın diye üretimde doldurulmalı.
     allowed_livekit_hosts: tuple[str, ...] = ()
+    # Ses motoru (ses klonu + metinden ses): "" kapalı, "mock" ya da "voxcpm2" (GPU).
+    voice_engine: str = ""
+    # Ses kayıtlarının (referans) durduğu klasör; kalıcı diskte olmalı (pod yeniden başlarsa).
+    voice_dir: str = "/workspace/eva_voices"
 
 
 def gpu_ids() -> list[str]:
@@ -71,4 +75,6 @@ def load_settings() -> Settings:
         generator=os.environ.get("FACE_GENERATOR", "mock"),
         max_sessions=int(os.environ.get("FACE_MAX_SESSIONS", str(per_gpu * gpus))),
         allowed_livekit_hosts=tuple(h.strip().lower() for h in hosts.split(",") if h.strip()),
+        voice_engine=os.environ.get("FACE_VOICE", ""),
+        voice_dir=os.environ.get("FACE_VOICE_DIR", "/workspace/eva_voices"),
     )

@@ -41,6 +41,11 @@ tts:
   preview: { provider: mock }
 voice_enrollment:
   default: { provider: mock }
+# Kendi ses sunucumuz (yüz sunucusuyla aynı GPU, face_server/ FACE_VOICE=voxcpm2; sahibin kararı
+# 2026-11-28: ses de kendi modelimiz, ElevenLabs yedek). Üç ayar birlikte değişir (kullanıcının
+# sesi hangi sağlayıcıyla kaydedildiyse o konuşturur, yoksa "voice_provider_mismatch"):
+#   tts.realtime / tts.preview -> { provider: eva_voice, api_url: "http://<gpu>:8100" }
+#   voice_enrollment.default   -> { provider: eva_voice, api_url: "http://<gpu>:8100" }
 # Avatar (görüntülü görüşme).
 # Seçilen: kendi yüz sunucumuz (face_server/, ADR 0014; sahibin kararı 2026-11-28: dış yüz
 # platformu yok). Tek fotoğraftan çalışır; FACE_SERVER_API_KEY iki tarafta aynı:

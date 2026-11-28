@@ -201,10 +201,12 @@ async def delete_file(
     dependencies=[biometric_limit],
     responses=ERROR_RESPONSES,
 )
-async def submit(enrollment_id: uuid.UUID, user: SteppedUpUser, db: DB) -> EnrollmentOut:
+async def submit(
+    request: Request, enrollment_id: uuid.UUID, user: SteppedUpUser, db: DB
+) -> EnrollmentOut:
     enrollment = await _owned(db, user, enrollment_id)
     try:
-        await biometric_service.submit(db, user, enrollment)
+        await biometric_service.submit(db, user, enrollment, request.app.state.settings)
     except biometric_service.BiometricError as exc:
         raise _raise(exc) from exc
     return await enrollment_out(db, enrollment, user)

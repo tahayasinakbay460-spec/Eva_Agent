@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# GPU makinesinde (RunPod, Ubuntu + CUDA 12.x) yüz + ses sunucusunu kurar.
+# Kullanım:  bash face_server/gpu/setup.sh [avtr1|ditto|all]   (varsayılan: all)
+#
+# Her model kendi Python ortamında (bağımlılıkları çakışıyor); ikisine de face_server ve
+# VoxCPM2 (ses) kurulur. Her şey /workspace altında: pod durdurulup açılınca kalır.
+# HF_TOKEN ortamda varsa Hugging Face'e onunla girilir (AVTR-1 indirmesi giriş istiyor).
+set -euo pipefail
+
+WHICH="${1:-all}"
+W=/workspace
+EVA="$W/EVA"
+export DEBIAN_FRONTEND=noninteractive
+
+echo "== sistem paketleri"
+apt-get update -qq
+apt-get install -y -qq git git-lfs ffmpeg curl >/dev/null
+git lfs install --skip-repo >/dev/null
+command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+if [ -n "${HF_TOKEN:-}" ]; then
+  uv tool install -q "huggingface_hub[cli]" >/dev/null 2>&1 || true
+  hf auth login --token "$HF_TOKEN" >/dev/null 2>&1 || true
+fi
+
+setup_avtr1() {
+  echo "== AVTR-1 (pixi ortamı, Python 3.12, TensorRT 10)"
+  [ -d "$W/avtr-1" ] || git clone -q https://github.com/avaturn-live/avtr-1.git "$W/avtr-1"
+  command -v pixi >/dev/null || curl -fsSL https://pixi.sh/install.sh | sh
+  export PATH="$HOME/.pixi/bin:$PATH"
+  cd "$W/avtr-1"
+  export AVTR1_LOCAL_STORAGE="$W/avtr1_storage"
+  pixi install
+  pixi run download
+  # TensorRT motorları bu GPU'ya özel derlenir (birkaç dakika sürer).
+  pixi run build-trt-engines-avtr1
+  pixi run build-trt-engines-renderer
+  pixi run build-trt-engines-hubert
+  pixi run python -m pip install -q -e "$EVA/face_server" voxcpm
+  cd "$W"
+}
+
+setup_ditto() {
+  echo "== Ditto (venv, Python 3.10, TensorRT 8.6.1)"
+  [ -d "$W/ditto-talkinghead" ] || git clone -q https://github.com/antgroup/ditto-talkinghead.git "$W/ditto-talkinghead"
+  cd "$W/ditto-talkinghead"
+  [ -d checkpoints ] || git clone -q https://huggingface.co/digital-avatar/ditto-talkinghead checkpoints
+  [ -d .venv ] || uv venv -q --python 3.10 .venv
+  # shellcheck disable=SC1091
+  . .venv/bin/activate
+  uv pip install -q torch==2.5.1 torchvision==0.20.1 torchaudio==2.5.1 \
+    --index-url https://download.pytorch.org/whl/cu121
+  uv pip install -q tensorrt==8.6.1 librosa tqdm filetype imageio opencv_python_headless \
+    scikit-image cython cuda-python imageio-ffmpeg colored polygraphy "numpy==2.0.1" \
+    onnxruntime-gpu
+  uv pip install -q -e "$EVA/face_server" voxcpm
+  deactivate
+  cd "$W"
+}
+
+case "$WHICH" in
+  avtr1) setup_avtr1 ;;
+  ditto) setup_ditto ;;
+  all) setup_avtr1; setup_ditto ;;
+  *) echo "kullanım: setup.sh [avtr1|ditto|all]"; exit 2 ;;
+esac
+mkdir -p "$W/eva_voices" && chmod 700 "$W/eva_voices"
+echo "== kurulum bitti. Başlatmak için: bash $EVA/face_server/gpu/run.sh avtr1   (ya da ditto)"

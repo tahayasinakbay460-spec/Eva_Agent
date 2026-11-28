@@ -109,6 +109,7 @@ async def test_status_needs_key(client: httpx.AsyncClient) -> None:
         "capacity": 2,
         "bench_fps": None,
         "realtime": None,
+        "voice": None,
     }
 
 

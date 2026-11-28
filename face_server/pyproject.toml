@@ -50,7 +50,12 @@ python_version = "3.10"
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["eva_face.generators.flashhead"]
+module = [
+    "eva_face.generators.flashhead",
+    "eva_face.generators.avtr1",
+    "eva_face.generators.ditto",
+    "eva_face.voice_engine",
+]
 disable_error_code = ["import-not-found", "import-untyped"]
 
 [tool.pytest.ini_options]

@@ -1,0 +1,258 @@
+"""Ses klonu ve metinden ses (yüz sunucusuyla aynı GPU, aynı anahtar).
+
+- ``POST /voices``: çok parçalı ``sample`` (kullanıcının rızalı ses kaydı; webm/wav/mp3/ogg).
+  16 kHz mono WAV'a çevrilip ``FACE_VOICE_DIR`` altına yazılır (0600). Cevap ``voice_id``.
+  Model kaydı her cümlede "örnek" olarak kullanır; önceden eğitim yoktur.
+- ``DELETE /voices/{id}``: kaydı siler (rıza geri alınınca). Bilinmeyen id de 204 (idempotent).
+- ``POST /tts``: ``{"text", "voice_id", "sample_rate"}``; cevap akışlı ham PCM (s16le, mono).
+  ``voice_id`` ``design:<tarif>`` ise klon yerine tariften ses üretilir (ör. EVA'nın stok sesi:
+  ``design:genç, sıcak bir kadın sesi``).
+
+Kayıtlar biyometrik veridir: loglanmaz, yalnızca bu klasörde durur, silinince gider. Bağlantı
+koparsa (söz kesme) üretim bir sonraki parçada durur.
+"""
+
+import asyncio
+import contextlib
+import hashlib
+import io
+import logging
+import os
+import re
+import secrets
+import subprocess
+import threading
+import wave
+from collections.abc import AsyncIterator, Callable, Iterator
+from pathlib import Path
+from typing import Annotated, Protocol
+
+import numpy as np
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+log = logging.getLogger("eva_face.voice")
+
+VOICE_ID = re.compile(r"^v_[A-Za-z0-9_-]{16,64}$")
+DESIGN_PREFIX = "design:"
+REFERENCE_RATE = 16_000
+MAX_SAMPLE_BYTES = 10 * 1024 * 1024
+MAX_REFERENCE_S = 30  # model 5-30 sn öneriyor; fazlası kesilir
+MIN_REFERENCE_S = 3
+
+
+class VoiceEngine(Protocol):
+    name: str
+    sample_rate: int
+
+    def stream(
+        self, text: str, reference_path: str | None, cancelled: Callable[[], bool]
+    ) -> Iterator[np.ndarray]: ...
+
+    def resample(self, audio: np.ndarray, rate: int) -> np.ndarray: ...
+
+
+class MockVoiceEngine:
+    """GPU istemez: her harf için kısa bir ton (testler ve tesisat denemesi)."""
+
+    name = "mock"
+    sample_rate = 16_000
+
+    def stream(
+        self, text: str, reference_path: str | None, cancelled: Callable[[], bool]
+    ) -> Iterator[np.ndarray]:
+        t = np.arange(int(self.sample_rate * 0.02)) / self.sample_rate
+        tone = (0.2 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+        for _ in text.strip():
+            if cancelled():
+                return
+            yield tone
+
+    def resample(self, audio: np.ndarray, rate: int) -> np.ndarray:
+        if rate == self.sample_rate:
+            return audio
+        n = int(len(audio) * rate / self.sample_rate)
+        out: np.ndarray = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio)
+        return out.astype(np.float32)
+
+
+def load_engine(name: str) -> VoiceEngine:
+    if name == "mock":
+        return MockVoiceEngine()
+    if name == "voxcpm2":
+        from eva_face.voice_engine import VoxCPMEngine
+
+        return VoxCPMEngine()
+    raise ValueError(f"unknown voice engine {name!r}")
+
+
+def _to_wav16k(data: bytes) -> bytes:
+    """Kaydı 16 kHz mono WAV'a çevirir (ffmpeg; tarayıcı kaydı genelde webm/opus)."""
+    try:
+        result = subprocess.run(  # noqa: S603 - sabit argümanlar, girdi stdin'den
+            [  # noqa: S607
+                "ffmpeg",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-i",
+                "pipe:0",
+                "-t",
+                str(MAX_REFERENCE_S),
+                "-ac",
+                "1",
+                "-ar",
+                str(REFERENCE_RATE),
+                "-f",
+                "wav",
+                "pipe:1",
+            ],
+            input=data,
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise HTTPException(500, "audio_decoder_unavailable") from exc
+    if result.returncode != 0 or not result.stdout:
+        raise HTTPException(415, "unsupported_audio")
+    return result.stdout
+
+
+def _wav_seconds(wav: bytes) -> float:
+    try:
+        with wave.open(io.BytesIO(wav)) as w:
+            frames: int = w.getnframes()
+            rate: int = w.getframerate()
+            return frames / float(rate)
+    except (wave.Error, EOFError) as exc:
+        raise HTTPException(415, "unsupported_audio") from exc
+
+
+class VoiceStore:
+    def __init__(self, root: Path, decode: Callable[[bytes], bytes] = _to_wav16k) -> None:
+        self.root = root
+        self.root.mkdir(parents=True, exist_ok=True)
+        with contextlib.suppress(OSError):
+            os.chmod(self.root, 0o700)
+        self._decode = decode
+
+    def path(self, voice_id: str) -> Path | None:
+        if not VOICE_ID.match(voice_id):
+            return None
+        p = self.root / f"{voice_id}.wav"
+        return p if p.is_file() else None
+
+    def add(self, data: bytes) -> str:
+        wav = self._decode(data)
+        if _wav_seconds(wav) < MIN_REFERENCE_S:
+            raise HTTPException(422, "sample_too_short")
+        # Aynı kayıt aynı id'yi almasın (tahmin edilemez id); içerik özeti yalnızca ek tuz.
+        digest = hashlib.sha256(wav).hexdigest()[:8]
+        voice_id = f"v_{secrets.token_urlsafe(18)}{digest}"
+        target = self.root / f"{voice_id}.wav"
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(wav)
+        return voice_id
+
+    def delete(self, voice_id: str) -> None:
+        p = self.path(voice_id)
+        if p is not None:
+            p.unlink(missing_ok=True)
+
+
+class TTSBody(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    voice_id: str = Field(min_length=1, max_length=300)
+    sample_rate: int = Field(default=16_000, ge=8_000, le=48_000)
+
+
+class VoiceCreated(BaseModel):
+    voice_id: str
+
+
+def _pcm16(audio: np.ndarray) -> bytes:
+    pcm: np.ndarray = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2")
+    return pcm.tobytes()
+
+
+def voice_router(
+    require_key: Callable[..., None], store: VoiceStore, engine: Callable[[], VoiceEngine]
+) -> APIRouter:
+    """``engine``: açılışta (lifespan) yüklenen motoru veren işlev."""
+    router = APIRouter(dependencies=[Depends(require_key)])
+
+    @router.post("/voices", status_code=201)
+    async def add_voice(sample: Annotated[UploadFile, File()]) -> VoiceCreated:
+        data = await sample.read(MAX_SAMPLE_BYTES + 1)
+        if len(data) > MAX_SAMPLE_BYTES:
+            raise HTTPException(413, "sample_too_large")
+        voice_id = await asyncio.to_thread(store.add, data)
+        return VoiceCreated(voice_id=voice_id)
+
+    @router.delete("/voices/{voice_id}", status_code=204)
+    async def delete_voice(voice_id: str) -> Response:
+        await asyncio.to_thread(store.delete, voice_id)
+        return Response(status_code=204)
+
+    @router.post("/tts")
+    async def tts(body: TTSBody) -> StreamingResponse:
+        text = body.text.strip()
+        reference: str | None = None
+        if body.voice_id.startswith(DESIGN_PREFIX):
+            design = body.voice_id[len(DESIGN_PREFIX) :].strip()
+            if design:
+                text = f"({design}){text}"  # VoxCPM2'nin "ses tasarımı" biçimi
+        else:
+            path = store.path(body.voice_id)
+            if path is None:
+                raise HTTPException(404, "voice_not_found")
+            reference = str(path)
+        if not text:
+            raise HTTPException(422, "empty_text")
+        return StreamingResponse(
+            _stream_pcm(engine(), text, reference, body.sample_rate),
+            media_type="application/octet-stream",
+            headers={"X-Sample-Rate": str(body.sample_rate)},
+        )
+
+    return router
+
+
+async def _stream_pcm(
+    engine: VoiceEngine, text: str, reference: str | None, rate: int
+) -> AsyncIterator[bytes]:
+    """Model ayrı iş parçacığında üretir; parçalar geldikçe gönderilir. İstemci giderse
+    (söz kesme) iş parçacığı bir sonraki parçada durur."""
+    loop = asyncio.get_running_loop()
+    out: asyncio.Queue[bytes | BaseException | None] = asyncio.Queue()
+    stop = threading.Event()
+
+    def produce() -> None:
+        try:
+            for chunk in engine.stream(text, reference, stop.is_set):
+                if stop.is_set():
+                    break
+                data = _pcm16(engine.resample(chunk, rate))
+                loop.call_soon_threadsafe(out.put_nowait, data)
+        except Exception as exc:  # model hatası: istemciye bağlantı kesilerek bildirilir
+            log.warning("tts generation failed: %s", type(exc).__name__)
+            loop.call_soon_threadsafe(out.put_nowait, exc)
+            return
+        loop.call_soon_threadsafe(out.put_nowait, None)
+
+    worker = loop.run_in_executor(None, produce)
+    try:
+        while True:
+            item = await out.get()
+            if item is None:
+                break
+            if isinstance(item, BaseException):
+                raise RuntimeError("tts generation failed") from item
+            yield item
+    finally:
+        stop.set()
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(asyncio.shield(worker), timeout=30)

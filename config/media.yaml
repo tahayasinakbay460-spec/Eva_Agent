@@ -33,6 +33,8 @@ voices:
     name: EVA
     mock: eva-mock
     elevenlabs: "cgSgspJ2msm6clMCkdW9"   # Jessica
+    # Kendi ses sunucumuz (VoxCPM2): kayıt gerekmez, ses tariften üretilir ("ses tasarımı").
+    eva_voice: "design:A young adult woman, warm, friendly and expressive voice"
   sarah:   { name: Sarah,   mock: sarah-mock,   elevenlabs: "EXAVITQu4vr4xnSDxMaL" }
   laura:   { name: Laura,   mock: laura-mock,   elevenlabs: "FGY2WhTYpPnrIDTdsKH5" }
   lily:    { name: Lily,    mock: lily-mock,    elevenlabs: "pFZP5JQG7iQjIQuC4Bku" }

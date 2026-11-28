@@ -104,7 +104,8 @@ eva/
 │   │   ├── providers/       # sağlayıcı sınırı: base (9 arayüz), mock, registry; gerçek adaptörler:
 │   │   │                    # openai_llm, openai_stt, elevenlabs (TTS + ses klonu),
 │   │   │                    # dev_mailbox, brevo (e-posta), mock_payment (ödeme, ADR 0013),
-│   │   │                    # eva_face (kendi yüz sunucumuz, ADR 0014)
+│   │   │                    # eva_face (kendi yüz sunucumuz, ADR 0014), eva_voice (kendi ses
+│   │   │                    # sunucumuz: aynı GPU'da VoxCPM2; TTS + ses klonu, design:<tarif> stok ses)
 │   │   ├── storage/         # şifreli dosya deposu: kullanıcı başına veri anahtarı (AES-256-GCM), KMS arayüzü
 │   │   └── worker/          # arka plan işçisi (ADR 0001 eşlemesiyle `worker/` burada): queue, runner,
 │   │                        # handlers, jobs; `uv run python -m app.worker`
@@ -132,7 +133,9 @@ eva/
 │                            # ADR 0005): eva_realtime/adapters (STT/LLM/TTS köprüsü), agent, avatar
 ├── face_server/             # kendi yüz sunucumuz (ayrı uv projesi, paket eva_face; ADR 0014): GPU makinesinde
 │                            # LiveKit odasına eva-avatar olarak katılır, sesten konuşan yüz yayınlar;
-│                            # generators/ (mock, flashhead), video (ses-görüntü eşleme), sessions, api
+│                            # generators/ (mock, avtr1, ditto, flashhead; windowed = ortak ses dilimleyici),
+│                            # video (ses-görüntü eşleme), sessions, api, voice + voice_engine (VoxCPM2:
+│                            # /voices, /tts; FACE_VOICE=voxcpm2), gpu/setup.sh + gpu/run.sh (RunPod kurulumu)
 ├── mobile/                  # (§15 kararı sonrası) Expo
 ├── config/                  # providers.yaml, media.yaml (ses/yüz kataloğu + persona varsayılanları), plans.yaml
 │                            # (planlar, fiyatlar, ek dakika paketleri; ADR 0013), sensitive_figures.yaml,

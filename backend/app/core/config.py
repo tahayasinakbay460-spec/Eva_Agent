@@ -114,6 +114,10 @@ class Settings(BaseSettings):
     # döner ve site kendisi doldurur; yani e-postanın sahibi olduğun doğrulanmaz. Yalnızca dev'de
     # etkilidir. E-posta (Brevo) bağlanınca kaldırılacak.
     skip_email_codes: bool = False
+    # GEÇİCİ (test sunucusu, sahibin kararı 2026-11-28): ses/yüz kaydı admin incelemesi
+    # beklemeden, gönderilince onaylanır (rıza cümlesi yine okunur ve kaydedilir). Yalnızca dev'de
+    # etkilidir; lansmandan önce kaldırılacak (ADR 0006: her kaydı bir admin onaylar).
+    skip_biometric_review: bool = False
 
     rate_limit_auth_per_minute: int = 10
     rate_limit_chat_per_minute: int = 30

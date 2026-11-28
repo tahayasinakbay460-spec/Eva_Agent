@@ -6,6 +6,7 @@
 - ``POST /sessions/{id}/control``: ``{"event": "terminate"}`` görüşmeyi bitirir.
 - ``GET /health``: yalnızca "ayakta" (kimlik doğrulamasız).
 - ``GET /status``: GPU sayısı, yük, kapasite, açılışta ölçülen kare hızı (anahtarla).
+- ``FACE_VOICE`` açıksa ses uçları da burada: ``/voices``, ``/tts`` (bkz. ``eva_face.voice``).
 
 Loglara token, fotoğraf ya da oda adresi yazılmaz (§2 kural 6).
 """
@@ -17,6 +18,7 @@ import json
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
@@ -29,6 +31,7 @@ from pydantic import BaseModel, Field, ValidationError
 from eva_face.config import FPS, Settings, load_settings
 from eva_face.generators import FaceModel, load_model
 from eva_face.sessions import CapacityFullError, Connector, SessionManager, SessionRequest
+from eva_face.voice import VoiceEngine, VoiceStore, load_engine, voice_router
 
 # Sihirli baytlar: dosyanın gerçek türü (adına ya da başlığa güvenilmez, §11.7).
 _MAGIC = {
@@ -95,8 +98,11 @@ def create_app(
     settings: Settings | None = None,
     model: FaceModel | None = None,
     connect: Connector | None = None,
+    voice_engine: VoiceEngine | None = None,
+    voice_store: VoiceStore | None = None,
 ) -> FastAPI:
     cfg = settings or load_settings()
+    voice_on = voice_engine is not None or bool(cfg.voice_engine)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -105,6 +111,9 @@ def create_app(
         app.state.model_name = face_model.name
         app.state.gpus = getattr(face_model, "gpus", 1)
         app.state.bench_fps = getattr(face_model, "bench_fps", None)
+        if voice_on:
+            app.state.voice = voice_engine or await asyncio.to_thread(load_engine, cfg.voice_engine)
+            log.info("voice engine ready: %s", app.state.voice.name)
         if app.state.bench_fps is not None:
             log.info(
                 "face model ready: %s fps on each GPU (realtime needs %s)", app.state.bench_fps, FPS
@@ -158,6 +167,7 @@ def create_app(
             # Açılışta ölçülen kare hızı; gerçek zaman 25. None = ölçülmedi (sahte model).
             "bench_fps": fps,
             "realtime": None if fps is None else fps >= FPS,
+            "voice": request.app.state.voice.name if voice_on else None,
         }
 
     @app.post("/sessions", status_code=201, dependencies=[Depends(require_key)])
@@ -200,5 +210,9 @@ def create_app(
         if not await manager(request).terminate(session_id):
             raise HTTPException(404, "session_not_found")
         return {"success": True}
+
+    if voice_on:
+        store = voice_store or VoiceStore(Path(cfg.voice_dir))
+        app.include_router(voice_router(require_key, store, lambda: app.state.voice))
 
     return app

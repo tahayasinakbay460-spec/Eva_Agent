@@ -906,3 +906,31 @@ async def test_photo_face_enrollment_needs_a_photo(
     await _approve(ls_client, await _admin(ls_client, ls_app), face["id"])
     await drain(ls_app.state.worker_context)
     assert await _status(ls_client, user, face["id"]) == "failed"
+
+
+# --- geçici: inceleme olmadan onay (test sunucusu, sahibin kararı 2026-11-28) ---------------
+
+
+async def _app_with(tmp_path: Path, **overrides: Any) -> FastAPI:
+    from tests.conftest import build_app
+
+    return await build_app(make_settings(tmp_path, **overrides))
+
+
+async def test_skip_review_activates_the_enrollment_on_submit(tmp_path: Path) -> None:
+    app = await _app_with(tmp_path, skip_biometric_review=True)
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            user = await _user(client, app, "ayse")
+            enrollment = await _ready(client, user)
+            assert await _status(client, user, enrollment["id"]) == "processing"
+            await drain(app.state.worker_context)
+            assert await _status(client, user, enrollment["id"]) == "active"
+            assert len(_voices(app).assets) == 1
+            async with app.state.session_factory() as db:
+                actions = (await db.execute(select(AuditLog.action))).scalars().all()
+            # Rıza kaydı yine yazılır; onay denetim kaydında görünür.
+            assert {"biometric.submitted", "biometric.approved"} <= set(actions)
+    finally:
+        await app.state.engine.dispose()

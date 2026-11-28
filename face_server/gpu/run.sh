@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Yüz + ses sunucusunu seçilen yüz modeliyle başlatır (port 8100).
+# Kullanım:  FACE_SERVER_API_KEY=... bash face_server/gpu/run.sh avtr1|ditto
+# Model değiştirmek: Ctrl+C, sonra diğer adla yeniden çalıştır (backend ayarı değişmez).
+set -euo pipefail
+
+MODEL="${1:?kullanım: run.sh avtr1|ditto}"
+W=/workspace
+: "${FACE_SERVER_API_KEY:?FACE_SERVER_API_KEY gerekli (backend ile aynı değer)}"
+
+export FACE_GENERATOR="$MODEL"
+export FACE_VOICE="${FACE_VOICE:-voxcpm2}"
+export FACE_VOICE_DIR="$W/eva_voices"
+# Sunucu yalnızca kendi LiveKit Cloud adresimize bağlanabilsin.
+export FACE_ALLOWED_LIVEKIT_HOSTS="${FACE_ALLOWED_LIVEKIT_HOSTS:-.livekit.cloud}"
+export HF_HOME="$W/hf_cache"
+# RunPod'un HTTPS vekili (https://<pod>-8100.proxy.runpod.net) dışarıdan buraya ulaşır.
+export FACE_SERVER_HOST=0.0.0.0
+
+case "$MODEL" in
+  avtr1)
+    export PATH="$HOME/.pixi/bin:$PATH"
+    export AVTR1_DIR="$W/avtr-1" AVTR1_LOCAL_STORAGE="$W/avtr1_storage"
+    cd "$W/avtr-1"
+    exec pixi run python -m eva_face
+    ;;
+  ditto)
+    export DITTO_DIR="$W/ditto-talkinghead"
+    # Ditto'nun SDK'sı tek akışlı: GPU başına bir görüşme; dinleme hareketi (sessizlikten kare)
+    # bu modelde gecikmeli geldiği için kapalı.
+    export FACE_SESSIONS_PER_GPU=1 FACE_IDLE_MOTION=0
+    cd "$W/ditto-talkinghead"
+    exec .venv/bin/python -m eva_face
+    ;;
+  *) echo "bilinmeyen model: $MODEL"; exit 2 ;;
+esac
