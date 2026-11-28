@@ -19,10 +19,10 @@ export FACE_SERVER_HOST=0.0.0.0
 
 case "$MODEL" in
   avtr1)
-    export PATH="$HOME/.pixi/bin:$PATH"
     export AVTR1_DIR="$W/avtr-1" AVTR1_LOCAL_STORAGE="$W/avtr1_storage"
     cd "$W/avtr-1"
-    exec pixi run python -m eva_face
+    # AVTR-1'in asıl ortamı "renderer" (TensorRT orada); "default" ortamı kullanılmaz.
+    exec .pixi/envs/renderer/bin/python -m eva_face
     ;;
   ditto)
     export DITTO_DIR="$W/ditto-talkinghead"

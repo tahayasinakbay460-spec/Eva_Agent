@@ -35,8 +35,9 @@ setup_avtr1() {
   pixi run build-trt-engines-avtr1
   pixi run build-trt-engines-renderer
   pixi run build-trt-engines-hubert
-  # pixi ortamının Python'una kur (ortamda pip olmayabilir; uv doğrudan kurar).
-  uv pip install -q --python "$(pixi run which python)" -e "$EVA/face_server" voxcpm
+  # AVTR-1'in asıl ortamı "renderer". PyTorch sabit kalmalı: voxcpm aksi halde CUDA 13'lü
+  # torch çekip ortamı bozuyor (2026-11-28). torchcodec 0.5 = torch 2.7 ile uyumlu sürüm.
+  uv pip install -q --python .pixi/envs/renderer/bin/python     --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match     "torch==2.7.1+cu128" "torchaudio==2.7.1+cu128" "numpy==2.0.0" "torchcodec==0.5"     "voxcpm==2.0.3" -e "$EVA/face_server"
   cd "$W"
 }
 
