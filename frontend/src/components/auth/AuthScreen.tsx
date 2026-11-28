@@ -164,6 +164,8 @@ function SignUp({ busy, error, run, go, onSignedIn }: Shared) {
     }
     void run("form", async () => {
       const flow = await passwordSignUpStart({ ...base, email: email.trim(), password });
+      // E-posta kodu geçici olarak kapalıysa kod cevapta gelir, sormadan gönderilir.
+      if (flow.code) return onSignedIn(await passwordSignUpFinish(flow.flow_id, flow.code));
       go({ kind: "code", purpose: "signup", flowId: flow.flow_id, email: email.trim() });
     });
   }
@@ -249,6 +251,7 @@ function SignIn({ busy, error, run, go, onSignedIn, notice }: Shared & { notice?
     if (!email.trim() || !password) return;
     void run("credentials", async () => {
       const flow = await passwordLoginStart(email.trim(), password);
+      if (flow.code) return onSignedIn(await passwordLoginFinish(flow.flow_id, flow.code));
       go({ kind: "code", purpose: "login", flowId: flow.flow_id, email: email.trim() });
     });
   }

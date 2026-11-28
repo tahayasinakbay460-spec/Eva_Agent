@@ -1934,6 +1934,8 @@ export interface components {
              * @constant
              */
             method: "email_code";
+            /** Code */
+            code?: string | null;
         };
         /** CodeVerifyRequest */
         CodeVerifyRequest: {

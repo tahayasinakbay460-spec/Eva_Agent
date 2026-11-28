@@ -5224,6 +5224,17 @@
             "const": "email_code",
             "title": "Method",
             "default": "email_code"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
           }
         },
         "type": "object",

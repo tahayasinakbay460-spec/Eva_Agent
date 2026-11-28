@@ -108,6 +108,9 @@ class CodeFlowOut(BaseModel):
 
     flow_id: uuid.UUID
     method: Literal["email_code"] = "email_code"
+    # Yalnızca e-posta kodu geçici olarak kapalıyken (skip_email_codes) dolu; site kodu
+    # kullanıcıya sormadan kendisi gönderir.
+    code: str | None = None
 
 
 class CodeVerifyRequest(BaseModel):

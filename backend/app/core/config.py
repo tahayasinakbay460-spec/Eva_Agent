@@ -110,6 +110,10 @@ class Settings(BaseSettings):
     # /auth/dev-login (şifresiz giriş, yalnızca dev/test). İnternete açık test sunucusu dev
     # modunda çalışır; orada false yapılır, yoksa herkes herkesin hesabına girebilir.
     dev_login_enabled: bool = True
+    # GEÇİCİ (test sunucusu, e-posta sağlayıcısı yokken): e-posta kodu gönderilmez, kod cevapta
+    # döner ve site kendisi doldurur; yani e-postanın sahibi olduğun doğrulanmaz. Yalnızca dev'de
+    # etkilidir. E-posta (Brevo) bağlanınca kaldırılacak.
+    skip_email_codes: bool = False
 
     rate_limit_auth_per_minute: int = 10
     rate_limit_chat_per_minute: int = 30

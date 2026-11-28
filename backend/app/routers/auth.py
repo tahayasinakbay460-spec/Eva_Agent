@@ -28,6 +28,7 @@ from app.core.security import (
 from app.database import get_db, utcnow
 from app.models.auth import Passkey
 from app.models.user import User
+from app.providers.base import MessageReceipt, OutboundMessage
 from app.schemas.auth import (
     AuthProvidersOut,
     CodeFlowOut,
@@ -289,6 +290,32 @@ def _password_deps(request: Request) -> password_auth_service.Deps:
     )
 
 
+class _CodeCatcher:
+    """E-posta kodu geçici olarak kapalıyken mail yerine geçer: göndermez, kodu yakalar."""
+
+    name = "code_catcher"
+
+    def __init__(self) -> None:
+        self.code: str | None = None
+
+    async def send(self, message: OutboundMessage) -> MessageReceipt:
+        self.code = message.params.get("code")
+        return MessageReceipt(provider=self.name, message_id="-")
+
+
+def _code_deps(request: Request) -> tuple[password_auth_service.Deps, _CodeCatcher | None]:
+    settings = request.app.state.settings
+    if not (settings.is_dev and settings.skip_email_codes):
+        return _password_deps(request), None
+    catcher = _CodeCatcher()
+    deps = password_auth_service.Deps(messaging=catcher, limiter=request.app.state.rate_limiter)
+    return deps, catcher
+
+
+def _code_flow(flow_id: uuid.UUID, catcher: _CodeCatcher | None) -> CodeFlowOut:
+    return CodeFlowOut(flow_id=flow_id, code=catcher.code if catcher else None)
+
+
 def _weak_password() -> HTTPException:
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Weak password")
 
@@ -306,11 +333,12 @@ async def password_register(request: Request, body: PasswordSignUpRequest, db: D
         display_name=body.display_name.strip(),
         locale=body.locale,
     )
+    deps, catcher = _code_deps(request)
     try:
-        flow_id = await password_auth_service.start_signup(db, _password_deps(request), form)
+        flow_id = await password_auth_service.start_signup(db, deps, form)
     except password_auth_service.WeakPasswordError as exc:
         raise _weak_password() from exc
-    return CodeFlowOut(flow_id=flow_id)
+    return _code_flow(flow_id, catcher)
 
 
 @router.post("/password/register/verify", response_model=TokenOut, dependencies=AUTH_LIMIT)
@@ -326,13 +354,12 @@ async def password_register_verify(
 
 @router.post("/password/login", response_model=CodeFlowOut, dependencies=AUTH_LIMIT)
 async def password_login(request: Request, body: PasswordLoginRequest, db: DB) -> CodeFlowOut:
+    deps, catcher = _code_deps(request)
     try:
-        flow_id = await password_auth_service.start_login(
-            db, _password_deps(request), body.email, body.password
-        )
+        flow_id = await password_auth_service.start_login(db, deps, body.email, body.password)
     except auth_service.AuthFailedError as exc:
         raise _auth_failed() from exc
-    return CodeFlowOut(flow_id=flow_id)
+    return _code_flow(flow_id, catcher)
 
 
 @router.post("/password/login/verify", response_model=TokenOut, dependencies=AUTH_LIMIT)
@@ -432,13 +459,12 @@ async def step_up_passkey_verify(
 async def step_up_password(
     request: Request, body: StepUpPasswordRequest, user: CurrentUser, db: DB
 ) -> CodeFlowOut:
+    deps, catcher = _code_deps(request)
     try:
-        flow_id = await password_auth_service.start_step_up(
-            db, _password_deps(request), user, body.password
-        )
+        flow_id = await password_auth_service.start_step_up(db, deps, user, body.password)
     except auth_service.AuthFailedError as exc:
         raise _auth_failed() from exc
-    return CodeFlowOut(flow_id=flow_id)
+    return _code_flow(flow_id, catcher)
 
 
 @router.post("/step-up/password/verify", response_model=StepUpStatusOut, dependencies=AUTH_LIMIT)

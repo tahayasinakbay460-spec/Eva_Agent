@@ -149,7 +149,8 @@ async def test_sign_up_with_taken_email_looks_successful(
     assert (await _sign_up(app, client)).status_code == 200
     users = await _user_count(app)
     r = await client.post("/auth/password/register", json={**SIGN_UP, "display_name": "Saldırgan"})
-    assert r.status_code == 202 and set(r.json()) == {"flow_id", "method"}
+    assert r.status_code == 202 and set(r.json()) == {"flow_id", "method", "code"}
+    assert r.json()["code"] is None
     assert _templates(app)[-1] == "account_exists", "the owner is told, no code is sent"
     for guess in ("000000", "123456"):
         v = await client.post(
@@ -163,7 +164,8 @@ async def test_reset_for_unknown_email_looks_successful(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
     r = await client.post("/auth/password/reset", json={"email": "kimse@example.com"})
-    assert r.status_code == 202 and set(r.json()) == {"flow_id", "method"}
+    assert r.status_code == 202 and set(r.json()) == {"flow_id", "method", "code"}
+    assert r.json()["code"] is None
     assert _templates(app, "kimse@example.com") == []
 
 
@@ -312,5 +314,37 @@ async def test_production_refuses_dev_mailbox(tmp_path: Path) -> None:
         with pytest.raises(RuntimeError, match="real messaging provider"):
             async with app.router.lifespan_context(app):
                 pass
+    finally:
+        await app.state.engine.dispose()
+
+
+# --- e-posta kodu geçici olarak kapalı (test sunucusu, skip_email_codes) ------------
+
+
+async def test_code_is_not_returned_by_default(app: FastAPI, client: httpx.AsyncClient) -> None:
+    r = await client.post("/auth/password/register", json=SIGN_UP)
+    assert r.json()["code"] is None
+    assert _templates(app) == ["signup_code"]
+
+
+async def test_skip_email_codes_returns_code_and_sends_no_mail(tmp_path: Path) -> None:
+    app = await build_app(make_settings(tmp_path, skip_email_codes=True))
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as c:
+            r = await c.post("/auth/password/register", json=SIGN_UP)
+            flow = r.json()
+            r = await c.post("/auth/password/register/verify", json=flow)
+            assert r.status_code == 200, r.text
+
+            r = await c.post("/auth/password/login", json={"email": EMAIL, "password": "yanlis"})
+            assert r.status_code == 400
+            r = await c.post("/auth/password/login", json={"email": EMAIL, "password": PASSWORD})
+            flow = r.json()
+            assert flow["code"]
+            r = await c.post("/auth/password/login/verify", json=flow)
+            assert r.status_code == 200, r.text
+        assert _outbox(app).outbox == []
     finally:
         await app.state.engine.dispose()

@@ -16,6 +16,7 @@ x-eva-env: &eva-env
   # kendi yüz kaydını onaylayabilme). Şifresiz giriş ucu ise kapalı.
   EVA_ENV: dev
   EVA_DEV_LOGIN_ENABLED: "false"
+  EVA_SKIP_EMAIL_CODES: "true"   # GEÇİCİ: e-posta sağlayıcısı yok; kod sorulmaz (Brevo gelince kaldır)
   EVA_DATABASE_URL: postgresql+asyncpg://eva:${POSTGRES_PASSWORD}@db:5432/eva
   EVA_CORS_ORIGINS: '["https://${DOMAIN}"]'
   EVA_WEBAUTHN_RP_ID: ${DOMAIN}

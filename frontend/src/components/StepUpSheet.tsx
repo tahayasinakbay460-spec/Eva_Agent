@@ -121,7 +121,13 @@ function StepUpSheet({ onDone, onCancel }: { onDone: () => void; onCancel: () =>
               onSubmit={(e) => {
                 e.preventDefault();
                 void run(
-                  async () => setFlowId((await stepUpPasswordStart(password)).flow_id),
+                  async () => {
+                    const flow = await stepUpPasswordStart(password);
+                    // E-posta kodu geçici olarak kapalıysa kod cevapta gelir, sormadan gönderilir.
+                    if (!flow.code) return setFlowId(flow.flow_id);
+                    await stepUpPasswordFinish(flow.flow_id, flow.code);
+                    onDone();
+                  },
                   () => undefined,
                 );
               }}
