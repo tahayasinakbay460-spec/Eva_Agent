@@ -56,6 +56,19 @@ async def test_dev_login_disabled_outside_dev(tmp_path: Path) -> None:
         await app.state.engine.dispose()
 
 
+async def test_dev_login_can_be_switched_off_in_dev(tmp_path: Path) -> None:
+    # İnternete açık test sunucusu dev modunda çalışır; şifresiz giriş orada kapalı olmalı.
+    app = await build_app(make_settings(tmp_path, env="dev", dev_login_enabled=False))
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as c:
+            r = await c.post("/auth/dev-login", json={"handle": "x1", "display_name": "x"})
+            assert r.status_code == 404
+    finally:
+        await app.state.engine.dispose()
+
+
 async def test_auth_rate_limit(tmp_path: Path) -> None:
     app = await build_app(make_settings(tmp_path, rate_limit_auth_per_minute=2))
     try:

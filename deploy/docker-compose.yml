@@ -1,0 +1,120 @@
+# EVA test sunucusu. Sunucuda bu klasörde:
+#   docker compose up -d --build     → kur ve arka planda başlat (güncellemede de aynı komut)
+#   docker compose logs -f api       → API'nin kayıtlarını izle (agent, web, caddy de olur)
+#   docker compose ps                → kutular ayakta mı
+#
+#   İnternet ─https─► caddy (80/443) ─┬─► web   (Next.js, 3000)      alanadi.com
+#                                     └─► api   (FastAPI, 8000)      api.alanadi.com ─► db
+#   agent (görüşme ajanı) ──► LiveKit Cloud (WebRTC orada); db ve /data'yı api ile paylaşır
+#
+# Ayarlar ve sırlar bu klasördeki .env dosyasından (örnek: server.env.example).
+# config/ klasörü (providers.local.yaml, media.local.yaml, media/ fotoğrafı) repodan bağlanır;
+# git'e girmeyen dosyaları sunucuya bir kez scp ile kopyala (deploy/KURULUM.md).
+
+x-eva-env: &eva-env
+  # Test sunucusu laptoptaki gibi dev modunda çalışır (yerel ana anahtar, sahte ödeme sayfası,
+  # kendi yüz kaydını onaylayabilme). Şifresiz giriş ucu ise kapalı.
+  EVA_ENV: dev
+  EVA_DEV_LOGIN_ENABLED: "false"
+  EVA_DATABASE_URL: postgresql+asyncpg://eva:${POSTGRES_PASSWORD}@db:5432/eva
+  EVA_CORS_ORIGINS: '["https://${DOMAIN}"]'
+  EVA_WEBAUTHN_RP_ID: ${DOMAIN}
+  EVA_WEBAUTHN_ORIGINS: '["https://${DOMAIN}"]'
+  EVA_WEB_URL: https://${DOMAIN}
+  EVA_PROVIDERS_CONFIG: /app/config/providers.local.yaml
+  EVA_MEDIA_CONFIG: /app/config/media.local.yaml
+  # Şifreli dosyalar ve ana anahtar kalıcı diskte: kutu yenilense de silinmez.
+  # Ana anahtar kaybolursa şifreli dosyalar (ses/yüz) bir daha açılmaz → backup.sh yedekler.
+  EVA_STORAGE_DIR: /data/storage
+  EVA_DEV_MASTER_KEY_FILE: /data/keys/master_key
+  EVA_DEV_LEGACY_PEPPER_FILE: /data/keys/legacy_pepper
+
+x-logs: &logs
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }   # kayıtlar diski doldurmasın
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/api.Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment: *eva-env
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ../config:/app/config:ro
+      - eva_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    logging: *logs
+
+  agent:
+    build:
+      context: ..
+      dockerfile: deploy/agent.Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment: *eva-env
+    depends_on:
+      api:
+        condition: service_healthy   # önce migration'lar bitsin
+    volumes:
+      - ../config:/app/config:ro
+      - eva_data:/data
+    logging: *logs
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://api.${DOMAIN}
+    restart: unless-stopped
+    logging: *logs
+
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: eva
+      POSTGRES_DB: eva
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    # Veri adlı bir diskte (volume): güncellemede silinmez. `docker compose down -v` YAZMA,
+    # -v bu diskleri (veritabanı + şifreli dosyalar + ana anahtar) siler.
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eva -d eva"]
+      interval: 5s
+      retries: 10
+    logging: *logs
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data        # https sertifikaları; her açılışta yeniden istenmesin
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
+    logging: *logs
+
+volumes:
+  db_data:
+  eva_data:
+  caddy_data:
+  caddy_config:

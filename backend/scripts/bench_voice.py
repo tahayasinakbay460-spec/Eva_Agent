@@ -19,6 +19,7 @@ import ssl
 import statistics
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
+from pathlib import Path
 from urllib.parse import urlparse
 
 from app.core.config import get_settings
@@ -211,8 +212,8 @@ async def main() -> None:
     )
     args = parser.parse_args()
     if args.save_speech:
-        with open(args.save_speech, "wb") as out:
-            out.write(await _speech_audio())
+        audio = await _speech_audio()
+        await asyncio.to_thread(Path(args.save_speech).write_bytes, audio)
         print(f"kaydedildi: {args.save_speech}")
         return
     for name in args.only or list(PARTS):

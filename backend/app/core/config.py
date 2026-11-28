@@ -107,6 +107,9 @@ class Settings(BaseSettings):
     google_client_id: str | None = None
     # Misafir hesabı açma sınırı: IP başına saatte (bot ve maliyet koruması).
     guest_signups_per_hour: int = 5
+    # /auth/dev-login (şifresiz giriş, yalnızca dev/test). İnternete açık test sunucusu dev
+    # modunda çalışır; orada false yapılır, yoksa herkes herkesin hesabına girebilir.
+    dev_login_enabled: bool = True
 
     rate_limit_auth_per_minute: int = 10
     rate_limit_chat_per_minute: int = 30

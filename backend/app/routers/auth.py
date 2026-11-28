@@ -136,7 +136,7 @@ async def dev_login(
     request: Request, response: Response, body: DevLoginRequest, db: DB
 ) -> TokenOut:
     settings = request.app.state.settings
-    if not settings.is_dev:
+    if not settings.is_dev or not settings.dev_login_enabled:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     result = await db.execute(select(User).where(User.handle == body.handle))
     user = result.scalar_one_or_none()

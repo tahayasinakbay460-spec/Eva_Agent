@@ -208,6 +208,28 @@ jobs:
             exit 1
           }
 
+  # Sunucu kutuları (deploy/) derleniyor mu? Sunucuda `docker compose up --build` patlamasın
+  # diye burada denenir; hiçbir yere gönderilmez (push yok).
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, agent, web]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ${{ matrix.image }}
+        run: |
+          docker build -f deploy/${{ matrix.image }}.Dockerfile \
+            --build-arg NEXT_PUBLIC_API_URL=https://api.example.com -t eva-${{ matrix.image }} .
+      - name: Compose file is valid
+        if: matrix.image == 'api'
+        working-directory: deploy
+        run: |
+          cp server.env.example .env
+          DOMAIN=example.com POSTGRES_PASSWORD=x docker compose config -q
+
   secrets:
     runs-on: ubuntu-latest
     steps:

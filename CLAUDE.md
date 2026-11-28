@@ -142,6 +142,10 @@ eva/
 ├── evals/                   # suites.yaml (eşik + ortak yasaklar), personas.yaml (test personaları),
 │                            # scenarios/{integrity,redteam,legacy}.yaml; çalıştırıcı backend/app/evals
 ├── infra/                   # docker-compose.yml (postgres+pgvector, redis, minio)
+├── deploy/                  # test sunucusu (VPS): api/agent/web.Dockerfile, docker-compose.yml
+│                            # (caddy + web + api + agent + db), Caddyfile (alanadi → web,
+│                            # api.alanadi → api), server.env.example, backup.sh, KURULUM.md.
+│                            # Sunucu EVA_ENV=dev çalışır, EVA_DEV_LOGIN_ENABLED=false (2026-11-26)
 ├── docs/adr/                # mimari karar kayıtları
 └── archive/learning-phase/  # eski öğrenme kodu; hiçbir yerden import edilmez
 ```

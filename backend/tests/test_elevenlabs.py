@@ -94,7 +94,10 @@ async def test_tts_starts_speaking_without_waiting_for_120_characters() -> None:
     """ElevenLabs varsayılan olarak 120 karakter biriktirmeden ses üretmiyordu: ekranda yazı
     çıkıyor, ses sonradan geliyordu. auto_mode varsayılan; istenirse eşik 50'ye indirilebilir."""
     connect = FakeConnect()
-    _ = [c async for c in ElevenLabsTTSProvider(connect=connect).synthesize(_text(["Selam"]), REQUEST)]
+    _ = [
+        c
+        async for c in ElevenLabsTTSProvider(connect=connect).synthesize(_text(["Selam"]), REQUEST)
+    ]
     assert "auto_mode=true" in connect.socket.url
     assert connect.socket.sent[0]["generation_config"]["chunk_length_schedule"][0] == 120
 

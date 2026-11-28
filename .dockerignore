@@ -1,0 +1,30 @@
+# Docker kutusuna girmeyecekler: sırlar, yerel veritabanı ve dosyalar, sanal ortamlar, notlar.
+# config/ kutuya kopyalanmaz; sunucuda klasör olarak bağlanır (deploy/docker-compose.yml).
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.local.example
+**/*.db
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/node_modules
+**/tests
+backend/storage
+backend/dev_mailbox
+backend/.dev_*
+frontend/.next
+frontend/tsconfig.tsbuildinfo
+config
+archive
+docs
+evals
+face_server
+infra
+deploy
+.git
+.github
+*.mp4
+*.md

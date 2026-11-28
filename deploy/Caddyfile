@@ -1,0 +1,21 @@
+# Caddy: sitenin kapısı. Let's Encrypt'ten ücretsiz https sertifikasını kendisi alır, süresi
+# dolmadan yeniler, http ile gelenleri https'e yönlendirir.
+# DNS'te iki A kaydı sunucunun IP'sini göstermeli: alanadi.com ve api.alanadi.com.
+
+# Kullanıcının gördüğü site (Next.js)
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:3000
+}
+
+# API (FastAPI). Tarayıcı arka planda buraya istek atar; kullanıcı bu adresi görmez.
+# Ayrı alt alan adı: yenileme çerezi /auth/refresh yoluna bağlı, /api/ altına girse bozulurdu.
+# Sıkıştırma (encode) yok: sohbetin akışlı cevabı (SSE) beklemeden, parça parça gitsin.
+api.{$DOMAIN} {
+	reverse_proxy api:8000
+}
+
+# www.alanadi.com ile gelenleri asıl adrese yönlendir
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}
