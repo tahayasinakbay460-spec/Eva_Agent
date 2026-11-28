@@ -16,6 +16,7 @@ from app.models.call import CallSession
 from app.persona.media import PERSONA_FACE
 from app.services.voice_service import CallMedia, CallTurns, MediaNotReadyError
 from tests.conftest import build_app, login, make_settings
+from tests.test_biometrics import _make_admin
 from tests.test_voice import LK
 
 CATALOG = """
@@ -63,7 +64,7 @@ async def client(app: FastAPI) -> Any:
 
 
 def _photo_avatar(app: FastAPI) -> None:
-    """Mock avatarı fotoğraftan çalışan bir sağlayıcı gibi davrandır (LemonSlice benzeri)."""
+    """Mock avatarı fotoğraftan çalışan bir sağlayıcı gibi davrandır (eva_face gibi)."""
     app.state.registry.avatar("realtime").accepts_image = True
 
 
@@ -95,8 +96,29 @@ async def test_character_endpoints_require_login(client: httpx.AsyncClient) -> N
     assert (await client.get(f"/characters/{cid}/face")).status_code == 401
 
 
-async def test_create_list_and_public_visibility(client: httpx.AsyncClient) -> None:
+async def test_users_characters_stay_private_even_if_they_ask_for_public(
+    client: httpx.AsyncClient,
+) -> None:
+    """Sahibin kararı (2026-11-28): "Herkes"e yalnızca hazır ve admin karakterleri girer."""
     ayse, mehmet = await login(client, "ayse"), await login(client, "mehmet")
+    cid = await _create(client, ayse, visibility="public")
+    mine = (await client.get("/characters?scope=mine", headers=ayse)).json()
+    assert [(c["id"], c["visibility"]) for c in mine] == [(cid, "private")]
+    public = (await client.get("/characters", headers=mehmet)).json()
+    assert cid not in {c["id"] for c in public}
+    assert (await client.get(f"/characters/{cid}", headers=mehmet)).status_code == 404
+    personas = (await client.get("/personas", headers=mehmet)).json()
+    assert cid not in {p["id"] for p in personas}
+    # Düzenlerken de açılamaz.
+    r = await client.put(
+        f"/characters/{cid}", headers=ayse, json={**CHARACTER, "visibility": "public"}
+    )
+    assert r.status_code == 200 and r.json()["visibility"] == "private"
+
+
+async def test_create_list_and_public_visibility(app: FastAPI, client: httpx.AsyncClient) -> None:
+    ayse, mehmet = await login(client, "ayse"), await login(client, "mehmet")
+    await _make_admin(app, "ayse")
     public_id = await _create(client, ayse)
     private_id = await _create(client, ayse, name="Gizli", visibility="private")
 
@@ -148,6 +170,7 @@ async def test_face_upload_needs_rights_and_strips_metadata(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
     ayse, mehmet = await login(client, "ayse"), await login(client, "mehmet")
+    await _make_admin(app, "ayse")
     cid = await _create(client, ayse)
 
     r = await _upload_face(client, ayse, cid, confirmed=False)
@@ -205,6 +228,7 @@ async def test_video_call_with_someone_elses_public_character_uses_its_face_and_
 ) -> None:
     _photo_avatar(app)
     ayse, mehmet = await login(client, "ayse"), await login(client, "mehmet")
+    await _make_admin(app, "ayse")
     cid = await _create(client, ayse, voice_key="deep")
     assert (await _upload_face(client, ayse, cid)).status_code == 200
 
@@ -241,8 +265,9 @@ async def test_persona_face_choice_needs_a_face(app: FastAPI, client: httpx.Asyn
     assert r.status_code == 200 and r.json()["selected"]["avatar"] == PERSONA_FACE
 
 
-async def test_chat_with_public_character(client: httpx.AsyncClient) -> None:
+async def test_chat_with_public_character(app: FastAPI, client: httpx.AsyncClient) -> None:
     ayse, mehmet = await login(client, "ayse"), await login(client, "mehmet")
+    await _make_admin(app, "ayse")
     cid = await _create(client, ayse)
     r = await client.post("/chat/conversations", headers=mehmet, json={"persona_id": cid})
     assert r.status_code == 201, r.text
@@ -302,11 +327,12 @@ async def test_rename_into_a_blocked_name_is_rejected(client: httpx.AsyncClient)
 
 
 async def test_builtin_characters_are_listed_first_and_read_only(
-    client: httpx.AsyncClient,
+    app: FastAPI, client: httpx.AsyncClient
 ) -> None:
     from app.persona.builtin import BUILTIN_CHARACTERS
 
     headers = await login(client, "ayse")
+    await _make_admin(app, "ayse")
     mine = await _create(client, headers)
     public = (await client.get("/characters", headers=headers)).json()
     builtin = [c for c in public if c["builtin"]]

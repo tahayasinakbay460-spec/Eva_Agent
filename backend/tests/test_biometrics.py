@@ -715,7 +715,7 @@ async def test_call_with_my_media_needs_an_active_consented_clone(
         await _media(lk_app, call_id)
 
 
-# --- yüz fotoğrafı (fotoğraftan çalışan avatarlar, ör. LemonSlice) -------------------
+# --- yüz fotoğrafı (fotoğraftan çalışan avatarlar, ör. eva_face) --------------------
 
 
 def _photo(fmt: str = "JPEG", size: tuple[int, int] = (300, 400), *, gps: bool = False) -> bytes:
@@ -785,17 +785,17 @@ async def test_face_photo_rejects_fakes_and_oversize(
     assert r.status_code == 415, "photos are face samples only"
 
 
-def _lemonslice_config(tmp_path: Path) -> Path:
+def _photo_face_config(tmp_path: Path) -> Path:
     from app.core.config import Settings
 
     text = Settings(_env_file=None).providers_config.read_text(encoding="utf-8")
     old = "avatar_enrollment:\n  default: { provider: mock }"
     assert old in text
     path = tmp_path / "providers.yaml"
-    text = text.replace(old, "avatar_enrollment:\n  default: { provider: lemonslice }")
+    text = text.replace(old, "avatar_enrollment:\n  default: { provider: eva_face }")
     old = "avatar:\n  realtime: { provider: mock }"
     assert old in text
-    path.write_text(text.replace(old, "avatar:\n  realtime: { provider: lemonslice }"), "utf-8")
+    path.write_text(text.replace(old, "avatar:\n  realtime: { provider: eva_face }"), "utf-8")
     return path
 
 
@@ -804,7 +804,7 @@ async def ls_app(tmp_path: Path) -> Any:
     from tests.conftest import build_app
     from tests.test_voice import LK
 
-    settings = make_settings(tmp_path, providers_config=_lemonslice_config(tmp_path), **LK)
+    settings = make_settings(tmp_path, providers_config=_photo_face_config(tmp_path), **LK)
     application = await build_app(settings)
     yield application
     await application.state.engine.dispose()
@@ -832,7 +832,7 @@ async def _ready_face_photo(
     return enrollment
 
 
-async def test_lemonslice_face_enrollment_keeps_the_photo_with_us(
+async def test_photo_face_enrollment_keeps_the_photo_with_us(
     ls_app: FastAPI, ls_client: httpx.AsyncClient
 ) -> None:
     from app.services.voice_service import CallTurns, MediaNotReadyError
@@ -849,7 +849,7 @@ async def test_lemonslice_face_enrollment_keeps_the_photo_with_us(
         asset = (
             await db.execute(select(ProviderAsset).where(ProviderAsset.kind == "avatar"))
         ).scalar_one()
-    assert asset.provider == "lemonslice"
+    assert asset.provider == "eva_face"
 
     # Kendi fotoğrafı + katalogdan başka bir ses (sahibin istediği eşleştirme).
     r = await ls_client.put(
@@ -869,7 +869,7 @@ async def test_lemonslice_face_enrollment_keeps_the_photo_with_us(
                 call_id,
                 media_config=ls_app.state.settings.media_config,
                 tts_provider="mock",
-                avatar_provider="lemonslice",
+                avatar_provider="eva_face",
                 avatar_accepts_image=True,
                 store=ls_app.state.store,
             )
@@ -898,7 +898,7 @@ async def test_lemonslice_face_enrollment_keeps_the_photo_with_us(
         assert list(left.scalars()) == []
 
 
-async def test_lemonslice_face_enrollment_needs_a_photo(
+async def test_photo_face_enrollment_needs_a_photo(
     ls_app: FastAPI, ls_client: httpx.AsyncClient
 ) -> None:
     user = await _user(ls_client, ls_app, "ayse")

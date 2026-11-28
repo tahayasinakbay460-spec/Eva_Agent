@@ -15,7 +15,6 @@ from livekit import rtc
 from livekit.agents import APIConnectionError, llm
 
 from app.core.config import Settings
-from app.providers.anam import AnamSession
 from app.providers.base import (
     LLMEvent,
     LLMMessage,
@@ -25,7 +24,7 @@ from app.providers.base import (
     SystemBlock,
     TextDelta,
 )
-from app.providers.lemonslice import LemonSliceProvider, LemonSliceSession
+from app.providers.eva_face import EvaFaceProvider, EvaFaceSession
 from app.providers.mock import MockLLMProvider
 from eva_realtime.adapters import EvaLLM, OpeningPrefetch
 from eva_realtime.agent import SetupClock
@@ -229,15 +228,15 @@ def test_avatar_token_acts_on_behalf_of_the_agent() -> None:
 async def test_room_avatar_gets_audio_through_the_room() -> None:
     # Ses yalnızca avatar katılımcısına gider ve avatarın görüntüsü gelene kadar bekletilir
     # (ilk söz kaybolmaz). Görüntüyü ve sesi odaya birlikte avatar yayınlar: senkron oradan.
-    output = room_avatar_output(rtc.Room(), AnamSession("s1"))
-    assert output.sample_rate == 24_000
+    session = EvaFaceSession(EvaFaceProvider(), "http://face", "s1")
+    output = room_avatar_output(rtc.Room(), session)
     assert output._destination_identity == AVATAR_IDENTITY
     assert output._wait_remote_track == rtc.TrackKind.KIND_VIDEO
-    assert not output._wait_playback_start
 
 
-async def test_lemonslice_reports_its_own_playback() -> None:
-    output = room_avatar_output(rtc.Room(), LemonSliceSession(LemonSliceProvider(), "s1"))
+async def test_own_face_server_reports_its_own_playback() -> None:
+    session = EvaFaceSession(EvaFaceProvider(), "http://face", "s1")
+    output = room_avatar_output(rtc.Room(), session)
     assert output.sample_rate == 16_000
     assert output._wait_playback_start
     # Avatar "sustum" demezse ajan sonsuza kadar beklemez ("düşünüyor"da takılma, 2026-11-23).

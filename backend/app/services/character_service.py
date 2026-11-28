@@ -1,8 +1,10 @@
 """Karakter Stüdyosu (Faz 4, ADR 0009): kullanıcının oluşturduğu karakterler.
 
 Karakter, ``type="character"`` olan bir personadır; sohbet, görüşme ve hafıza onu EVA gibi
-``persona_id`` ile kullanır. Herkese açık karakterleri herkes görür ve kullanır; yalnızca
-sahibi düzenler ve siler. Yüz görseli sahibinin veri anahtarıyla şifreli saklanır ve fotoğraftan
+``persona_id`` ile kullanır. Kullanıcının oluşturduğu karakter yalnızca kendisine görünür
+("Karakterlerim"); "Herkes" sekmesine yalnızca hazır karakterler ve adminin herkese açtığı
+karakterler girer (sahibin kararı, 2026-11-28). Yalnızca sahibi düzenler ve siler. Yüz
+görseli sahibinin veri anahtarıyla şifreli saklanır ve fotoğraftan
 çalışan avatar sağlayıcısına yalnızca görüşme sırasında verilir.
 """
 
@@ -108,6 +110,11 @@ def _check_name(settings: Settings, name: str) -> None:
         raise CharacterError(f"blocked_{match.category}", status=422)
 
 
+def _visibility_for(user: User, requested: Visibility) -> Visibility:
+    """Herkese açık karakteri yalnızca admin yapabilir; diğer herkesinki gizli kaydedilir."""
+    return requested if user.role == "admin" else "private"
+
+
 def _check_voice(settings: Settings, registry: ProviderRegistry, key: str | None) -> None:
     if key is not None and not media_service.voice_key_valid(settings, registry, key):
         raise CharacterError("unknown_voice", status=422)
@@ -135,7 +142,7 @@ async def create(
         name=data.name,
         definition=_definition(data).model_dump(),
         policy={},
-        visibility=data.visibility,
+        visibility=_visibility_for(user, data.visibility),
         voice_key=data.voice_key,
     )
     db.add(persona)
@@ -147,6 +154,7 @@ async def update(
     db: AsyncSession,
     settings: Settings,
     registry: ProviderRegistry,
+    user: User,
     persona: Persona,
     data: CharacterIn,
 ) -> Persona:
@@ -154,7 +162,7 @@ async def update(
     _check_voice(settings, registry, data.voice_key)
     persona.name = data.name
     persona.definition = _definition(data).model_dump()
-    persona.visibility = data.visibility
+    persona.visibility = _visibility_for(user, data.visibility)
     persona.voice_key = data.voice_key
     await db.commit()
     return persona

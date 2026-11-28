@@ -53,7 +53,7 @@ SIZE_LIMITS: dict[tuple[Kind, FileRole], int] = {
 }
 AUDIO_TYPES = frozenset({"audio/webm", "audio/ogg", "audio/mp4", "audio/wav", "audio/mpeg"})
 VIDEO_TYPES = frozenset({"video/webm", "video/mp4"})
-# Yüz fotoğrafı: tek fotoğraftan avatar üreten sağlayıcılar (ör. LemonSlice) için.
+# Yüz fotoğrafı: tek fotoğraftan avatar üreten sağlayıcılar (ör. eva_face) için.
 IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
 IMAGE_SIZE_LIMIT = 10 * MB
 # Çok büyük çözünürlüklü "sıkıştırma bombası" görsellere karşı (açınca belleği doldurur).

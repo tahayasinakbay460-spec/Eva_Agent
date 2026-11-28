@@ -3,6 +3,7 @@
 /**
  * Karakter oluşturma / düzenleme formu. Yüz görseli (fotoğraf ya da çizim) isteğe bağlı;
  * yüklemeden önce kullanıcı hak ve 18+ beyanını onaylar. Ses hazır seslerden seçilir.
+ * Kullanıcının karakteri yalnızca kendisine görünür; "Herkes"e açma seçeneği yalnızca adminde.
  */
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -28,9 +29,11 @@ const IMAGE_TYPES = "image/jpeg,image/png,image/webp";
 
 export function CharacterForm({
   initial,
+  canPublish,
   onSaved,
 }: {
   initial: Character | null;
+  canPublish: boolean;
   onSaved: (character: Character) => void;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
@@ -43,7 +46,7 @@ export function CharacterForm({
     initial?.time_awareness ?? "aware_of_present",
   );
   const [visibility, setVisibility] = useState<CharacterIn["visibility"]>(
-    initial?.visibility ?? "public",
+    initial?.visibility ?? "private",
   );
   const [voiceKey, setVoiceKey] = useState<string | null>(initial?.voice_key ?? null);
   const [voices, setVoices] = useState<MediaOption[]>([]);
@@ -240,14 +243,16 @@ export function CharacterForm({
         </Pill>
       </Choice>
 
-      <Choice label={t.visibility}>
-        <Pill active={visibility === "public"} onClick={() => setVisibility("public")}>
-          {t.public}
-        </Pill>
-        <Pill active={visibility === "private"} onClick={() => setVisibility("private")}>
-          {t.onlyMe}
-        </Pill>
-      </Choice>
+      {canPublish && (
+        <Choice label={t.visibility}>
+          <Pill active={visibility === "public"} onClick={() => setVisibility("public")}>
+            {t.public}
+          </Pill>
+          <Pill active={visibility === "private"} onClick={() => setVisibility("private")}>
+            {t.onlyMe}
+          </Pill>
+        </Choice>
+      )}
 
       <Choice label={t.voice}>
         <Pill active={voiceKey === null} onClick={() => setVoiceKey(null)}>

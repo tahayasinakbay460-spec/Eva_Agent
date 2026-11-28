@@ -216,7 +216,7 @@ class MediaRoom:
 
     url: str
     token: str
-    # Odanın sunucudaki oturum kimliği (LiveKit "room SID"); bazı sağlayıcılar ister (LemonSlice).
+    # Odanın sunucudaki oturum kimliği (LiveKit "room SID"); bazı sağlayıcılar ister.
     session_id: str = ""
 
 
@@ -233,7 +233,7 @@ class AvatarSessionRequest:
 
 
 class RoomAvatarSession(Protocol):
-    """Sesi bizim medya odamızdan kendisi alan avatar (ör. Anam).
+    """Sesi bizim medya odamızdan kendisi alan avatar (ör. kendi yüz sunucumuz, eva_face).
 
     Avatar odaya katılımcı olarak girer; gerçek zamanlı katman TTS sesini odanın standart
     avatar kanalıyla (LiveKit data stream) ona yollar. Söz kesme ve "oynatma bitti" bilgisi de
@@ -242,7 +242,7 @@ class RoomAvatarSession(Protocol):
 
     session_id: str
     audio_via_room: Literal[True]
-    # Odaya yollanacak sesin örnekleme hızı (ör. Anam: 24 kHz, LemonSlice: 16 kHz).
+    # Odaya yollanacak sesin örnekleme hızı (ör. eva_face: 16 kHz).
     input_format: AudioFormat
     # Avatar "konuşmaya başladım / bitirdim" bildirimini kendisi yolluyor mu? Yolluyorsa ilk
     # konuşan kare süresi tahmin değil ölçümdür ve söz kesince bildirimi beklenir.
@@ -255,7 +255,7 @@ class RoomAvatarSession(Protocol):
 
 class AvatarProvider(Protocol):
     name: str
-    # Tek bir fotoğraftan, önceden klon oluşturmadan konuşan yüz üretebiliyor mu (ör. LemonSlice)?
+    # Tek bir fotoğraftan, önceden klon oluşturmadan konuşan yüz üretebiliyor mu (ör. eva_face)?
     # Öyleyse kullanıcının yüzü sağlayıcıda saklanmaz; her görüşmede bizim depomuzdan gönderilir.
     accepts_image: bool
 

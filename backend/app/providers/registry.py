@@ -10,7 +10,6 @@ import yaml
 if TYPE_CHECKING:
     from app.core.config import Settings
 
-from app.providers.anam import AnamProvider
 from app.providers.base import (
     AvatarEnrollmentProvider,
     AvatarProvider,
@@ -28,7 +27,6 @@ from app.providers.brevo import BrevoMessagingProvider
 from app.providers.dev_mailbox import DevMailboxMessagingProvider
 from app.providers.elevenlabs import ElevenLabsTTSProvider, ElevenLabsVoiceEnrollmentProvider
 from app.providers.eva_face import EvaFaceAvatarEnrollmentProvider, EvaFaceProvider
-from app.providers.lemonslice import LemonSliceAvatarEnrollmentProvider, LemonSliceProvider
 from app.providers.mock import (
     MockAvatarEnrollmentProvider,
     MockAvatarProvider,
@@ -142,13 +140,10 @@ _FACTORIES: dict[ProviderKind, dict[str, Callable[..., object]]] = {
     },
     "avatar": {
         "mock": MockAvatarProvider,
-        "anam": AnamProvider,
-        "lemonslice": LemonSliceProvider,
         "eva_face": EvaFaceProvider,
     },
     "avatar_enrollment": {
         "mock": MockAvatarEnrollmentProvider,
-        "lemonslice": LemonSliceAvatarEnrollmentProvider,
         "eva_face": EvaFaceAvatarEnrollmentProvider,
     },
     "embedding": {"mock": MockEmbeddingProvider},
@@ -165,15 +160,13 @@ _FACTORIES: dict[ProviderKind, dict[str, Callable[..., object]]] = {
 # İnternete çıkan (gerçek sağlayıcı) adaptörler. Ortak sözleşme testleri bunları ağsız
 # çalıştıramaz; onlar kendi sahte bağlantılı testlerinden ve anahtarla çalışan "integration"
 # testlerinden geçer.
-_NETWORK_ADAPTERS: frozenset[str] = frozenset(
-    {"openai", "elevenlabs", "anam", "lemonslice", "eva_face", "brevo"}
-)
+_NETWORK_ADAPTERS: frozenset[str] = frozenset({"openai", "elevenlabs", "eva_face", "brevo"})
 
 
-# Ağa çıkan bir sağlayıcının adını taşısa da hiç ağa çıkmayan adaptörler: LemonSlice'ın yüz
-# "kaydı" sağlayıcıya bir şey göndermez (fotoğraf bizde kalır), sözleşme testlerinden geçer.
+# Ağa çıkan bir sağlayıcının adını taşısa da hiç ağa çıkmayan adaptörler: kendi yüz
+# sunucumuzun "kaydı" bir şey göndermez (fotoğraf bizde kalır), sözleşme testlerinden geçer.
 _OFFLINE_ADAPTERS: frozenset[tuple[ProviderKind, str]] = frozenset(
-    {("avatar_enrollment", "lemonslice"), ("avatar_enrollment", "eva_face")}
+    {("avatar_enrollment", "eva_face")}
 )
 
 

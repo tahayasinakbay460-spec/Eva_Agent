@@ -98,7 +98,7 @@ class CallMedia:
 
     voice_id: str
     avatar_id: str | None
-    # Fotoğraftan çalışan avatar (ör. LemonSlice) için kullanıcının rızalı yüz fotoğrafı.
+    # Fotoğraftan çalışan avatar (ör. eva_face) için kullanıcının rızalı yüz fotoğrafı.
     avatar_image: EnrollmentSample | None = None
 
 

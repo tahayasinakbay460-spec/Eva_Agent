@@ -201,9 +201,9 @@ async def test_video_call_is_refused_when_the_face_is_missing_for_the_avatar_pro
     old = "avatar:\n  realtime: { provider: mock }"
     assert old in providers
     (tmp_path / "providers.yaml").write_text(
-        providers.replace(old, "avatar:\n  realtime: { provider: lemonslice }"), encoding="utf-8"
+        providers.replace(old, "avatar:\n  realtime: { provider: eva_face }"), encoding="utf-8"
     )
-    (tmp_path / "media.yaml").write_text(CATALOG, encoding="utf-8")  # eva'nın lemonslice yüzü yok
+    (tmp_path / "media.yaml").write_text(CATALOG, encoding="utf-8")  # eva'nın eva_face yüzü yok
     application = await build_app(
         make_settings(
             tmp_path,

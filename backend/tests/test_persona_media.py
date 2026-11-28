@@ -23,8 +23,8 @@ voices:
   eva: { name: EVA, mock: eva-mock, elevenlabs: "el-eva" }
   deniz: { name: Deniz, mock: deniz-mock, elevenlabs: "" }
 avatars:
-  eva: { name: EVA, mock: eva-mock, lemonslice: "file:media/eva.png" }
-  ada: { name: Ada, lemonslice: "agent-ada" }
+  eva: { name: EVA, mock: eva-mock, eva_face: "file:media/eva.png" }
+  ada: { name: Ada, eva_face: "agent-ada" }
 """
 
 
@@ -43,9 +43,9 @@ def test_catalog_lists_only_options_set_for_the_provider(config: Path) -> None:
     catalog = load_catalog(config)
     assert [o.key for o in catalog.available("voice", "mock")] == ["eva", "deniz"]
     assert [o.key for o in catalog.available("voice", "elevenlabs")] == ["eva"], "empty ids skip"
-    assert [o.key for o in catalog.available("avatar", "lemonslice")] == ["eva", "ada"]
+    assert [o.key for o in catalog.available("avatar", "eva_face")] == ["eva", "ada"]
     assert catalog.default("eva", "voice") == "eva"
-    assert catalog.provider_id("avatar", "ada", "lemonslice") == "agent-ada"
+    assert catalog.provider_id("avatar", "ada", "eva_face") == "agent-ada"
     with pytest.raises(MediaNotConfiguredError):
         catalog.provider_id("voice", "deniz", "elevenlabs")
 
@@ -74,7 +74,7 @@ def test_repo_catalogs_parse() -> None:
 
 
 def test_reads_a_local_image_next_to_the_config(config: Path) -> None:
-    image = media_image(config, load_catalog(config).provider_id("avatar", "eva", "lemonslice"))
+    image = media_image(config, load_catalog(config).provider_id("avatar", "eva", "eva_face"))
     assert image.media_type == "image/png" and image.data == _png()
 
 

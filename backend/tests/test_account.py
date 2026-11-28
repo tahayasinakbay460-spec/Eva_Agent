@@ -18,7 +18,15 @@ from app.providers.base import ProviderError
 from app.worker.jobs import ACCOUNT_DELETE
 from app.worker.runner import drain
 from tests.conftest import login
-from tests.test_biometrics import _admin, _approve, _ready, _stored_files, _user, _voices
+from tests.test_biometrics import (
+    _admin,
+    _approve,
+    _make_admin,
+    _ready,
+    _stored_files,
+    _user,
+    _voices,
+)
 from tests.test_characters import _create, _upload_face
 
 DELETE = {"confirm": True}
@@ -146,6 +154,7 @@ async def test_delete_removes_legacy_and_characters_at_once(
     client: httpx.AsyncClient, app: FastAPI
 ) -> None:
     owner = await _user(client, app, "taha")
+    await _make_admin(app, "taha")  # herkese açık karakteri yalnızca admin yapabilir
     character_id = await _create(client, owner, visibility="public")
     assert (await _upload_face(client, owner, character_id)).status_code == 200
     other = await login(client, "ayse")

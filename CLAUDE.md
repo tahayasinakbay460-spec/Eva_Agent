@@ -103,8 +103,6 @@ eva/
 │   │   │                    # blocklist (telif + hassas figür), PersonaCompiler, media
 │   │   ├── providers/       # sağlayıcı sınırı: base (9 arayüz), mock, registry; gerçek adaptörler:
 │   │   │                    # openai_llm, openai_stt, elevenlabs (TTS + ses klonu),
-│   │   │                    # anam ve lemonslice (yalnızca yüz; sesi LiveKit odasından alır;
-│   │   │                    # lemonslice tek fotoğraftan çalışır, ADR 0007),
 │   │   │                    # dev_mailbox, brevo (e-posta), mock_payment (ödeme, ADR 0013),
 │   │   │                    # eva_face (kendi yüz sunucumuz, ADR 0014)
 │   │   ├── storage/         # şifreli dosya deposu: kullanıcı başına veri anahtarı (AES-256-GCM), KMS arayüzü
@@ -186,7 +184,7 @@ Lokal geliştirmede veritabanı varsayılan olarak SQLite'tır (`backend/eva_dev
 `EVA_DATABASE_URL=postgresql+asyncpg://eva:eva@localhost:5432/eva` ile Postgres'e geçilir.
 `EVA_LLM_PROVIDER_OVERRIDE=mock` ağsız çalıştırır; gerçek cevap için `OPENAI_API_KEY` gerekir (ADR 0004).
 Arka plan işleri veritabanındaki `jobs` tablosunda (ADR 0003); Redis gelince `app/worker/queue.py` değişir. E-posta sağlayıcısı Brevo (`providers/brevo.py`, `BREVO_API_KEY` + doğrulanmış gönderen adresi); anahtar girilene kadar mailler `backend/dev_mailbox/` klasörüne yazılır (staging/prod bu adaptörle açılmaz). Testler `EVA_TEST_DATABASE_URL` verilirse Postgres'te koşar (CI'da `backend-postgres` işi).
-Sesli görüşme LiveKit ister (`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`; Anam ve LemonSlice avatarları odaya kendisi katıldığı için `LIVEKIT_URL` internetten erişilebilir olmalı, ör. LiveKit Cloud); yoksa `POST /voice/calls` 503 `voice_not_configured` döner. Ajan `backend/.env`'i okur; göreli yollar (SQLite, config) her zaman `backend/`'e göre çözülür. Biyometrik dosyalar `backend/storage/` altında şifreli; dev ana anahtarı `backend/.dev_master_key` (git'e girmez; staging/prod'da KMS zorunlu, yoksa uygulama açılmaz). Hassas uçlar `require_step_up` ister (10 dk geçerli).
+Sesli görüşme LiveKit ister (`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`; GPU'daki yüz sunucumuz odaya kendisi katıldığı için `LIVEKIT_URL` internetten erişilebilir olmalı, ör. LiveKit Cloud); yoksa `POST /voice/calls` 503 `voice_not_configured` döner. Ajan `backend/.env`'i okur; göreli yollar (SQLite, config) her zaman `backend/`'e göre çözülür. Biyometrik dosyalar `backend/storage/` altında şifreli; dev ana anahtarı `backend/.dev_master_key` (git'e girmez; staging/prod'da KMS zorunlu, yoksa uygulama açılmaz). Hassas uçlar `require_step_up` ister (10 dk geçerli).
 Planlar ADR 0013: görüşme dakikaları ve günlük mesaj sınırı `config/plans.yaml`'dan; planı olmayan `free`'dir, admin sınırsızdır. Biten görüşmeler sonradan faturalanır (`billing_service.settle`). Satın alma: `POST /billing/checkout` sağlayıcının ödeme sayfasını açar; plan/paket yalnızca imzalı webhook (`/billing/webhooks/{sağlayıcı}`) ile açılır; sağlayıcı seçilene kadar `payment: mock` (dev'de `/odeme/deneme` sayfası, staging/prod açılmaz). Dakika biterse `POST /voice/calls` 402 `minutes_exhausted`, mesaj sınırı dolarsa 402 `chat_limit_reached`. `EVA_VIDEO_TOTAL_BUDGET_S` herkesin toplam görüntülü süresini sınırlar (sağlayıcı bakiyesi korunur; dolunca 503 `video_unavailable`).
 Giriş ekranı (ADR 0016): Google (`POST /auth/google`, `EVA_GOOGLE_CLIENT_ID` yoksa kapalı), misafir (`POST /auth/guest`, IP başına saatte 5, görüntülü görüşme yok), Apple ve telefon "yakında"; `GET /auth/providers` hangilerinin açık olduğunu söyler. Ayrıca passkey (`/auth/passkey/{register,login}/{options,verify}`) veya e-posta + şifre + e-postaya gelen kod (`/auth/password/...`), ADR 0002 ve eki. Oturumlar ADR 0012: web'de httpOnly çerezler (`eva_at` 15 dk, `eva_rt` dönen yenileme token'ı, yalnızca `/auth/refresh`), çerezli yazma istekleri `X-EVA-CSRF` başlığı ister; mobil/testler `Authorization: Bearer`. Cihazlarım: `/auth/sessions`. Frontend ve API aynı sitede olmalı (SameSite=Strict). WebAuthn RP ayarları `EVA_WEBAUTHN_RP_ID` ve `EVA_WEBAUTHN_ORIGINS`; frontend başka porttan açılırsa origin listesine eklenmeli. `POST /auth/dev-login` yalnızca `EVA_ENV=dev|test` için ve testlerde kalır; frontend kullanmaz. Testlerde passkey için `backend/tests/soft_authenticator.py` kullanılır.
 
@@ -222,8 +220,8 @@ Domain kodu sağlayıcıları yalnızca `libs/eva_providers` arayüzleriyle kull
 | `STTProvider` | akışlı konuşma → metin + tur sonu tespiti | Türkçe testiyle seçilecek (§15) | kendi STT sunucumuz |
 | `TTSProvider` | akışlı metin → ses | ElevenLabs (WebSocket, düşük gecikmeli Flash ailesi) | kendi ses sunucumuz |
 | `VoiceEnrollmentProvider` | rızalı ses klonu oluştur / sil | ElevenLabs | kendi ses sunucumuz |
-| `AvatarProvider` | gerçek zamanlı konuşan yüz videosu | LemonSlice (tek fotoğraftan, ADR 0007); Anam adaptörü de var | kendi yüz sunucumuz `face_server/` (`eva_face`, ADR 0014; hedef model SoulX-FlashHead) |
-| `AvatarEnrollmentProvider` | rızalı yüz avatarı oluştur / sil | LemonSlice: sağlayıcıya bir şey gitmez, fotoğraf bizde kalır | kendi simülasyon sunucumuz |
+| `AvatarProvider` | gerçek zamanlı konuşan yüz videosu | kendi yüz sunucumuz `face_server/` (`eva_face`, ADR 0014; tek fotoğraftan; aday modeller AVTR-1 ve Ditto, sahip uygulamadan deneyip seçecek); dış yüz platformu yok (LemonSlice ve Anam silindi, 2026-11-28) | — |
+| `AvatarEnrollmentProvider` | rızalı yüz avatarı oluştur / sil | `eva_face`: bir şey gönderilmez, fotoğraf bizde kalır | — |
 | `EmbeddingProvider` | hafıza vektörleri | seçilecek | kendi |
 | `ModerationProvider` | girdi/çıktı güvenlik sınıflandırması | OpenAI `omni-moderation-latest` (ücretsiz; kriz bekçisinin ikinci katmanı) | kendi |
 | `MessagingProvider` | e-posta / SMS (Miras anahtarı, OTP) | seçilecek | — |
@@ -237,7 +235,7 @@ Kurallar:
 - **Self-hosted sözleşmesi:** kendi sunucularımız `docs/contracts/` altındaki akış sözleşmesini (ses formatı, olaylar, kesme/iptal) uygular; adaptör ince bir istemci olur.
 - **Avatar yalnızca yüz:** STT/LLM/TTS bizim ajanımızda çalışır, avatar sağlayıcısı yalnızca yüzü üretir. Bütün avatarlar sesi odadan (LiveKit avatar kanalı) alır; LiveAvatar ve Anthropic adaptörleri kullanılmadığı için silindi (2026-11-25).
 - **Ses ve yüz seçimi (ADR 0008):** kullanıcı EVA'nın sesini ve yüzünü birbirinden bağımsız seçer: `config/media.yaml` kataloğundan ya da kendi onaylı klon sesi / fotoğrafı (`own`). Varsayılan EVA'nın kendi sesi ve yüzü. Seçim görüşme başlarken `call_sessions.voice_key/avatar_key`'e kopyalanır; `own` olan taraf için rıza her turda kontrol edilir.
-- **Fotoğraftan avatar (ADR 0007):** `AvatarProvider.accepts_image` diyen sağlayıcıya (LemonSlice) kullanıcının rızalı fotoğrafı her görüşmede şifreli depodan, yalnızca o oturum için gönderilir; sağlayıcıda klon tutulmaz. `avatar.realtime` ile `avatar_enrollment.default` aynı sağlayıcı olmalı (yoksa `avatar_provider_mismatch`).
+- **Fotoğraftan avatar (ADR 0007):** `AvatarProvider.accepts_image` diyen sağlayıcıya (`eva_face`) kullanıcının rızalı fotoğrafı her görüşmede şifreli depodan, yalnızca o oturum için gönderilir; sağlayıcıda klon tutulmaz. `avatar.realtime` ile `avatar_enrollment.default` aynı sağlayıcı olmalı (yoksa `avatar_provider_mismatch`).
 - **Maliyet ölçümü:** her sağlayıcı çağrısı kullanıcı ve özellik bazında ölçülür (karakter, saniye, dakika, token).
 
 ### 4.3 Gerçek zamanlı boru hattı
@@ -550,8 +548,8 @@ Kullanıcıya sorulacak; karar verilene kadar ilgili özellik kapalı kalır.
 - [ ] Hassas figürler listesinin son hali (hukukçu görüşüyle) — taslak `config/sensitive_figures.yaml` (2026-10-19), yalnızca karakter adına bakar
 - [x] LLM sağlayıcısı → OpenAI GPT (ADR 0004, 2026-10-16)
 - [x] Biyometrik kayıt incelemesi → yüz eşleştirme / yaş tahmini sağlayıcısı yok; her kayıt bir admin tarafından elle onaylanır (ADR 0006, 2026-10-16)
-- [x] Yüz avatarı sağlayıcısı → LemonSlice, tek fotoğraftan; kullanıcının fotoğrafı bizde kalır (ADR 0007, 2026-10-17)
-- [ ] LemonSlice her görüşmede yüklenen fotoğrafı ne kadar saklıyor, eğitimde kullanıyor mu? (DPA / yazılı teyit; KVKK m.9 aktarım ve DPIA'ya girecek)
+- [x] Yüz avatarı sağlayıcısı → kendi yüz sunucumuz, tek fotoğraftan; dış yüz platformu yok, LemonSlice kaldırıldı (sahibin kararı, 2026-11-28; ADR 0007'nin yerini ADR 0014 aldı)
+- [x] "Herkes" sekmesi → yalnızca hazır karakterler ve adminin açtıkları; kullanıcının karakteri yalnızca kendisine görünür (sahibin kararı, 2026-11-28)
 - [ ] EVA'nın stok sesi ve avatarı (`config/media.yaml`): anahtar gelince seçilecek (sahibin tercihi: genç yetişkin, sıcak bir kadın sesi)
 - [ ] Rıza kanıtının (rıza kaydı + özetler) hesap silindikten sonra saklanma süresi (hukukçu görüşü)
 - [ ] Yüz eşleştirme ve yaş tahmini sağlayıcısı (otomatik ön kontrol; inceleyicinin yükünü azaltır)

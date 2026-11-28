@@ -1,8 +1,8 @@
 """``AvatarProvider`` için kendi yüz sunucumuzun adaptörü (``face_server/``, ADR 0014).
 
-LemonSlice'la aynı biçimde çalışır: sunucu bizim LiveKit odamıza "eva-avatar" olarak katılır,
-sesi odanın standart avatar kanalından (data stream) alır, konuşan yüzü ve sesi odaya basar.
-Fark, modelin bizim GPU'muzda çalışmasıdır (şimdilik SoulX-FlashHead hedefleniyor).
+Sunucu bizim LiveKit odamıza "eva-avatar" olarak katılır, sesi odanın standart avatar
+kanalından (data stream) alır, konuşan yüzü ve sesi odaya basar. Model bizim GPU'muzda çalışır
+(tek fotoğraftan; adaylar AVTR-1 ve Ditto, 2026-11-28).
 
 - ``POST {api_url}/sessions``: çok parçalı; ``payload`` (oda adresi, avatar token'ı, süreler)
   + kullanıcının rızalı fotoğrafı (bizim şifreli depomuzdan, yalnızca bu görüşme için; sunucu
@@ -180,7 +180,7 @@ class EvaFaceSession:
 
 
 class EvaFaceAvatarEnrollmentProvider:
-    """Yüz "kaydı": hiçbir yere bir şey gönderilmez (LemonSlice'takiyle aynı mantık).
+    """Yüz "kaydı": hiçbir yere bir şey gönderilmez.
 
     Model tek fotoğraftan çalışır; onaylanan kaydın fotoğrafı bizim şifreli depomuzda kalır
     ve her görüşmede oradan gönderilir. Burada yalnızca uygun bir fotoğraf olduğu kontrol

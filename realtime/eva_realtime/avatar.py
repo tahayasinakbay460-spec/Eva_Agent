@@ -1,7 +1,7 @@
 """Görüntülü görüşmede EVA'nın sesi avatara gider (Faz 3; CLAUDE.md §4.3).
 
 Normalde ajan TTS sesini doğrudan odaya basar. Görüntülü görüşmede ses, LiveKit'in standart
-avatar kanalıyla (data stream) yalnızca avatar katılımcısına gider; avatar (LemonSlice, Anam ya
+avatar kanalıyla (data stream) yalnızca avatar katılımcısına gider; avatar (eva_face ya
 da kendi yüz sunucumuz) dudak senkronlu videoyu **ve** sesi aynı saatle odaya kendisi yayınlar.
 Böylece ses ile görüntü aynı yerden çıkar, kayma olmaz ve kullanıcı sesi iki kez duymaz.
 """

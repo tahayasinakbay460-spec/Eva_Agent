@@ -5,7 +5,7 @@ sağlayıcıdaki id'si ayrı yazılır. Personaların varsayılanı ``personas``
 EVA'ya özgüdür). Kullanıcı EVA'yı istediği sesle ve istediği yüzle kullanabilir; ayrıca kendi
 rızalı klon sesini (``own``) ve kendi fotoğrafını (``own``) seçebilir.
 
-Fotoğraftan çalışan avatar sağlayıcıları (ör. LemonSlice) için yüz değeri ``file:<yol>`` olabilir:
+Fotoğraftan çalışan avatar sağlayıcıları (ör. eva_face) için yüz değeri ``file:<yol>`` olabilir:
 yol, media.yaml'ın bulunduğu klasöre göredir ve görsel her görüşmede oradan yüklenir.
 """
 

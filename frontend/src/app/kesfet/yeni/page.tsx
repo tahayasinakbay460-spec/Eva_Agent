@@ -20,14 +20,14 @@ export default function NewCharacterPage() {
   return (
     <AppShell user={state.user}>
       <Suspense fallback={null}>
-        <CharacterEditor />
+        <CharacterEditor isAdmin={state.user.role === "admin"} />
       </Suspense>
     </AppShell>
   );
 }
 
 /** ``?id=`` varsa o karakteri düzenler, yoksa yenisini oluşturur. */
-function CharacterEditor() {
+function CharacterEditor({ isAdmin }: { isAdmin: boolean }) {
   const router = useRouter();
   const id = useSearchParams().get("id");
   const [initial, setInitial] = useState<Character | null>(null);
@@ -58,7 +58,11 @@ function CharacterEditor() {
       <main className="mx-auto max-w-md px-4 py-5">
         {error && <ErrorText>{error}</ErrorText>}
         {loaded && !error && (
-          <CharacterForm initial={initial} onSaved={(c) => router.push(`/chat?karakter=${c.id}`)} />
+          <CharacterForm
+            initial={initial}
+            canPublish={isAdmin}
+            onSaved={(c) => router.push(`/chat?karakter=${c.id}`)}
+          />
         )}
       </main>
     </div>

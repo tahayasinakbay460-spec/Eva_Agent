@@ -101,7 +101,9 @@ async def update_character(
     persona = await _owned(db, user, character_id)
     state = request.app.state
     try:
-        persona = await character_service.update(db, state.settings, state.registry, persona, body)
+        persona = await character_service.update(
+            db, state.settings, state.registry, user, persona, body
+        )
     except character_service.CharacterError as exc:
         raise _raise(exc) from exc
     return character_service.to_out(persona, user, request.app.state.settings)

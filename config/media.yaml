@@ -8,10 +8,9 @@
 #
 # Hazır sesler: ElevenLabs'in ücretsiz planda da API'den kullanılabilen hazır (premade) sesleri
 # (GET /v2/voices?voice_type=default, 2026-10-17). Kütüphane sesleri ücretli planda eklenebilir.
-# Yüzler: LemonSlice için lemonslice.com'da oluşturulan avatarın id'si, herkese açık bir görselin
-# https adresi ya da bu klasöre göre yerel bir görsel: "file:media/<ad>.png" (2x3 dikey, yüz ve
+# Yüzler: kendi yüz sunucumuz (eva_face) için bu klasöre göre yerel bir görsel:
+# "file:media/<ad>.png" (2x3 dikey, yüz ve
 # omuzlar kadrajı doldursun). config/media/ git'e girmez (görsellerin lisansı bize ait olmalı).
-# Diğer sağlayıcılar: Anam Lab > Avatars.
 
 # Personaların varsayılanı. Sahibin kararı: EVA'nın sesi EVA'ya özgü (özgün ses tasarlanana kadar
 # ElevenLabs'in hazır sesi Jessica; genç yetişkin, sıcak bir kadın sesi).
@@ -48,16 +47,14 @@ avatars:
   eva:
     name: EVA
     mock: eva-mock
-    anam: "edf6fdcb-acab-44b8-b974-ded72665ee26"   # Mia (studio)
-    lemonslice: ""
   # Hazır karakterlerin yüzleri (görseller config/media/ altında; git'e girmez):
-  # nasreddin-hoca:         { name: Nasreddin Hoca,         lemonslice: "file:media/nasreddin-hoca.png" }
-  # keloglan:               { name: Keloğlan,               lemonslice: "file:media/keloglan.png" }
-  # sherlock-holmes:        { name: Sherlock Holmes,        lemonslice: "file:media/sherlock-holmes.png" }
-  # fatih-sultan-mehmet:    { name: Fatih Sultan Mehmet,    lemonslice: "file:media/fatih-sultan-mehmet.png" }
-  # kanuni-sultan-suleyman: { name: Kanuni Sultan Süleyman, lemonslice: "file:media/kanuni-sultan-suleyman.png" }
-  # selahaddin-eyyubi:      { name: Selahaddin Eyyubi,      lemonslice: "file:media/selahaddin-eyyubi.png" }
+  # nasreddin-hoca:         { name: Nasreddin Hoca,         eva_face:   "file:media/nasreddin-hoca.png" }
+  # keloglan:               { name: Keloğlan,               eva_face:   "file:media/keloglan.png" }
+  # sherlock-holmes:        { name: Sherlock Holmes,        eva_face:   "file:media/sherlock-holmes.png" }
+  # fatih-sultan-mehmet:    { name: Fatih Sultan Mehmet,    eva_face:   "file:media/fatih-sultan-mehmet.png" }
+  # kanuni-sultan-suleyman: { name: Kanuni Sultan Süleyman, eva_face:   "file:media/kanuni-sultan-suleyman.png" }
+  # selahaddin-eyyubi:      { name: Selahaddin Eyyubi,      eva_face:   "file:media/selahaddin-eyyubi.png" }
   # Yeni bir yüz eklemek için (ör. config/media/deniz.png koyup):
   # deniz:
   #   name: Deniz
-  #   lemonslice: "file:media/deniz.png"
+  #   eva_face:   "file:media/deniz.png"
