@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 from eva_face.config import HEIGHT, WIDTH
 from eva_face.generators import Frame, Pcm
@@ -112,8 +112,11 @@ class AVTR1FaceModel:
         # Fotoğraf diske yalnızca yükleyici okuyana kadar yazılır (0600, hemen silinir).
         fd, path = tempfile.mkstemp(suffix=".png")
         try:
+            # Yükleyici fotoğrafı oranına bakmadan çıktı boyutuna sığdırıyor (dik fotoğraf kare
+            # görüntüde basık çıkıyordu). Önce aynı orana kırpılır; yüz genelde üst-ortada.
+            fitted = ImageOps.fit(image.convert("RGB"), (WIDTH, HEIGHT), centering=(0.5, 0.35))
             with os.fdopen(fd, "wb") as fh:
-                image.convert("RGB").save(fh, format="PNG")
+                fitted.save(fh, format="PNG")
             with self.lock:
                 return self._loader.load(path, avatar_id=f"s{time.monotonic_ns()}")
         finally:

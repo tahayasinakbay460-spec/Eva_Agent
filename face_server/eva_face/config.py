@@ -7,8 +7,10 @@ from dataclasses import dataclass
 
 # Görüntü ve ses biçimi. FlashHead 512x512 üretir ve sesi 16 kHz okur (wav2vec2);
 # ajan da sesi bu hızda yollar (backend adaptöründeki input_format ile aynı olmalı).
-WIDTH = 512
-HEIGHT = 512
+# AVTR-1 boyutu kendisi seçebiliyor: telefondaki görüşme kutusu 3:4 dik, en iyi FACE_WIDTH=576
+# FACE_HEIGHT=768 (2026-11-28: kare görüntüde dik fotoğraf basık görünüyordu). Çift sayı olmalı.
+WIDTH = int(os.environ.get("FACE_WIDTH", "512"))
+HEIGHT = int(os.environ.get("FACE_HEIGHT", "512"))
 FPS = 25.0
 SAMPLE_RATE = 16_000
 # Odaya yayında ses ve görüntü tamponu (ikisi eşit; dudak senkronu korunur). LiveKit'in
