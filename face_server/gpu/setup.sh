@@ -4,7 +4,8 @@
 #
 # Her model kendi Python ortamında (bağımlılıkları çakışıyor); ikisine de face_server ve
 # VoxCPM2 (ses) kurulur. Her şey /workspace altında: pod durdurulup açılınca kalır.
-# HF_TOKEN ortamda varsa Hugging Face'e onunla girilir (AVTR-1 indirmesi giriş istiyor).
+# AVTR-1 indirmesi Hugging Face girişi istiyor: HF_TOKEN ortamda olmalı (huggingface.co →
+# Settings → Access Tokens, "Read"; model sayfasında lisans kabul edilmiş olmalı).
 set -euo pipefail
 
 WHICH="${1:-all}"
@@ -18,10 +19,6 @@ apt-get install -y -qq git git-lfs ffmpeg curl >/dev/null
 git lfs install --skip-repo >/dev/null
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
-if [ -n "${HF_TOKEN:-}" ]; then
-  uv tool install -q "huggingface_hub[cli]" >/dev/null 2>&1 || true
-  hf auth login --token "$HF_TOKEN" >/dev/null 2>&1 || true
-fi
 
 setup_avtr1() {
   echo "== AVTR-1 (pixi ortamı, Python 3.12, TensorRT 10)"
@@ -31,12 +28,15 @@ setup_avtr1() {
   cd "$W/avtr-1"
   export AVTR1_LOCAL_STORAGE="$W/avtr1_storage"
   pixi install
-  pixi run download
+  # "pixi run download" önce etkileşimli "hf auth login" istiyor; token ortamdan okunur.
+  : "${HF_TOKEN:?AVTR-1 için HF_TOKEN gerekli}"
+  pixi run python scripts/download_artifacts.py
   # TensorRT motorları bu GPU'ya özel derlenir (birkaç dakika sürer).
   pixi run build-trt-engines-avtr1
   pixi run build-trt-engines-renderer
   pixi run build-trt-engines-hubert
-  pixi run python -m pip install -q -e "$EVA/face_server" voxcpm
+  # pixi ortamının Python'una kur (ortamda pip olmayabilir; uv doğrudan kurar).
+  uv pip install -q --python "$(pixi run which python)" -e "$EVA/face_server" voxcpm
   cd "$W"
 }
 

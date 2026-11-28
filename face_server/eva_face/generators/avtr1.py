@@ -15,9 +15,9 @@ altına ticari serbest), ama ``avtr1_renderer`` kodu PolyForm Noncommercial: tic
 için Avaturn'dan ayrıca lisans gerekir. Ayrıca yüz bulma InsightFace (ticari olmayan). Bu
 üretici şimdilik yalnızca DENEME içindir; seçilirse lisans çözülmeden yayına alınmaz.
 
-Ortam değişkenleri: ``AVTR1_DIR`` (repo klasörü), ``AVTR1_BG`` (arka plan id'si; varsayılan
-``transparent`` → ``AVTR1_BG_COLOR`` rengine oturtulur), ``AVTR1_CFG`` (ses/kp yönlendirme
-gücü, ör. ``2.0,2.0,3.0``).
+Ortam değişkenleri: ``AVTR1_DIR`` (repo klasörü), ``AVTR1_BG`` (yazarların hazır arka
+planlarından biri: ``minimal_office`` varsayılan; ``plain_white``, ``study_desk``, ``beige_sofa``,
+``bright_loft``…), ``AVTR1_CFG`` (ses/kp yönlendirme gücü, ör. ``2.0,2.0,3.0``).
 """
 
 import os
@@ -36,40 +36,30 @@ from eva_face.generators import Frame, Pcm
 from eva_face.generators.windowed import SAMPLES_PER_FRAME, WindowedAudio
 
 
-def _hex_rgb(value: str) -> tuple[int, int, int]:
-    v = value.lstrip("#")
-    return int(v[0:2], 16), int(v[2:4], 16), int(v[4:6], 16)
-
-
 class AVTR1FaceModel:
     name = "avtr1"
 
     def __init__(self, repo_dir: str) -> None:
         sys.path.insert(0, os.path.join(repo_dir, "src"))
-        from avtr1_renderer.avatar_loader import AvatarLoader
         from avtr1_renderer.pipeline import Pipeline
         from avtr1_renderer.types import Chunk, RenderOptions
 
         self._chunk_cls = Chunk
-        self._loader_cls = AvatarLoader
-        bg = os.environ.get("AVTR1_BG", "transparent")
-        self._transparent = bg == "transparent"
         cfg = [float(x) for x in os.environ.get("AVTR1_CFG", "2.0,2.0,3.0").split(",")]
         self._options = RenderOptions(
-            pixel_format="yuv_i420_stacked_alpha" if self._transparent else "yuv_i420",
-            bg_id=bg,
+            pixel_format="yuv_i420",
+            bg_id=os.environ.get("AVTR1_BG", "minimal_office"),
             cfg_self_audio=cfg[0],
             cfg_other_audio=cfg[1],
             cfg_kp=cfg[2],
             stream_frames=False,
         )
-        self._bg = np.array(_hex_rgb(os.environ.get("AVTR1_BG_COLOR", "#1d1714")), np.float32)
         self.pipeline, _ = Pipeline.from_artifacts(avatar_ids=[], out_size=(HEIGHT, WIDTH))
         mg = self.pipeline._motion_generator
         self.frames_per_step = int(mg.chunk_size)
         self.step = int(mg.chunk_size * mg.frame_len)
         self.window = int((mg.chunk_size + mg.future_size) * mg.frame_len + mg.audio_shift)
-        self._loader = self._find_loader()
+        self._loader = self._make_loader()
         self.lock = threading.Lock()
         self.bench_fps: float | None = None
         self._bench()
@@ -78,13 +68,29 @@ class AVTR1FaceModel:
     def from_env(cls) -> "AVTR1FaceModel":
         return cls(os.environ.get("AVTR1_DIR", "/workspace/avtr-1"))
 
-    def _find_loader(self) -> Any:
-        """``from_artifacts`` yükleyiciyi dışarı vermiyor; boru hattının içinden bulunur."""
-        for value in vars(self.pipeline).values():
-            if isinstance(value, self._loader_cls):
-                return value
-        raise RuntimeError(
-            "AVTR-1: AvatarLoader not found on Pipeline; check avtr1_renderer.pipeline version"
+    def _make_loader(self) -> Any:
+        """``from_artifacts`` yükleyiciyi saklamıyor; yazarlarınkiyle aynı biçimde kurulur
+        (``pipeline.py``, "AvatarLoader" bölümü, 2026-11-28)."""
+        from avtr1_renderer.avatar_loader import AvatarLoader
+        from avtr1_renderer.avtr1_artifact_manager import get_artifact_manager
+
+        mgr = get_artifact_manager()
+        mask = (
+            mgr.get_artifact_path("pasteback_mask") if "pasteback_mask" in mgr._artifacts else None
+        )
+        names = (
+            "insightface_det",
+            "landmark106",
+            "landmark203",
+            "appearance_extractor",
+            "motion_extractor",
+        )
+        return AvatarLoader(
+            engine_files={n: mgr.get_artifact_path(n) for n in names},
+            mask_template_path=mask,
+            out_h=HEIGHT,
+            out_w=WIDTH,
+            max_dim=max(HEIGHT, WIDTH),
         )
 
     def _bench(self) -> None:
@@ -117,18 +123,9 @@ class AVTR1FaceModel:
         import cv2
 
         h, w = int(frame.height), int(frame.width)
+        # Düz I420: (1,5 H, W); Y üstte, U ve V altında. Arka plan modelde oturtulmuş gelir.
         data = np.asarray(frame.data)
-        if self._transparent:
-            # Y, AY, U, AU, V, AV ardışık; renkli kısım I420'ye toplanır, alfa ayrı.
-            q = h // 4
-            y, a = data[:h], data[h : 2 * h]
-            u = data[2 * h : 2 * h + q]
-            v = data[2 * h + 2 * q : 2 * h + 3 * q]
-            rgb = cv2.cvtColor(np.concatenate([y, u, v]), cv2.COLOR_YUV2RGB_I420)
-            alpha = a.astype(np.float32)[..., None] / 255.0
-            rgb = (rgb.astype(np.float32) * alpha + self._bg * (1 - alpha)).astype(np.uint8)
-        else:
-            rgb = cv2.cvtColor(data, cv2.COLOR_YUV2RGB_I420)
+        rgb = cv2.cvtColor(data, cv2.COLOR_YUV2RGB_I420)
         if (h, w) != (HEIGHT, WIDTH):
             rgb = cv2.resize(rgb, (WIDTH, HEIGHT), interpolation=cv2.INTER_AREA)
         out = np.empty((HEIGHT, WIDTH, 4), np.uint8)
