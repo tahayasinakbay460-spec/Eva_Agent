@@ -56,8 +56,35 @@ setup_ditto() {
   . .venv/bin/activate
   uv pip install -q torch==2.5.1 torchvision==0.20.1 torchaudio==2.5.1 \
     --index-url https://download.pytorch.org/whl/cu121
-  uv pip install -q tensorrt==8.6.1 librosa tqdm filetype imageio opencv_python_headless \
-    scikit-image cython cuda-python imageio-ffmpeg colored polygraphy "numpy==2.0.1" \
+  # tensorrt==8.6.1 üst paketi uv ile derlenemiyor (2026-12-01): alt paketleri NVIDIA deposundan
+  # kurup "tensorrt" modülünü ince bir sarmalayıcıyla oluşturuyoruz.
+  uv pip install -q --extra-index-url https://pypi.nvidia.com \
+    tensorrt_libs==8.6.1 tensorrt_bindings==8.6.1
+  # TensorRT 8.6 cuDNN 8 ister; torch cuDNN 9 kullanıyor, aynı pakette çakışırlar: ayrı klasör.
+  [ -d cudnn8 ] || uv pip install -q --no-deps --target "$W/ditto-talkinghead/cudnn8" \
+    nvidia-cudnn-cu12==8.9.2.26
+  SP=".venv/lib/python3.10/site-packages"
+  mkdir -p "$SP/tensorrt"
+  cat > "$SP/tensorrt/__init__.py" <<EOF
+# tensorrt==8.6.1 üst paketinin yerine (EVA setup.sh): cuDNN 8 + TensorRT kütüphanelerini yükler.
+import ctypes, glob, os
+for _lib in sorted(glob.glob("$W/ditto-talkinghead/cudnn8/nvidia/cudnn/lib/libcudnn*.so.8")):
+    try:
+        ctypes.CDLL(_lib, mode=ctypes.RTLD_GLOBAL)
+    except OSError:
+        pass
+import tensorrt_libs as _libs
+for _lib in sorted(glob.glob(os.path.join(os.path.dirname(_libs.__file__), "*.so*"))):
+    try:
+        ctypes.CDLL(_lib, mode=ctypes.RTLD_GLOBAL)
+    except OSError:
+        pass
+from tensorrt_bindings import *  # noqa
+from tensorrt_bindings import __version__  # noqa
+EOF
+  # cuda-python 13 "from cuda import cuda" yolunu kaldırdı; Ditto onu kullanıyor.
+  uv pip install -q librosa tqdm filetype imageio opencv_python_headless \
+    scikit-image cython "cuda-python==12.4.0" imageio-ffmpeg colored polygraphy "numpy==2.0.1" \
     onnxruntime-gpu
   uv pip install -q -e "$EVA/face_server" voxcpm
   deactivate

@@ -17,9 +17,11 @@ fi
 export EVA_REPO=/opt/eva
 export PORT="${PORT:-8100}"
 
-# TensorRT motorları GPU tipine özel derlenir: GPU değişirse kurulum yeniden yapılır.
-GPU_NAME="$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1 | tr -c 'A-Za-z0-9\n' '_')"
-MARK="$EVA_WORK/.eva_ready_${MODEL}_${GPU_NAME}"
+# TensorRT motorları GPU mimarisine özel derlenir (compute capability: 4090, L40S, RTX 6000 Ada
+# hepsi 8.9 = aynı motorlar). Endpoint'te birden çok GPU tipi olabilir; mimari değişirse
+# (ör. 5090 = 12.0) kurulum o mimari için yeniden yapılır.
+GPU_ARCH="$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | head -1 | tr -c '0-9\n' '_')"
+MARK="$EVA_WORK/.eva_ready_${MODEL}_sm${GPU_ARCH}"
 
 if [ ! -f "$MARK" ]; then
   # Kurulum sürerken sağlık kontrolüne "hazırlanıyor" de.
