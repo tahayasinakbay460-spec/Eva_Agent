@@ -14,7 +14,6 @@ Ses sunucusu yüz sunucusuyla aynı GPU'da, aynı programda çalışır (``face_
 Söz kesmede (görev iptal) akış kapanır, sunucu üretimi bir sonraki parçada durdurur.
 """
 
-import os
 import re
 from collections.abc import AsyncIterable, AsyncIterator, Sequence
 
@@ -27,6 +26,7 @@ from app.providers.base import (
     ProviderError,
     TTSRequest,
 )
+from app.providers.eva_gpu import gpu_headers
 from app.providers.http import ssl_context
 
 # Cümle sonu: nokta, ünlem, soru, üç nokta (ardından boşluk ya da metin sonu).
@@ -35,13 +35,6 @@ _SENTENCE_END = re.compile(r"[.!?…]+[\"')\]]*\s")
 FIRST_SPLIT_CHARS = 60
 # Hiç noktalama gelmezse bu uzunlukta zorla bölünür (model uzun metinde zorlanıyor).
 MAX_SENTENCE_CHARS = 300
-
-
-def _api_key() -> str:
-    key = os.environ.get("FACE_SERVER_API_KEY")
-    if not key:
-        raise ProviderError("FACE_SERVER_API_KEY is not set", retryable=False)
-    return key
 
 
 def _cut(buffer: str, *, first: bool) -> tuple[str, str] | None:
@@ -87,7 +80,7 @@ class _Client:
         return httpx.AsyncClient(
             verify=ssl_context(),
             base_url=self._base,
-            headers={"Authorization": f"Bearer {_api_key()}"},
+            headers=gpu_headers(),
             timeout=self._timeout,
             transport=self._transport,
         )

@@ -227,3 +227,86 @@ async def test_all_full_raises_capacity() -> None:
     with pytest.raises(ProviderError) as exc:
         await many(server).start_session(REQUEST)
     assert exc.value.retryable
+
+
+# --- serverless (RunPod): uyandırma, soğuk açılış beklemesi, canlı tutma -----------------
+
+
+async def test_runpod_gate_gets_its_own_key_and_ours_moves_to_x_face_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RUNPOD_API_KEY", "rp-key")
+    server = FakeServer()
+    await provider(server).start_session(REQUEST)
+    [(_, _, headers)] = server.calls
+    assert headers["authorization"] == "Bearer rp-key"
+    assert headers["x-face-key"] == "face-key"
+
+
+async def test_waits_while_the_server_warms_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.providers.eva_face as mod
+
+    async def no_sleep(_: float) -> None:
+        return None
+
+    monkeypatch.setattr(mod.asyncio, "sleep", no_sleep)
+    answers = [503, 503, 201]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        status = answers.pop(0)
+        if status == 503:
+            return httpx.Response(503, json={"detail": "warming_up"})
+        return httpx.Response(201, json={"session_id": "f-9"})
+
+    p = EvaFaceProvider(
+        api_url="http://gpu:8100", warm_wait_s=60, transport=httpx.MockTransport(handler)
+    )
+    session = await p.start_session(REQUEST)
+    assert session.session_id == "f-9"
+    assert answers == []
+
+
+async def test_warming_up_without_wait_fails_fast() -> None:
+    server = FakeServer(status=503, body={"detail": "warming_up"})
+    with pytest.raises(ProviderError):
+        await provider(server).start_session(REQUEST)
+    assert len(server.calls) == 1
+
+
+async def test_warmup_pings_and_swallows_errors() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        raise httpx.ConnectError("down")
+
+    p = EvaFaceProvider(api_url="http://gpu:8100", transport=httpx.MockTransport(handler))
+    await p.warmup()
+    assert seen == ["/ping"]
+
+
+async def test_keepalive_runs_during_the_call_and_stops_on_close() -> None:
+    import asyncio
+
+    paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if request.url.path == "/sessions":
+            return httpx.Response(201, json={"session_id": "f-1"})
+        return httpx.Response(200, json={"status": "ok"})
+
+    p = EvaFaceProvider(
+        api_url="http://gpu:8100", keepalive_s=0.01, transport=httpx.MockTransport(handler)
+    )
+    session = await p.start_session(REQUEST)
+    for _ in range(100):
+        if "/status" in paths:
+            break
+        await asyncio.sleep(0.01)
+    await session.close()
+    count = paths.count("/status")
+    assert count >= 1
+    await asyncio.sleep(0.05)
+    assert paths.count("/status") == count
+    assert paths[-1] == "/sessions/f-1/control"

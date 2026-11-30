@@ -43,6 +43,7 @@ import {
   latencyReport,
   mediaOptions,
   startCall,
+  warmupCall,
   type Call,
   type CallMode,
   type LatencyReport,
@@ -136,6 +137,13 @@ function VoiceCall() {
       if (url) URL.revokeObjectURL(url);
     };
   }, [kind, mode]);
+
+  // Ekran açılır açılmaz GPU'yu uyandır: "Ara"ya basılana kadar sunucu ısınmış olsun.
+  useEffect(() => {
+    warmupCall().catch(() => {
+      /* uyandırma başarısızsa görüşme yine açılır, yalnızca biraz bekler */
+    });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;

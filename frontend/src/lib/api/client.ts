@@ -248,6 +248,8 @@ export type LatencyReport = Schemas["LatencyReportOut"];
 export const startCall = (mode: CallMode = "voice", personaId?: string) =>
   post<Call>("/voice/calls", personaId ? { mode, persona_id: personaId } : { mode });
 export const endCall = (callId: string) => post<void>(`/voice/calls/${callId}/end`, {});
+// Görüşme ekranı açılınca GPU sunucusunu uyandırır (serverless soğuk açılışı gizlenir).
+export const warmupCall = () => post<void>("/voice/warmup", {});
 export const callStatus = (callId: string) =>
   request<Schemas["CallStatusOut"]>(`/voice/calls/${callId}`);
 export const latencyReport = () => request<LatencyReport>("/voice/latency");

@@ -9,13 +9,18 @@
 set -euo pipefail
 
 WHICH="${1:-all}"
-W=/workspace
-EVA="$W/EVA"
+# Pod'da /workspace; serverless'ta ağ diski /runpod-volume (EVA_WORK ile verilir).
+# Docker imajında kod /opt/eva altında (EVA_REPO).
+W="${EVA_WORK:-/workspace}"
+EVA="${EVA_REPO:-$W/EVA}"
 export DEBIAN_FRONTEND=noninteractive
 
 echo "== sistem paketleri"
-apt-get update -qq
-apt-get install -y -qq git git-lfs ffmpeg curl >/dev/null
+# Docker imajında zaten kurulu; pod'da her açılışta yeniden kurulmalı (konteyner diski sıfırlanır).
+if ! command -v ffmpeg >/dev/null || ! command -v git-lfs >/dev/null; then
+  apt-get update -qq
+  apt-get install -y -qq git git-lfs ffmpeg curl >/dev/null
+fi
 git lfs install --skip-repo >/dev/null
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"

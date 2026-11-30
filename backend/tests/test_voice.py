@@ -292,3 +292,24 @@ async def test_ended_call_cannot_be_opened_by_the_agent(
         with pytest.raises(CallNotFoundError):
             await _turns(voice_app).open(db, uuid.UUID(call["call_id"]))
         assert await _turns(voice_app).is_ended(db, uuid.UUID(call["call_id"]))
+
+
+# --- GPU uyandırma (serverless) ----------------------------------------------------
+
+
+async def test_warmup_requires_login(vclient: httpx.AsyncClient) -> None:
+    assert (await vclient.post("/voice/warmup")).status_code == 401
+
+
+async def test_warmup_wakes_the_avatar_server(
+    voice_app: FastAPI, vclient: httpx.AsyncClient
+) -> None:
+    import asyncio
+
+    headers = await login(vclient)
+    avatar = voice_app.state.registry.avatar("realtime")
+    before = avatar.warmups
+    r = await vclient.post("/voice/warmup", headers=headers)
+    assert r.status_code == 204
+    await asyncio.sleep(0)
+    assert avatar.warmups == before + 1

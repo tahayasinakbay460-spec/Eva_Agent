@@ -201,6 +201,10 @@ class MockAvatarProvider:
 
     def __init__(self) -> None:
         self._ids = itertools.count(1)
+        self.warmups = 0
+
+    async def warmup(self) -> None:
+        self.warmups += 1
 
     async def start_session(self, request: AvatarSessionRequest) -> MockAvatarSession:
         return MockAvatarSession(f"avatar_session_{next(self._ids)}")

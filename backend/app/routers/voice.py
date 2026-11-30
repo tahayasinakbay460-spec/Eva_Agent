@@ -1,6 +1,7 @@
 """Sesli/görüntülü görüşme uç noktaları (Faz 2). Sesin kendisi buradan geçmez: tarayıcı
 LiveKit odasına bağlanır, EVA'nın ajanı (``realtime/``) aynı odaya katılır."""
 
+import asyncio
 import uuid
 from typing import Annotated
 
@@ -25,6 +26,9 @@ router = APIRouter(prefix="/voice", tags=["voice"])
 DB = Annotated[AsyncSession, Depends(get_db)]
 default_limit = Depends(rate_limited("default", "rate_limit_default_per_minute"))
 call_limit = Depends(rate_limited("call", "rate_limit_call_per_minute"))
+warmup_limit = Depends(rate_limited("warmup", "rate_limit_call_per_minute"))
+# Arkada çalışan uyandırma görevleri (çöp toplayıcı yarıda silmesin diye tutulur).
+_warmups: set[asyncio.Task[None]] = set()
 
 # CLAUDE.md §4.4 başlangıç hedefleri (milisaniye).
 LATENCY_TARGETS = {
@@ -79,6 +83,15 @@ async def start_call(request: Request, body: CallCreate, user: CurrentUser, db: 
         max_duration_s=call.max_duration_s,
         idle_timeout_s=call.idle_timeout_s,
     )
+
+
+@router.post("/warmup", status_code=status.HTTP_204_NO_CONTENT, dependencies=[warmup_limit])
+async def warmup(request: Request, _user: CurrentUser) -> None:
+    """Görüşme ekranı açılınca çağrılır: GPU sunucusunu (serverless) "Ara"ya basılmadan uyandırır,
+    soğuk açılış beklemesi kullanıcıya yansımasın. Cevabı beklemez."""
+    task = asyncio.create_task(request.app.state.registry.avatar("realtime").warmup())
+    _warmups.add(task)
+    task.add_done_callback(_warmups.discard)
 
 
 @router.get("/calls/{call_id}", response_model=CallStatusOut, dependencies=[default_limit])

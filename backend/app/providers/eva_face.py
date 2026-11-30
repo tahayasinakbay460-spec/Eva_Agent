@@ -9,15 +9,22 @@ kanalından (data stream) alır, konuşan yüzü ve sesi odaya basar. Model bizi
   diske yazmaz). Cevap: ``session_id``.
 - ``POST {api_url}/sessions/{id}/control`` ``{"event": "terminate"}``: görüşme bitince.
 - Ses 16 kHz PCM; sunucu "başladım / bitirdim" bildirimlerini yollar.
+- Serverless (RunPod): ``warmup()`` sayfa açılınca GPU'yu uyandırır; soğuk açılışta sunucu
+  ``503 warming_up`` der, burada ``warm_wait_s`` boyunca yeniden denenir. Görüşme sırasında
+  sunucuya HTTP isteği gitmediği için RunPod worker'ı boşta sanıp kapatabilir: oturum açıkken
+  ``keepalive_s`` aralıkla ``GET /status`` atılır.
 
 Sunucuya erişim ortak gizli anahtarla (``FACE_SERVER_API_KEY``); asla loglanmaz, istemciye
 gitmez. Sunucu yerelde de çalışabildiği için LiveKit adresinin herkese açık olması gerekmez;
 ama sunucu başka makinedeyse (kiralık GPU) LiveKit adresine oradan ulaşılabilmelidir.
 """
 
+import asyncio
+import contextlib
 import itertools
 import json
-import os
+import logging
+import time
 from collections.abc import Sequence
 from typing import Any, Literal
 
@@ -30,7 +37,10 @@ from app.providers.base import (
     ProviderAssetRef,
     ProviderError,
 )
+from app.providers.eva_gpu import gpu_headers
 from app.providers.http import ssl_context
+
+log = logging.getLogger(__name__)
 
 PCM_16K = AudioFormat(sample_rate=16_000)
 IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
@@ -40,11 +50,8 @@ class _UnavailableError(ProviderError):
     """Sunucu dolu ya da hiç ulaşılamadı: istek ona hiç varmadı, başkası denenebilir."""
 
 
-def _api_key() -> str:
-    key = os.environ.get("FACE_SERVER_API_KEY")
-    if not key:
-        raise ProviderError("FACE_SERVER_API_KEY is not set", retryable=False)
-    return key
+class _WarmingUpError(_UnavailableError):
+    """Sunucu (serverless worker) açılıyor, model yükleniyor: biraz sonra yeniden denenir."""
 
 
 class EvaFaceProvider:
@@ -56,6 +63,8 @@ class EvaFaceProvider:
         *,
         api_url: str | Sequence[str] = "http://localhost:8100",
         timeout_s: float = 30.0,
+        warm_wait_s: float = 0.0,
+        keepalive_s: float = 0.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         # Birden çok yüz sunucusu (her biri bir GPU makinesi) verilebilir: görüşmeler sırayla
@@ -66,7 +75,19 @@ class EvaFaceProvider:
         self._urls = [u.rstrip("/") for u in urls]
         self._next = itertools.count()
         self._timeout = timeout_s
+        # Serverless soğuk açılışta en çok bu kadar beklenir (0 = beklenmez, pod/yerel).
+        self._warm_wait = warm_wait_s
+        # Görüşme sırasında canlı tutma aralığı (0 = kapalı).
+        self.keepalive_s = keepalive_s
         self._transport = transport
+
+    async def warmup(self) -> None:
+        """GPU'yu uyandır: ``/ping`` isteği serverless worker'ı başlatır. Hata yutulur."""
+        for base in self._urls:
+            try:
+                await self._get(base, "/ping", limit_s=5.0)
+            except (ProviderError, httpx.HTTPError):
+                pass
 
     async def start_session(self, request: AvatarSessionRequest) -> "EvaFaceSession":
         room = request.room
@@ -88,23 +109,29 @@ class EvaFaceProvider:
             ext = image.media_type.split("/", 1)[1]
             files["image"] = (f"face.{ext}", image.data, image.media_type)
         # Fotoğraf yoksa sunucu kendi varsayılan yüzünü kullanır (EVA'nın stok yüzü).
-        first = next(self._next) % len(self._urls)
-        last_error: ProviderError | None = None
-        for i in range(len(self._urls)):
-            base = self._urls[(first + i) % len(self._urls)]
-            try:
-                data = await self._post(base, "/sessions", files=files)
-            except _UnavailableError as exc:
-                # Yalnızca "dolu" ya da "hiç bağlanılamadı" durumunda başka sunucu denenir. Zaman
-                # aşımında denenmez: ilk sunucu geç de olsa odaya katılabilir, iki yüz olurdu.
-                last_error = exc
-                continue
-            session_id = data.get("session_id")
-            if not isinstance(session_id, str) or not session_id:
-                raise ProviderError("eva_face returned no session id", retryable=False)
-            return EvaFaceSession(self, base, session_id)
-        assert last_error is not None
-        raise last_error
+        deadline = time.monotonic() + self._warm_wait
+        while True:
+            first = next(self._next) % len(self._urls)
+            last_error: ProviderError | None = None
+            for i in range(len(self._urls)):
+                base = self._urls[(first + i) % len(self._urls)]
+                try:
+                    data = await self._post(base, "/sessions", files=files)
+                except _UnavailableError as exc:
+                    # Yalnızca "dolu", "açılıyor" ya da "hiç bağlanılamadı" durumunda başka
+                    # sunucu denenir. Zaman aşımında denenmez: ilk sunucu geç de olsa odaya
+                    # katılabilir, iki yüz olurdu.
+                    last_error = exc
+                    continue
+                session_id = data.get("session_id")
+                if not isinstance(session_id, str) or not session_id:
+                    raise ProviderError("eva_face returned no session id", retryable=False)
+                return EvaFaceSession(self, base, session_id, request.max_duration_s)
+            assert last_error is not None
+            # Sunucu açılıyorsa (soğuk açılış) süre dolana kadar bekleyip yeniden dene.
+            if not isinstance(last_error, _WarmingUpError) or time.monotonic() >= deadline:
+                raise last_error
+            await asyncio.sleep(3.0)
 
     async def _post(
         self,
@@ -115,7 +142,7 @@ class EvaFaceProvider:
         body: dict[str, Any] | None = None,
         missing_ok: bool = False,
     ) -> dict[str, Any]:
-        headers = {"Authorization": f"Bearer {_api_key()}"}
+        headers = gpu_headers()
         try:
             async with httpx.AsyncClient(
                 verify=ssl_context(),
@@ -131,6 +158,8 @@ class EvaFaceProvider:
         if missing_ok and r.status_code == 404:
             return {}
         if r.status_code == 503:
+            if _error_reason(r) == " (warming_up)":
+                raise _WarmingUpError("eva_face server warming up", retryable=True)
             raise _UnavailableError("eva_face request failed: 503 (capacity_full)", retryable=True)
         if r.status_code >= 400:
             # 502/504: sunucu odaya katılamadı · 401: anahtar · 403: LiveKit adresi izinsiz.
@@ -142,6 +171,23 @@ class EvaFaceProvider:
         if not isinstance(data, dict):
             raise ProviderError("eva_face returned unexpected body", retryable=False)
         return data
+
+    async def _get(self, base: str, path: str, *, limit_s: float | None = None) -> int:
+        async with httpx.AsyncClient(
+            verify=ssl_context(),
+            headers=gpu_headers(),
+            timeout=limit_s or self._timeout,
+            transport=self._transport,
+        ) as client:
+            r = await client.get(f"{base}{path}")
+        return r.status_code
+
+    async def keepalive(self, base: str) -> None:
+        # Hata önemli değil: amaç RunPod'a "bu worker kullanılıyor" demek.
+        try:
+            await self._get(base, "/status", limit_s=10.0)
+        except (ProviderError, httpx.HTTPError):
+            log.warning("eva_face keepalive failed")
 
     async def terminate(self, base: str, session_id: str) -> None:
         # 404 = oturum zaten bitmiş (ör. boşta kalma sınırı doldu): sorun değil.
@@ -165,17 +211,34 @@ class EvaFaceSession:
     input_format = PCM_16K
     reports_playback = True
 
-    def __init__(self, provider: EvaFaceProvider, base: str, session_id: str) -> None:
+    def __init__(
+        self, provider: EvaFaceProvider, base: str, session_id: str, max_duration_s: int = 1800
+    ) -> None:
         self._provider = provider
         self._base = base  # oturumu açan sunucu; kapatma da ona gider
         self.session_id = session_id
         self.closed = False
+        self._keepalive: asyncio.Task[None] | None = None
+        if provider.keepalive_s > 0:
+            self._keepalive = asyncio.create_task(self._keep(max_duration_s))
+
+    async def _keep(self, max_duration_s: int) -> None:
+        # Görüşmenin en uzun süresiyle sınırlı: oturum hiç kapatılmasa da sonsuza dek dönmez.
+        end = time.monotonic() + max_duration_s
+        while not self.closed and time.monotonic() < end:
+            await asyncio.sleep(self._provider.keepalive_s)
+            if not self.closed:
+                await self._provider.keepalive(self._base)
 
     async def close(self) -> None:
         # GPU yuvası boşalsın diye oda kapanmayı beklemeden hemen bitir.
         if self.closed:
             return
         self.closed = True
+        if self._keepalive is not None:
+            self._keepalive.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._keepalive
         await self._provider.terminate(self._base, self.session_id)
 
 

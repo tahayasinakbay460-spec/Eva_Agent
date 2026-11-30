@@ -5,7 +5,7 @@
 set -euo pipefail
 
 MODEL="${1:?kullanım: run.sh avtr1|ditto}"
-W=/workspace
+W="${EVA_WORK:-/workspace}"
 : "${FACE_SERVER_API_KEY:?FACE_SERVER_API_KEY gerekli (backend ile aynı değer)}"
 
 export FACE_GENERATOR="$MODEL"
@@ -16,6 +16,8 @@ export FACE_ALLOWED_LIVEKIT_HOSTS="${FACE_ALLOWED_LIVEKIT_HOSTS:-.livekit.cloud}
 export HF_HOME="$W/hf_cache"
 # RunPod'un HTTPS vekili (https://<pod>-8100.proxy.runpod.net) dışarıdan buraya ulaşır.
 export FACE_SERVER_HOST=0.0.0.0
+# Serverless yük dengeleyicisi portu PORT ile verir.
+export FACE_SERVER_PORT="${PORT:-${FACE_SERVER_PORT:-8100}}"
 
 case "$MODEL" in
   avtr1)

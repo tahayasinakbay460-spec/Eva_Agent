@@ -237,3 +237,41 @@ def test_refuses_to_start_without_strong_key(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setenv("FACE_SERVER_API_KEY", "short")
     with pytest.raises(RuntimeError):
         create_app(model=MockFaceModel())
+
+
+async def test_ping_is_200_when_ready(client: httpx.AsyncClient) -> None:
+    r = await client.get("/ping")
+    assert r.status_code == 200
+
+
+async def test_warming_up_until_model_loaded(
+    monkeypatch: pytest.MonkeyPatch, connector: FakeConnector
+) -> None:
+    # Serverless soğuk açılış: model yüklenirken /ping 204, diğer uçlar 503 warming_up.
+    import threading
+
+    import eva_face.api as api_mod
+
+    release = threading.Event()
+
+    def slow_load(name: str) -> MockFaceModel:
+        release.wait(5)
+        return MockFaceModel()
+
+    monkeypatch.setattr(api_mod, "load_model", slow_load)
+    app = create_app(Settings(api_key=KEY, max_sessions=2), connect=connector)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://face") as c:
+            assert (await c.get("/ping")).status_code == 204
+            assert (await c.get("/health")).status_code == 200
+            r = await c.get("/status", headers=auth())
+            assert r.status_code == 503
+            assert r.json() == {"detail": "warming_up"}
+            release.set()
+            for _ in range(100):
+                if (await c.get("/ping")).status_code == 200:
+                    break
+                await asyncio.sleep(0.02)
+            assert (await c.get("/ping")).status_code == 200
+            assert (await c.get("/status", headers=auth())).status_code == 200

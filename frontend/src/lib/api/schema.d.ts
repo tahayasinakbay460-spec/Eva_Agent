@@ -991,6 +991,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/voice/warmup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Warmup
+         * @description Görüşme ekranı açılınca çağrılır: GPU sunucusunu (serverless) "Ara"ya basılmadan uyandırır,
+         *     soğuk açılış beklemesi kullanıcıya yansımasın. Cevabı beklemez.
+         */
+        post: operations["warmup_voice_warmup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/voice/calls/{call_id}": {
         parameters: {
             query?: never;
@@ -5176,6 +5197,24 @@ export interface operations {
             };
             /** @description voice_not_configured | video_unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    warmup_voice_warmup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

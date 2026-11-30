@@ -5,6 +5,8 @@
   yazılmaz, oturum bitince bellekten gider). Cevap: ``{"session_id": ...}``.
 - ``POST /sessions/{id}/control``: ``{"event": "terminate"}`` görüşmeyi bitirir.
 - ``GET /health``: yalnızca "ayakta" (kimlik doğrulamasız).
+- ``GET /ping``: RunPod serverless sağlık kontrolü: model yüklenirken 204, hazırsa 200.
+  Modeller yüklenene kadar diğer uçlar 503 ``warming_up`` döner.
 - ``GET /status``: GPU sayısı, yük, kapasite, açılışta ölçülen kare hızı (anahtarla).
 - ``FACE_VOICE`` açıksa ses uçları da burada: ``/voices``, ``/tts`` (bkz. ``eva_face.voice``).
 
@@ -23,7 +25,7 @@ from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field, ValidationError
@@ -104,9 +106,10 @@ def create_app(
     cfg = settings or load_settings()
     voice_on = voice_engine is not None or bool(cfg.voice_engine)
 
-    @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        face_model = model or load_model(cfg.generator)
+    async def load(app: FastAPI) -> None:
+        face_model: FaceModel = (
+            model if model is not None else await asyncio.to_thread(load_model, cfg.generator)
+        )
         app.state.sessions = SessionManager(cfg, face_model, connect)
         app.state.model_name = face_model.name
         app.state.gpus = getattr(face_model, "gpus", 1)
@@ -118,14 +121,43 @@ def create_app(
             log.info(
                 "face model ready: %s fps on each GPU (realtime needs %s)", app.state.bench_fps, FPS
             )
+        app.state.ready = True
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.ready = False
+        loader: asyncio.Task[None] | None = None
+        if model is not None:
+            # Testler modeli hazır verir: beklemeden yükle.
+            await load(app)
+        else:
+            # Gerçek model dakikalarca yüklenebilir. Sunucu hemen dinlemeye başlasın ki RunPod
+            # sağlık kontrolü (/ping) "hazırlanıyor" (204) görsün, worker'ı bozuk sanmasın.
+            loader = asyncio.create_task(load(app))
+
+            def _done(task: asyncio.Task[None]) -> None:
+                if not task.cancelled() and task.exception() is not None:
+                    log.error("model load failed", exc_info=task.exception())
+
+            loader.add_done_callback(_done)
         yield
-        await app.state.sessions.aclose()
+        if loader is not None and not loader.done():
+            loader.cancel()
+        if app.state.ready:
+            await app.state.sessions.aclose()
 
     app = FastAPI(
         title="EVA face server", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
     )
     # Fotoğraf + JSON için yeter; daha büyük gövde okunmadan reddedilir (diski/belleği doldurmasın).
     max_body = cfg.max_image_bytes + 64 * 1024
+
+    @app.middleware("http")
+    async def warming_up(request: Request, call_next: Any) -> Any:
+        # Model yüklenmeden gelen istekler: istemci biraz sonra yeniden dener.
+        if not request.app.state.ready and request.url.path not in ("/health", "/ping"):
+            return JSONResponse({"detail": "warming_up"}, status_code=503)
+        return await call_next(request)
 
     @app.middleware("http")
     async def limit_body(request: Request, call_next: Any) -> Any:
@@ -137,12 +169,13 @@ def create_app(
         return await call_next(request)
 
     def require_key(
+        request: Request,
         creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     ) -> None:
+        # Serverless'ta Authorization başlığı RunPod'un kendi anahtarına ait; bizimki X-Face-Key.
+        given = request.headers.get("x-face-key") or (creds.credentials if creds else None)
         # Sabit zamanlı karşılaştırma: anahtarın kaç karakterinin doğru olduğu sızmaz.
-        if creds is None or not hmac.compare_digest(
-            creds.credentials.encode(), cfg.api_key.encode()
-        ):
+        if given is None or not hmac.compare_digest(given.encode(), cfg.api_key.encode()):
             raise HTTPException(401, "unauthorized")
 
     def manager(request: Request) -> SessionManager:
@@ -153,6 +186,11 @@ def create_app(
     async def health() -> dict[str, str]:
         # Herkese açık: yalnızca "ayakta" der. Yük, GPU ve model bilgisi anahtarla (/status).
         return {"status": "ok"}
+
+    @app.get("/ping")
+    async def ping(request: Request) -> Response:
+        # RunPod yük dengeleyicisi: 204 = hazırlanıyor, 200 = istek alabilir.
+        return Response(status_code=200 if request.app.state.ready else 204)
 
     @app.get("/status", dependencies=[Depends(require_key)])
     async def status(request: Request) -> dict[str, object]:

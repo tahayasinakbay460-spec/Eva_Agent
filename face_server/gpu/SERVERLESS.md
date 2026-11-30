@@ -1,0 +1,40 @@
+# Yüz + ses sunucusu: RunPod serverless
+
+GPU yalnızca biri görüşme ekranını açınca çalışır, boşta para yazmaz (yalnızca ağ diski).
+
+## Nasıl çalışır
+- İmaj (`face_server/Dockerfile`): yalnızca kod + sistem araçları. VPS'te derlenir, Docker Hub'a gönderilir.
+- Ağır her şey **ağ diskinde** (`/runpod-volume`): model ağırlıkları, Python ortamları, TensorRT motorları, ses kayıtları.
+- İlk açılış (disk boşken): `setup.sh` çalışır, ~20-40 dk. Bu sırada `/ping` 204 döner.
+  TensorRT motorları GPU tipine özeldir: endpoint'te **tek GPU tipi** seçilmeli.
+- Sonraki açılışlar: model yükleme, birkaç dakika. Frontend görüşme ekranı açılınca
+  `POST /voice/warmup` çağırır; GPU "Ara"ya basılmadan ısınır. Backend en çok `warm_wait_s` bekler.
+- Görüşme sırasında backend her `keepalive_s` saniyede `GET /status` atar (RunPod worker'ı boşta sanıp kapatmasın).
+
+## İmajı derle (VPS)
+```bash
+cd ~/EVA && git pull
+docker build -t <dockerhub-kullanıcı>/eva-face:latest face_server
+docker login && docker push <dockerhub-kullanıcı>/eva-face:latest
+```
+
+## RunPod ayarları
+1. **Network volume**: ~80 GB, GPU'nun olduğu veri merkezinde (Avrupa, Türkiye'ye yakın olanı).
+2. **Serverless → New Endpoint → Load Balancer** (kuyruklu değil), imaj yukarıdaki.
+   - GPU: tek tip (ör. RTX 4090 / 24 GB), volume'u bağla.
+   - Workers: min 0, **max 1** (şimdilik: görüşme ve "bitir" isteği aynı worker'a gitmeli).
+   - Idle timeout: 300 sn · FlashBoot: açık.
+   - Ortam: `FACE_SERVER_API_KEY` (backend ile aynı), `FACE_GENERATOR=avtr1` (ya da `ditto`),
+     `HF_TOKEN` (AVTR-1 indirmesi), `FACE_ALLOWED_LIVEKIT_HOSTS=.livekit.cloud`, `PORT=8100`, `PORT_HEALTH=8100`.
+3. Backend (`server.env`): `RUNPOD_API_KEY` = yalnızca bu endpoint'e yetkili kısıtlı anahtar.
+   `config/providers.local.yaml`:
+   ```yaml
+   avatar:
+     realtime: { provider: eva_face, api_url: "https://<ENDPOINT_ID>.api.runpod.ai", warm_wait_s: 240, keepalive_s: 30 }
+   tts:
+     realtime: { provider: eva_voice, api_url: "https://<ENDPOINT_ID>.api.runpod.ai" }
+   ```
+   (`tts.preview` ve `voice_enrollment.default` da aynı adres.)
+
+## Maliyet
+Saniye başı ücret; çalışma + model yükleme + idle timeout faturalanır. Boştayken GPU 0, yalnızca ağ diski.

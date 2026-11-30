@@ -261,6 +261,10 @@ class AvatarProvider(Protocol):
 
     async def start_session(self, request: AvatarSessionRequest) -> RoomAvatarSession: ...
 
+    async def warmup(self) -> None:
+        """Görüşme başlamadan sunucuyu uyandır (ör. serverless GPU). Gerekmiyorsa hiçbir şey."""
+        ...
+
 
 # --- embedding'ler (metni anlam vektörüne çevirme) ------------------------------
 

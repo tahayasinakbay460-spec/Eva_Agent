@@ -2885,6 +2885,26 @@
         ]
       }
     },
+    "/voice/warmup": {
+      "post": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "Warmup",
+        "description": "Görüşme ekranı açılınca çağrılır: GPU sunucusunu (serverless) \"Ara\"ya basılmadan uyandırır,\nsoğuk açılış beklemesi kullanıcıya yansımasın. Cevabı beklemez.",
+        "operationId": "warmup_voice_warmup_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/voice/calls/{call_id}": {
       "get": {
         "tags": [

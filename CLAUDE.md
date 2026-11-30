@@ -115,13 +115,15 @@ eva/
 ├── frontend/                # Next.js (App Router, Tailwind v4) – mobil-öncelikli web
 │   └── src/
 │       ├── app/             # sayfalar: / (ana sayfa), /chat, /anilar, /gorusme (sesli/görüntülü; ?mod=video),
-│       │                    # /profil (tema, çıkış), /profil/ses-yuz (rızalı kayıt), /yonetim (admin inceleme),
+│       │                    # /profil ("Sen": krediler, görevler, davet, karakterlerim), /profil/ayarlar
+│       │                    # (tema, cihazlar, hesap, çıkış), /profil/ses-yuz (rızalı kayıt), /yonetim (admin inceleme),
 │       │                    # /chat/gecmis (geçmiş sohbetler + arama), /kesfet (karakterler; Karakterlerim'de
 │       │                    # 'Seninle paylaşılanlar'), /kesfet/yeni,
 │       │                    # /miras (sahip: temel + 'Yaşarken paylaş' + 'Vefat sonrası'), /miras/anahtar (alıcı);
 │       │                    # /chat ve /gorusme ?karakter=<id> ya da ?miras=<id> alır (hooks/usePersonaParam)
 │       │                    # /planlar (plan, kalan dakika, ek paket, iptal), /odeme/deneme (sahte ödeme sayfası, yalnızca dev)
-│       ├── components/      # AppShell (geniş ekranda yan menü + üst çubuk, telefonda yüzen alt menü), EvaPortrait
+│       ├── components/      # AppShell (geniş ekranda yan menü + üst çubuk, telefonda yüzen 5 sekmeli alt menü:
+│       │                    # EVA / Keşfet / Oluştur / Geçmiş / Sen), EvaPortrait
 │       │                    # (EvaAura: EVA'nın nefes alan ışık küresi; public/eva.jpg yoksa portre yerine o),
 │       │                    # auth/, memories/, StepUpSheet, ui.tsx, icons
 │       │                    # Tema (2026-11-25, "gece sohbeti"): globals.css'te sıcak koyu + açık (kâğıt) değişkenler,
@@ -135,7 +137,10 @@ eva/
 │                            # LiveKit odasına eva-avatar olarak katılır, sesten konuşan yüz yayınlar;
 │                            # generators/ (mock, avtr1, ditto, flashhead; windowed = ortak ses dilimleyici),
 │                            # video (ses-görüntü eşleme), sessions, api, voice + voice_engine (VoxCPM2:
-│                            # /voices, /tts; FACE_VOICE=voxcpm2), gpu/setup.sh + gpu/run.sh (RunPod kurulumu)
+│                            # /voices, /tts; FACE_VOICE=voxcpm2), gpu/setup.sh + gpu/run.sh (RunPod pod kurulumu);
+│                            # Dockerfile + gpu/serverless_start.sh: RunPod serverless (yük dengeleyici,
+│                            # /ping, ağ diski; VPS'te derlenir) — gpu/SERVERLESS.md. Backend sayfa açılınca
+│                            # POST /voice/warmup ile GPU'yu uyandırır, görüşmede keepalive atar
 ├── mobile/                  # (§15 kararı sonrası) Expo
 ├── config/                  # providers.yaml, media.yaml (ses/yüz kataloğu + persona varsayılanları), plans.yaml
 │                            # (planlar, fiyatlar, ek dakika paketleri; ADR 0013), sensitive_figures.yaml,
