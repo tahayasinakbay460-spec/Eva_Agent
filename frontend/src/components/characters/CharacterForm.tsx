@@ -1,16 +1,20 @@
 "use client";
 
 /**
- * Karakter oluşturma / düzenleme formu. Yüz görseli (fotoğraf ya da çizim) isteğe bağlı;
- * yüklemeden önce kullanıcı hak ve 18+ beyanını onaylar. Ses hazır seslerden seçilir.
+ * Karakter oluşturma / düzenleme akışı, telefon uygulaması gibi üç adımda:
+ * 1) fotoğraf: tek fotoğraf ya da çizim karakterin yüzü olur (isteğe bağlı; yüklemeden önce
+ *    hak ve 18+ beyanı), 2) ad / kim / kişilik (+ isteğe bağlı ayrıntılar), 3) ses ve kayıt.
  * Kullanıcının karakteri yalnızca kendisine görünür; "Herkes"e açma seçeneği yalnızca adminde.
  */
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { ChevronRight, ImageIcon, PlayIcon, UserIcon } from "@/components/icons";
 import { Checkbox, ErrorText, PrimaryButton, TextField } from "@/components/ui";
 import { messages } from "@/i18n";
 import {
   ApiError,
+  catalogVoicePreview,
   createCharacter,
   errorCode,
   mediaOptions,
@@ -24,8 +28,10 @@ import {
 import { CharacterFace } from "./CharacterFace";
 
 const t = messages().characters;
+const w = t.wizard;
 
 const IMAGE_TYPES = "image/jpeg,image/png,image/webp";
+const STEPS = [w.steps.photo, w.steps.about, w.steps.voice] as const;
 
 export function CharacterForm({
   initial,
@@ -56,6 +62,12 @@ export function CharacterForm({
   const [rights, setRights] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Düzenlemede doğrudan kişilik adımından başlanır; fotoğraf adımına geri dönülebilir.
+  const [step, setStep] = useState(initial ? 1 : 0);
+  const [moreOpen, setMoreOpen] = useState(
+    Boolean(initial?.speaking_style || initial?.example_dialogs.length),
+  );
+  const [playing, setPlaying] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,9 +99,15 @@ export function CharacterForm({
 
   const required = name.trim() && identity.trim() && personality.trim();
   const canSave = Boolean(required) && !busy && (!photo || rights);
+  // Her adımın "devam edilebilir mi" koşulu.
+  const stepOk = [!photo || rights, Boolean(required), canSave];
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  function go(next: number) {
+    setError(null);
+    setStep(Math.max(0, Math.min(STEPS.length - 1, next)));
+  }
+
+  async function submit() {
     if (!canSave) return;
     setBusy(true);
     setError(null);
@@ -111,8 +129,11 @@ export function CharacterForm({
       saved = initial ? await updateCharacter(initial.id, body) : await createCharacter(body);
     } catch (err) {
       const code = errorCode(err);
-      if (code?.startsWith("blocked_")) setError(t.blockedName);
-      else setError(err instanceof ApiError && err.status === 409 ? t.limitError : t.saveError);
+      if (code?.startsWith("blocked_")) {
+        // Ad engelliyse adın yazıldığı adıma dön ki kullanıcı hemen düzeltsin.
+        setStep(1);
+        setError(t.blockedName);
+      } else setError(err instanceof ApiError && err.status === 409 ? t.limitError : t.saveError);
       setBusy(false);
       return;
     }
@@ -129,147 +150,379 @@ export function CharacterForm({
     onSaved(saved);
   }
 
-  const showExistingFace = initial?.has_face && !photo && !removeFace;
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    // Son adımdan önce Enter tuşu kaydetmez, bir sonraki adıma geçer.
+    if (step < STEPS.length - 1) {
+      if (stepOk[step]) go(step + 1);
+      return;
+    }
+    void submit();
+  }
+
+  async function playVoice(key: string) {
+    setPlaying(key);
+    try {
+      const url = await catalogVoicePreview(key);
+      const audio = new Audio(url);
+      audio.onended = () => {
+        URL.revokeObjectURL(url);
+        setPlaying(null);
+      };
+      await audio.play();
+    } catch {
+      setPlaying(null);
+      setError(w.previewFailed);
+    }
+  }
+
+  const showExistingFace = Boolean(initial?.has_face && !photo && !removeFace);
+  const hasImage = Boolean(preview) || showExistingFace;
 
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <section className="space-y-2">
-        <span className="text-sm text-muted">{t.face}</span>
-        <div className="flex items-center gap-3">
-          {preview ? (
-            // eslint-disable-next-line @next/next/no-img-element -- yerel önizleme (blob adresi)
-            <img src={preview} alt="" className="h-20 w-20 rounded-2xl object-cover" />
-          ) : showExistingFace && initial ? (
-            <CharacterFace
-              id={initial.id}
-              name={initial.name}
-              hasFace
-              className="h-20 w-20 rounded-2xl"
-            />
-          ) : (
-            <span className="flex h-20 w-20 items-center justify-center rounded-2xl bg-surface-strong text-2xl font-semibold">
-              {name.slice(0, 1).toUpperCase() || "?"}
-            </span>
-          )}
-          <div className="flex flex-col items-start gap-1">
-            <label className="cursor-pointer rounded-full border border-border px-3 py-1.5 text-sm hover:border-accent">
-              {preview || showExistingFace ? t.changePhoto : t.pickPhoto}
-              <input
-                type="file"
-                accept={IMAGE_TYPES}
-                className="hidden"
-                onChange={(e) => {
-                  pickPhoto(e.target.files?.[0] ?? null);
-                  setRemoveFace(false);
-                }}
+    <form onSubmit={onSubmit} className="space-y-5">
+      <Stepper
+        step={step}
+        // İleri bir adıma ancak aradaki adımlar tamamsa atlanır.
+        onPick={(i) => {
+          if (i <= step || stepOk.slice(0, i).every(Boolean)) go(i);
+        }}
+      />
+
+      {step === 0 && (
+        <section className="space-y-4">
+          <StepTitle title={w.photoTitle} body={w.photoBody} />
+          <label className="relative mx-auto block aspect-[3/4] w-full max-w-[260px] cursor-pointer overflow-hidden rounded-[26px] border-2 border-dashed border-border bg-surface transition-colors hover:border-accent">
+            {preview ? (
+              // eslint-disable-next-line @next/next/no-img-element -- yerel önizleme (blob adresi)
+              <img src={preview} alt="" className="h-full w-full object-cover" />
+            ) : showExistingFace && initial ? (
+              <CharacterFace
+                id={initial.id}
+                name={initial.name}
+                hasFace
+                className="h-full w-full"
               />
-            </label>
-            {(preview || showExistingFace) && (
-              <button
-                type="button"
-                onClick={() => {
-                  pickPhoto(null);
-                  setRemoveFace(true);
-                }}
-                className="px-1 text-xs text-muted underline"
-              >
-                {t.removePhoto}
-              </button>
+            ) : (
+              <span className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+                <span className="btn-primary flex h-14 w-14 items-center justify-center rounded-full">
+                  <ImageIcon size={26} />
+                </span>
+                <span className="font-semibold">{w.photoDrop}</span>
+                <span className="text-xs text-muted">{w.photoFormats}</span>
+              </span>
             )}
-          </div>
-        </div>
-        {photo && (
-          <Checkbox checked={rights} onChange={setRights}>
-            {t.rights}
-          </Checkbox>
-        )}
-      </section>
+            {hasImage && (
+              <span className="glass-chip absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full px-4 py-1.5 text-sm font-semibold">
+                {t.changePhoto}
+              </span>
+            )}
+            <input
+              type="file"
+              accept={IMAGE_TYPES}
+              className="sr-only"
+              onChange={(e) => {
+                pickPhoto(e.target.files?.[0] ?? null);
+                setRemoveFace(false);
+                setRights(false);
+              }}
+            />
+          </label>
+          {hasImage && (
+            <button
+              type="button"
+              onClick={() => {
+                pickPhoto(null);
+                setRemoveFace(true);
+              }}
+              className="mx-auto block text-xs text-muted underline"
+            >
+              {t.removePhoto}
+            </button>
+          )}
+          {photo && (
+            <Checkbox checked={rights} onChange={setRights}>
+              {t.rights}
+            </Checkbox>
+          )}
+          <PrimaryButton type="submit" disabled={!stepOk[0]}>
+            {hasImage ? w.next : w.skipPhoto}
+          </PrimaryButton>
 
-      <TextField
-        label={t.name}
-        placeholder={t.namePlaceholder}
-        value={name}
-        maxLength={80}
-        onChange={(e) => setName(e.target.value)}
-        required
-      />
-      <TextArea
-        label={t.identity}
-        placeholder={t.identityPlaceholder}
-        value={identity}
-        maxLength={2000}
-        onChange={setIdentity}
-      />
-      <TextArea
-        label={t.personality}
-        placeholder={t.personalityPlaceholder}
-        value={personality}
-        maxLength={4000}
-        onChange={setPersonality}
-      />
-      <TextArea
-        label={t.speakingStyle}
-        placeholder={t.speakingStylePlaceholder}
-        value={speakingStyle}
-        maxLength={4000}
-        onChange={setSpeakingStyle}
-      />
-
-      <section className="space-y-2 rounded-2xl bg-surface-strong p-3">
-        <span className="text-sm text-muted">{t.exampleTitle}</span>
-        <TextField
-          label={t.exampleUser}
-          value={exampleUser}
-          maxLength={500}
-          onChange={(e) => setExampleUser(e.target.value)}
-        />
-        <TextField
-          label={t.examplePersona}
-          value={examplePersona}
-          maxLength={1000}
-          onChange={(e) => setExamplePersona(e.target.value)}
-        />
-      </section>
-
-      <Choice label={t.timeAwareness}>
-        <Pill
-          active={timeAwareness === "aware_of_present"}
-          onClick={() => setTimeAwareness("aware_of_present")}
-        >
-          {t.awareOfPresent}
-        </Pill>
-        <Pill active={timeAwareness === "in_era"} onClick={() => setTimeAwareness("in_era")}>
-          {t.inEra}
-        </Pill>
-      </Choice>
-
-      {canPublish && (
-        <Choice label={t.visibility}>
-          <Pill active={visibility === "public"} onClick={() => setVisibility("public")}>
-            {t.public}
-          </Pill>
-          <Pill active={visibility === "private"} onClick={() => setVisibility("private")}>
-            {t.onlyMe}
-          </Pill>
-        </Choice>
+          {!initial && (
+            <>
+              <div className="flex items-center gap-3 text-xs text-muted">
+                <span className="h-px flex-1 bg-border" />
+                {w.or}
+                <span className="h-px flex-1 bg-border" />
+              </div>
+              <Link
+                href="/profil/ses-yuz"
+                className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 hover:border-accent"
+              >
+                <span className="rounded-full bg-accent/15 p-2.5 text-accent">
+                  <UserIcon size={22} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{w.ownTitle}</span>
+                  <span className="block text-xs text-muted">{w.ownBody}</span>
+                </span>
+                <ChevronRight size={18} className="text-muted" />
+              </Link>
+            </>
+          )}
+        </section>
       )}
 
-      <Choice label={t.voice}>
-        <Pill active={voiceKey === null} onClick={() => setVoiceKey(null)}>
-          {t.defaultVoice}
-        </Pill>
-        {voices.map((v) => (
-          <Pill key={v.key} active={voiceKey === v.key} onClick={() => setVoiceKey(v.key)}>
-            {v.name}
-          </Pill>
-        ))}
-      </Choice>
+      {step === 1 && (
+        <section className="space-y-4">
+          <StepTitle title={w.aboutTitle} body={w.aboutBody} />
+          <TextField
+            label={t.name}
+            placeholder={t.namePlaceholder}
+            value={name}
+            maxLength={80}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+          <TextArea
+            label={t.identity}
+            placeholder={t.identityPlaceholder}
+            value={identity}
+            maxLength={2000}
+            onChange={setIdentity}
+          />
+          <TextArea
+            label={t.personality}
+            placeholder={t.personalityPlaceholder}
+            value={personality}
+            maxLength={4000}
+            onChange={setPersonality}
+          />
 
-      {error && <ErrorText>{error}</ErrorText>}
-      <PrimaryButton type="submit" disabled={!canSave}>
-        {busy ? t.saving : t.save}
-      </PrimaryButton>
+          <div className="rounded-2xl border border-border bg-surface">
+            <button
+              type="button"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((v) => !v)}
+              className="flex w-full items-center justify-between p-4 text-left text-sm font-semibold"
+            >
+              {w.more}
+              <ChevronRight
+                size={18}
+                className={`text-muted transition-transform ${moreOpen ? "rotate-90" : ""}`}
+              />
+            </button>
+            {moreOpen && (
+              <div className="space-y-4 px-4 pb-4">
+                <TextArea
+                  label={t.speakingStyle}
+                  placeholder={t.speakingStylePlaceholder}
+                  value={speakingStyle}
+                  maxLength={4000}
+                  onChange={setSpeakingStyle}
+                />
+                <section className="space-y-2 rounded-2xl bg-surface-strong p-3">
+                  <span className="text-sm text-muted">{t.exampleTitle}</span>
+                  <TextField
+                    label={t.exampleUser}
+                    value={exampleUser}
+                    maxLength={500}
+                    onChange={(e) => setExampleUser(e.target.value)}
+                  />
+                  <TextField
+                    label={t.examplePersona}
+                    value={examplePersona}
+                    maxLength={1000}
+                    onChange={(e) => setExamplePersona(e.target.value)}
+                  />
+                </section>
+                <Choice label={t.timeAwareness}>
+                  <Pill
+                    active={timeAwareness === "aware_of_present"}
+                    onClick={() => setTimeAwareness("aware_of_present")}
+                  >
+                    {t.awareOfPresent}
+                  </Pill>
+                  <Pill
+                    active={timeAwareness === "in_era"}
+                    onClick={() => setTimeAwareness("in_era")}
+                  >
+                    {t.inEra}
+                  </Pill>
+                </Choice>
+                {canPublish && (
+                  <Choice label={t.visibility}>
+                    <Pill active={visibility === "public"} onClick={() => setVisibility("public")}>
+                      {t.public}
+                    </Pill>
+                    <Pill
+                      active={visibility === "private"}
+                      onClick={() => setVisibility("private")}
+                    >
+                      {t.onlyMe}
+                    </Pill>
+                  </Choice>
+                )}
+              </div>
+            )}
+          </div>
+
+          {error && <ErrorText>{error}</ErrorText>}
+          {!required && <p className="text-xs text-muted">{w.required}</p>}
+          <NavButtons onBack={() => go(0)} next={w.next} nextDisabled={!stepOk[1]} />
+        </section>
+      )}
+
+      {step === 2 && (
+        <section className="space-y-4">
+          <StepTitle title={w.voiceTitle} body={w.voiceBody} />
+          <ul
+            className="card divide-y divide-border overflow-hidden"
+            role="radiogroup"
+            aria-label={t.voice}
+          >
+            <VoiceRow
+              name={t.defaultVoice}
+              active={voiceKey === null}
+              onPick={() => setVoiceKey(null)}
+            />
+            {voices.map((v) => (
+              <VoiceRow
+                key={v.key}
+                name={v.name}
+                active={voiceKey === v.key}
+                onPick={() => setVoiceKey(v.key)}
+                playing={playing === v.key}
+                onPlay={() => void playVoice(v.key)}
+              />
+            ))}
+          </ul>
+          {error && <ErrorText>{error}</ErrorText>}
+          <NavButtons
+            onBack={() => go(1)}
+            next={busy ? t.saving : t.save}
+            nextDisabled={!canSave}
+          />
+        </section>
+      )}
     </form>
+  );
+}
+
+/** Üstteki adım göstergesi: üç ince çubuk ve adım adları; geçilmiş adıma dokunup dönülebilir. */
+function Stepper({ step, onPick }: { step: number; onPick: (i: number) => void }) {
+  return (
+    <nav aria-label={w.stepsLabel}>
+      <p className="mb-2 text-xs text-muted">
+        {w.step.replace("{n}", String(step + 1)).replace("{total}", String(STEPS.length))}
+      </p>
+      <ol className="grid grid-cols-3 gap-2">
+        {STEPS.map((label, i) => (
+          <li key={label}>
+            <button
+              type="button"
+              onClick={() => onPick(i)}
+              aria-current={i === step ? "step" : undefined}
+              className="w-full text-left"
+            >
+              <span
+                className={`block h-1 rounded-full ${i <= step ? "btn-primary" : "bg-surface-strong"}`}
+              />
+              <span
+                className={`mt-1.5 block text-xs ${i === step ? "font-semibold text-text" : "text-muted"}`}
+              >
+                {label}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+function StepTitle({ title, body }: { title: string; body: string }) {
+  return (
+    <div>
+      <h2 className="font-serif text-2xl font-semibold">{title}</h2>
+      <p className="mt-1 text-sm text-muted">{body}</p>
+    </div>
+  );
+}
+
+/** Geri + ileri düğmeleri. İleri düğmesi formu gönderir; ara adımlarda bu bir sonraki adımdır. */
+function NavButtons({
+  onBack,
+  next,
+  nextDisabled,
+}: {
+  onBack: () => void;
+  next: string;
+  nextDisabled: boolean;
+}) {
+  return (
+    <div className="flex gap-2 pt-1">
+      <button
+        type="button"
+        onClick={onBack}
+        className="rounded-xl border border-border px-5 py-3 text-sm font-semibold text-muted hover:text-text"
+      >
+        {w.prev}
+      </button>
+      <button
+        type="submit"
+        disabled={nextDisabled}
+        className="btn-primary flex-1 rounded-xl py-3 font-semibold disabled:opacity-50"
+      >
+        {next}
+      </button>
+    </div>
+  );
+}
+
+function VoiceRow({
+  name,
+  active,
+  onPick,
+  playing = false,
+  onPlay,
+}: {
+  name: string;
+  active: boolean;
+  onPick: () => void;
+  playing?: boolean;
+  onPlay?: () => void;
+}) {
+  return (
+    <li className="flex items-center gap-3 p-3">
+      <button
+        type="button"
+        role="radio"
+        aria-checked={active}
+        onClick={onPick}
+        className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left"
+      >
+        <span
+          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+            active ? "border-accent" : "border-border"
+          }`}
+        >
+          {active && <span className="btn-primary h-2.5 w-2.5 rounded-full" />}
+        </span>
+        <span className={`truncate ${active ? "font-semibold" : ""}`}>{name}</span>
+      </button>
+      {onPlay && (
+        <button
+          type="button"
+          onClick={onPlay}
+          disabled={playing}
+          className="flex shrink-0 items-center gap-1.5 rounded-full bg-surface-strong px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+        >
+          <PlayIcon size={14} /> {playing ? w.playing : w.play}
+        </button>
+      )}
+    </li>
   );
 }
 

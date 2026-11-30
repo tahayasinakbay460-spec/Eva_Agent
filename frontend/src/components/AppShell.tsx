@@ -10,7 +10,9 @@ import {
   ArrowLeft,
   ChatIcon,
   CompassIcon,
+  CreateIcon,
   HeartIcon,
+  HistoryIcon,
   HomeIcon,
   InfinityIcon,
   LockIcon,
@@ -21,28 +23,44 @@ import {
 
 const t = messages();
 
-const SIDEBAR = [
+type NavItem = { href: string; label: string; Icon: (p: { size?: number }) => ReactNode };
+
+const SIDEBAR: readonly NavItem[] = [
   { href: "/", label: t.nav.home, Icon: HomeIcon },
   { href: "/chat", label: t.nav.chat, Icon: ChatIcon },
   { href: "/gorusme", label: t.nav.call, Icon: VideoIcon },
   { href: "/anilar", label: t.nav.memories, Icon: HeartIcon },
-  { href: "/kesfet", label: t.nav.explore, Icon: CompassIcon },
+  { href: "/kesfet", label: t.explore.title, Icon: CompassIcon },
+  { href: "/kesfet/yeni", label: t.nav.create, Icon: CreateIcon },
+  { href: "/chat/gecmis", label: t.nav.history, Icon: HistoryIcon },
   { href: "/miras", label: t.nav.legacy, Icon: InfinityIcon },
-  { href: "/profil", label: t.nav.profile, Icon: UserIcon },
-] as const;
+  { href: "/profil", label: t.nav.you, Icon: UserIcon },
+];
 
-const BOTTOM = [
-  { href: "/", label: t.nav.home, Icon: HomeIcon },
-  { href: "/chat", label: t.nav.chat, Icon: ChatIcon },
-  { href: "/anilar", label: t.nav.memories, Icon: HeartIcon },
-  { href: "/kesfet", label: t.nav.explore, Icon: CompassIcon },
-  { href: "/profil", label: t.nav.profile, Icon: UserIcon },
-] as const;
+// Telefondaki yüzen alt menü: EVA / Keşfet / Oluştur / Geçmiş / Sen.
+const BOTTOM: readonly NavItem[] = [
+  { href: "/", label: t.nav.eva, Icon: HomeIcon },
+  { href: "/kesfet", label: t.explore.title, Icon: CompassIcon },
+  { href: "/kesfet/yeni", label: t.nav.create, Icon: CreateIcon },
+  { href: "/chat/gecmis", label: t.nav.history, Icon: HistoryIcon },
+  { href: "/profil", label: t.nav.you, Icon: UserIcon },
+];
 
-/** Bir menü öğesi o anki sayfayı mı (ya da alt sayfalarından birini mi) gösteriyor? */
-function isActive(pathname: string, href: string): boolean {
+function matches(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/**
+ * Menüdeki hangi öğe seçili? Birden çok öğe eşleşirse en uzun adres kazanır: /kesfet/yeni
+ * açıkken "Keşfet" değil "Oluştur", /chat/gecmis açıkken "Sohbet" değil "Geçmiş" yanar.
+ */
+function activeHref(pathname: string, items: readonly NavItem[]): string | null {
+  let best: string | null = null;
+  for (const { href } of items) {
+    if (matches(pathname, href) && (best === null || href.length > best.length)) best = href;
+  }
+  return best;
 }
 
 export function initials(name: string): string {
@@ -57,7 +75,7 @@ export function initials(name: string): string {
 
 /**
  * Giriş yapmış kullanıcının bütün sayfalarını saran iskelet. Geniş ekranda solda menü ve
- * üstte "özel alan" çubuğu; telefonda altta 5 sekmeli menü (`mobileNav`). Sohbet ve görüşme
+ * üstte "özel alan" çubuğu; telefonda altta yüzen, hap biçimli 5 sekmeli menü (`mobileNav`). Sohbet ve görüşme
  * gibi kendi alt çubuğu olan ekranlar telefonda alt menüyü kapatır.
  */
 export function AppShell({
@@ -89,9 +107,10 @@ export function AppShell({
 }
 
 function Sidebar({ pathname, isAdmin }: { pathname: string; isAdmin: boolean }) {
-  const items = isAdmin
+  const items: readonly NavItem[] = isAdmin
     ? [...SIDEBAR, { href: "/yonetim", label: t.nav.admin, Icon: ShieldIcon }]
     : SIDEBAR;
+  const current = activeHref(pathname, items);
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-border bg-bg-1 px-4 py-6 lg:flex">
       <Link href="/" className="flex items-center gap-3 px-2">
@@ -102,7 +121,7 @@ function Sidebar({ pathname, isAdmin }: { pathname: string; isAdmin: boolean }) 
       <nav aria-label={t.nav.menu} className="mt-8">
         <ul className="space-y-1">
           {items.map(({ href, label, Icon }) => {
-            const active = isActive(pathname, href);
+            const active = href === current;
             return (
               <li key={href}>
                 <Link
@@ -117,7 +136,9 @@ function Sidebar({ pathname, isAdmin }: { pathname: string; isAdmin: boolean }) 
                   {active && (
                     <span className="btn-primary absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full" />
                   )}
-                  <Icon size={20} className={active ? "text-accent" : undefined} />
+                  <span className={active ? "text-accent" : undefined}>
+                    <Icon size={20} />
+                  </span>
                   {label}
                 </Link>
               </li>
@@ -159,24 +180,39 @@ function TopBar({ user }: { user: User }) {
 }
 
 function BottomNav({ pathname }: { pathname: string }) {
+  const current = activeHref(pathname, BOTTOM);
   return (
     <nav
       aria-label={t.nav.menu}
-      className="pointer-events-none sticky bottom-0 z-20 mt-auto px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 lg:hidden"
+      className="pointer-events-none sticky bottom-0 z-20 mt-auto px-3 pb-[max(10px,env(safe-area-inset-bottom))] pt-2 lg:hidden"
     >
-      <ul className="dock pointer-events-auto mx-auto grid max-w-md grid-cols-5 rounded-[28px] p-1.5">
+      <ul className="dock pointer-events-auto mx-auto grid max-w-md grid-cols-5 gap-0.5 rounded-full p-1.5">
         {BOTTOM.map(({ href, label, Icon }) => {
-          const active = isActive(pathname, href);
+          const active = href === current;
+          const create = href === "/kesfet/yeni";
           return (
             <li key={href} className="flex justify-center">
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`flex w-full flex-col items-center gap-0.5 rounded-[22px] py-2 text-[10px] transition-colors ${
-                  active ? "bg-surface-strong font-semibold text-accent" : "text-muted"
+                className={`flex w-full flex-col items-center gap-0.5 rounded-full py-1.5 text-[10.5px] leading-tight transition-colors ${
+                  active
+                    ? "bg-surface-strong font-semibold text-text"
+                    : "text-muted hover:text-text"
                 }`}
               >
-                <Icon size={21} />
+                {create ? (
+                  // Oluştur, menünün ortasında küçük renkli bir rozetle öne çıkar.
+                  <span className="btn-primary flex h-[26px] w-[26px] items-center justify-center rounded-full">
+                    <Icon size={18} />
+                  </span>
+                ) : (
+                  <span
+                    className={`flex h-[26px] items-center ${active ? "text-accent" : undefined}`}
+                  >
+                    <Icon size={22} />
+                  </span>
+                )}
                 {label}
               </Link>
             </li>
