@@ -151,122 +151,25 @@ function Legacy() {
   // İki biçim de aynı temeli ister: yayın + ses/yüz + EVA'nın seni yeterince tanıması.
   const ready = published && mediaReady && persona.knows_you_enough;
 
+  const steps = [
+    { label: t.prepMedia, ok: mediaReady, href: "/profil/ses-yuz" },
+    {
+      label: t.prepKnows
+        .replace("{m}", String(Math.min(persona.message_count, persona.min_messages)))
+        .replace("{gm}", String(persona.min_messages)),
+      ok: persona.knows_you_enough,
+      href: "/",
+    },
+    { label: t.stepDraft, ok: persona.has_draft },
+    { label: t.stepPublished, ok: published },
+  ];
+  const done = steps.filter((x) => x.ok).length;
+
   return (
     <Shell>
       <p className="text-sm text-muted">{t.subtitle}</p>
       {error && <ErrorText>{error}</ErrorText>}
       {notice && <p className="text-sm text-mint">{notice}</p>}
-
-      <div className="rounded-2xl bg-surface-strong p-3">
-        <h2 className="text-lg font-semibold">{t.foundationTitle}</h2>
-        <p className="text-xs text-muted">{t.foundationHint}</p>
-      </div>
-
-      <Section title={t.familiarityTitle} hint={t.familiarityHint}>
-        <Progress
-          label={t.familiarityMemories}
-          value={persona.memory_count}
-          goal={persona.min_memories}
-        />
-        <Progress
-          label={t.familiarityMessages}
-          value={persona.message_count}
-          goal={persona.min_messages}
-        />
-        {persona.knows_you_enough ? (
-          <p className="text-sm text-mint">{t.familiarityReady}</p>
-        ) : (
-          <Link href="/chat" className="block text-sm text-accent underline">
-            {t.familiarityTalk}
-          </Link>
-        )}
-      </Section>
-
-      <Section title={t.statusTitle}>
-        <ul className="space-y-1 text-sm">
-          <Status label={t.stepDraft} ok={persona.has_draft} />
-          <Status label={t.stepVoice} ok={persona.voice_ready} />
-          <Status label={t.stepFace} ok={persona.face_ready} />
-          <li className="flex justify-between">
-            <span>{t.stepPublished}</span>
-            <span className={published ? "text-mint" : "text-muted"}>
-              {published ? `v${persona.published_version}` : t.notYet}
-            </span>
-          </li>
-          <li className="text-xs text-muted">
-            {persona.included_memories} {t.memoriesIncluded}
-          </li>
-        </ul>
-        {!mediaReady && (
-          <Link href="/profil/ses-yuz" className="block text-sm text-accent underline">
-            {t.addMedia}
-          </Link>
-        )}
-      </Section>
-
-      <Section title={t.draftTitle} hint={t.draftHint}>
-        {persona.status === "pending" && <p className="text-sm text-amber">{t.synthesizing}</p>}
-        {persona.status === "not_enough_data" && (
-          <p className="text-sm text-amber">{t.notEnoughData}</p>
-        )}
-        {persona.status === "failed" && <p className="text-sm text-danger">{t.synthesisFailed}</p>}
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => void synthesize()}
-          className="rounded-full border border-border px-4 py-1.5 text-sm hover:border-accent disabled:opacity-50"
-        >
-          {persona.has_draft ? t.resynthesize : t.synthesize}
-        </button>
-        {(persona.has_draft || persona.status === "not_enough_data") && (
-          // Yeni taslak gelince düzenleyici sıfırdan kurulsun (anahtar değişir).
-          <DraftEditor
-            key={`${persona.status}-${persona.identity.length}`}
-            persona={persona}
-            onSaved={setPersona}
-          />
-        )}
-      </Section>
-
-      <Section title={t.scopeTitle} hint={t.scopeHint}>
-        <ScopeList
-          memories={memories}
-          onChanged={(m) => {
-            setMemories((list) => list.map((x) => (x.id === m.id ? m : x)));
-            void getLegacyPersona().then(setPersona);
-          }}
-        />
-      </Section>
-
-      {persona.has_draft && (
-        <Section title={t.previewTitle} hint={t.previewHint}>
-          <div className="flex gap-2">
-            <Link
-              href={`/chat?miras=${persona.id}`}
-              className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-surface-strong py-2 text-sm font-semibold"
-            >
-              <SendIcon size={14} /> {t.previewChat}
-            </Link>
-            {mediaReady && (
-              <Link
-                href={`/gorusme?miras=${persona.id}`}
-                className="flex flex-1 items-center justify-center gap-1 rounded-xl btn-primary py-2 text-sm font-semibold"
-              >
-                <MicIcon size={14} /> {t.previewCall}
-              </Link>
-            )}
-          </div>
-        </Section>
-      )}
-
-      <Section title={t.publishTitle} hint={t.publishHint}>
-        <PrimaryButton
-          disabled={busy || !persona.has_draft || !mediaReady || !persona.knows_you_enough}
-          onClick={() => void publish()}
-        >
-          {published ? t.republish : t.publish}
-        </PrimaryButton>
-      </Section>
 
       {/* İki paylaşım biçimi bilerek ayrı kartlarda ve ayrı renklerde (sahibin isteği). */}
       <ModeCard tone="living" title={t.livingTitle} hint={t.livingHint}>
@@ -296,6 +199,101 @@ function Legacy() {
           />
         </ModeCard>
       )}
+
+      {/* Hazırlık: göndermeden önce gerekenler. Hazırsa kapalı durur, kalabalık etmez. */}
+      <details open={!ready} className="card group p-4">
+        <summary className="flex cursor-pointer list-none items-center justify-between">
+          <span className="font-semibold">{t.prepTitle}</span>
+          <span className={`text-sm ${ready ? "text-mint" : "text-muted"}`}>
+            {t.prepCount.replace("{n}", String(done)).replace("{total}", String(steps.length))}
+          </span>
+        </summary>
+
+        <ul className="mt-3 space-y-2 text-sm">
+          {steps.map((step) => (
+            <li key={step.label} className="flex items-center justify-between gap-3">
+              <span>{step.label}</span>
+              {step.ok ? (
+                <span className="text-mint">{t.ready}</span>
+              ) : step.href ? (
+                <Link href={step.href} className="text-accent underline">
+                  {t.missing}
+                </Link>
+              ) : (
+                <span className="text-amber">{t.missing}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-5 space-y-5">
+          <Section title={t.draftTitle} hint={t.draftHint}>
+            {persona.status === "pending" && <p className="text-sm text-amber">{t.synthesizing}</p>}
+            {persona.status === "not_enough_data" && (
+              <p className="text-sm text-amber">{t.notEnoughData}</p>
+            )}
+            {persona.status === "failed" && (
+              <p className="text-sm text-danger">{t.synthesisFailed}</p>
+            )}
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => void synthesize()}
+              className="rounded-full border border-border px-4 py-1.5 text-sm hover:border-accent disabled:opacity-50"
+            >
+              {persona.has_draft ? t.resynthesize : t.synthesize}
+            </button>
+            {(persona.has_draft || persona.status === "not_enough_data") && (
+              // Yeni taslak gelince düzenleyici sıfırdan kurulsun (anahtar değişir).
+              <DraftEditor
+                key={`${persona.status}-${persona.identity.length}`}
+                persona={persona}
+                onSaved={setPersona}
+              />
+            )}
+          </Section>
+
+          <Section title={t.scopeTitle} hint={t.scopeHint}>
+            <ScopeList
+              memories={memories}
+              onChanged={(m) => {
+                setMemories((list) => list.map((x) => (x.id === m.id ? m : x)));
+                void getLegacyPersona().then(setPersona);
+              }}
+            />
+          </Section>
+
+          {persona.has_draft && (
+            <Section title={t.previewTitle} hint={t.previewHint}>
+              <div className="flex gap-2">
+                <Link
+                  href={`/chat?miras=${persona.id}`}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-surface-strong py-2 text-sm font-semibold"
+                >
+                  <SendIcon size={14} /> {t.previewChat}
+                </Link>
+                {mediaReady && (
+                  <Link
+                    href={`/gorusme?miras=${persona.id}`}
+                    className="flex flex-1 items-center justify-center gap-1 rounded-xl btn-primary py-2 text-sm font-semibold"
+                  >
+                    <MicIcon size={14} /> {t.previewCall}
+                  </Link>
+                )}
+              </div>
+            </Section>
+          )}
+
+          <Section title={t.publishTitle} hint={t.publishHint}>
+            <PrimaryButton
+              disabled={busy || !persona.has_draft || !mediaReady || !persona.knows_you_enough}
+              onClick={() => void publish()}
+            >
+              {published ? t.republish : t.publish}
+            </PrimaryButton>
+          </Section>
+        </div>
+      </details>
       {sheet}
     </Shell>
   );
@@ -345,41 +343,5 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
       </div>
       {children}
     </section>
-  );
-}
-
-function Progress({ label, value, goal }: { label: string; value: number; goal: number }) {
-  const pct = goal > 0 ? Math.min(100, Math.round((value / goal) * 100)) : 100;
-  return (
-    <div className="space-y-1">
-      <div className="flex justify-between text-sm">
-        <span>{label}</span>
-        <span className="tabular-nums text-muted">
-          {Math.min(value, goal)} / {goal}
-        </span>
-      </div>
-      <div
-        className="h-2 overflow-hidden rounded-full bg-surface-strong"
-        role="progressbar"
-        aria-label={label}
-        aria-valuenow={pct}
-        aria-valuemin={0}
-        aria-valuemax={100}
-      >
-        <div
-          className={`h-full rounded-full ${pct >= 100 ? "bg-mint" : "btn-primary"}`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function Status({ label, ok }: { label: string; ok: boolean }) {
-  return (
-    <li className="flex justify-between">
-      <span>{label}</span>
-      <span className={ok ? "text-mint" : "text-amber"}>{ok ? t.ready : t.missing}</span>
-    </li>
   );
 }

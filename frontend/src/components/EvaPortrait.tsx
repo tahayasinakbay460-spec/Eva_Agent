@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { avatarImageUrl, mediaOptions } from "@/lib/api/client";
 
 /**
  * EVA'nın aurası: nefes alan bir ışık küresi (stili globals.css'te `.aura`). EVA'nın "burada,
@@ -46,6 +47,51 @@ export function EvaPortrait({ className = "" }: { className?: string }) {
           className="absolute inset-0 h-full w-full object-cover object-top"
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * EVA'nın şu an seçili yüzü (Sesim/yüzüm ya da katalogdan): fotoğrafı varsa o, yoksa
+ * `EvaPortrait` (önce /eva.jpg, o da yoksa aura). Ana sayfada EVA'nın kendisi budur.
+ */
+export function EvaFace({
+  className = "",
+  refreshKey = 0,
+}: {
+  className?: string;
+  refreshKey?: number;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let made: string | null = null;
+    mediaOptions()
+      .then(async (o) => {
+        const key = o.selected.avatar;
+        if (!key || !o.avatars.some((a) => a.key === key && a.has_image)) {
+          if (!cancelled) setUrl(null);
+          return;
+        }
+        made = await avatarImageUrl(key);
+        if (cancelled) URL.revokeObjectURL(made);
+        else setUrl(made);
+      })
+      .catch(() => {
+        /* yüklenemezse portre/aura kalır */
+      });
+    return () => {
+      cancelled = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [refreshKey]);
+
+  if (!url) return <EvaPortrait className={className} />;
+  return (
+    <div className={`relative overflow-hidden ${className}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- yerel nesne adresi (blob:) */}
+      <img src={url} alt="" className="absolute inset-0 h-full w-full object-cover object-top" />
     </div>
   );
 }

@@ -1,30 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { AccountSection } from "@/components/AccountSection";
 import { AppShell, initials } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
+import { DevicesSection } from "@/components/DevicesSection";
 import { SessionFallback } from "@/components/SessionFallback";
-import { CardSkeletons, CharacterCard, CreateCard } from "@/components/characters/CharacterCard";
-import { CharacterInfoSheet } from "@/components/characters/CharacterInfoSheet";
-import { ChatIcon, ChevronRight, GearIcon, InfinityIcon } from "@/components/icons";
-import { MemoryThumb } from "@/components/memories/MemoryThumb";
-import { ComingSoonSheet, InviteSheet, StatsCard } from "@/components/profile/StatsCard";
-import { UnderlineTabs } from "@/components/ui";
+import {
+  CardIcon,
+  ChevronRight,
+  GiftIcon,
+  HeartIcon,
+  InfinityIcon,
+  LogoutIcon,
+  MoonIcon,
+  ShieldIcon,
+  SunIcon,
+  UserIcon,
+} from "@/components/icons";
+import { InviteSheet } from "@/components/profile/StatsCard";
 import { useSession } from "@/hooks/useSession";
 import { messages } from "@/i18n";
-import {
-  chatHistory,
-  getBillingSummary,
-  listCharacters,
-  listMemories,
-  type BillingSummary,
-  type Character,
-  type HistoryItem,
-  type Memory,
-  type User,
-} from "@/lib/api/client";
+import { getBillingSummary, logout, type BillingSummary, type User } from "@/lib/api/client";
 import { minutes, planName } from "@/lib/billing";
+import { getTheme, setTheme, type Theme } from "@/lib/theme";
 
 const t = messages();
 const ty = t.you;
@@ -40,14 +40,7 @@ export default function Page() {
   );
 }
 
-type Tab = "created" | "saved" | "chats";
-type Sheet = "publicProfile" | "tasks" | "invite" | null;
-
-const TABS: readonly { key: Tab; label: string }[] = [
-  { key: "created", label: ty.tabs.created },
-  { key: "saved", label: ty.tabs.saved },
-  { key: "chats", label: ty.tabs.chats },
-];
+type Icon = ComponentType<{ size?: number }>;
 
 /** Kalan sesli + görüntülü dakikaların toplamı; admin için "Sınırsız". */
 function creditsLabel(summary: BillingSummary): string {
@@ -57,18 +50,12 @@ function creditsLabel(summary: BillingSummary): string {
 }
 
 /**
- * "Sen" ekranı: büyük avatar, ad, plan çipi, özet kartı (Krediler / Görevler / Davet et),
- * Anılar ve Miras satırları, altında Oluşturulanlar / Kaydedilenler / Sohbetler sekmeleri.
- * Ayarlar (tema, cihazlar, hesap, ses-yüz, çıkış) sağ üstteki dişlide: /profil/ayarlar.
+ * "Sen" ekranı: kişisel bir hesap sayfası (sosyal profil değil). Plan ve kalan dakika,
+ * anılar, kendi ses/yüz kaydı, Miras anahtarı, görünüm, cihazlar, veriler ve çıkış.
  */
 function You({ user }: { user: User }) {
   const [summary, setSummary] = useState<BillingSummary | null>(null);
-  const [memories, setMemories] = useState<Memory[] | null>(null);
-  const [characters, setCharacters] = useState<Character[] | null>(null);
-  const [chats, setChats] = useState<HistoryItem[] | null>(null);
-  const [tab, setTab] = useState<Tab>("created");
-  const [sheet, setSheet] = useState<Sheet>(null);
-  const [info, setInfo] = useState<Character | null>(null);
+  const [invite, setInvite] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,210 +64,173 @@ function You({ user }: { user: User }) {
         if (!cancelled) setSummary(s);
       })
       .catch(() => undefined);
-    listMemories()
-      .then((list) => {
-        if (!cancelled) setMemories(list);
-      })
-      .catch(() => {
-        if (!cancelled) setMemories([]);
-      });
-    listCharacters("mine")
-      .then((list) => {
-        if (!cancelled) setCharacters(list);
-      })
-      .catch(() => {
-        if (!cancelled) setCharacters([]);
-      });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // Sohbet listesi yalnızca o sekme açılınca yüklenir.
-  useEffect(() => {
-    if (tab !== "chats" || chats !== null) return;
-    let cancelled = false;
-    chatHistory()
-      .then((list) => {
-        if (!cancelled) setChats(list);
-      })
-      .catch(() => {
-        if (!cancelled) setChats([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [tab, chats]);
+  async function signOut() {
+    await logout().catch(() => undefined);
+    // Sayfayı tamamen yenile: bellekteki oturum bilgisi de temizlensin.
+    window.location.assign(window.location.origin);
+  }
 
   return (
-    <main className="flex-1 px-4 pb-6 pt-4 lg:px-6 lg:pt-8">
-      <header className="flex items-center justify-between">
-        <h1 className="font-serif text-xl font-semibold lg:text-3xl">{ty.title}</h1>
-        <Link
-          href="/profil/ayarlar"
-          aria-label={ty.settings}
-          title={ty.settings}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface hover:bg-surface-strong"
-        >
-          <GearIcon size={20} />
-        </Link>
-      </header>
-
-      <section className="mt-2 flex flex-col items-center text-center">
-        <span className="glow-ring btn-primary flex h-24 w-24 items-center justify-center rounded-full font-serif text-3xl font-semibold">
+    <main className="flex-1 space-y-6 px-4 pb-8 pt-6 lg:px-6">
+      <header className="flex items-center gap-4">
+        <span className="btn-primary flex h-16 w-16 shrink-0 items-center justify-center rounded-full font-serif text-xl font-semibold">
           {initials(user.display_name)}
         </span>
-        <p className="mt-4 max-w-full truncate font-serif text-2xl font-semibold">
-          {user.display_name}
-        </p>
-        <Link
-          href="/planlar"
-          className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold"
-        >
-          {summary && <span className="text-accent">{planName(summary.plan_key)}</span>}
-          {summary && <span className="text-muted">·</span>}
-          {ty.seePlans}
-          <ChevronRight size={14} className="text-muted" />
-        </Link>
-        <button
-          type="button"
-          onClick={() => setSheet("publicProfile")}
-          className="mt-4 w-full max-w-xs rounded-full bg-surface-strong py-2.5 text-sm font-semibold hover:bg-surface"
-        >
-          {ty.editPublicProfile}
-        </button>
-      </section>
+        <span className="min-w-0">
+          <span className="block truncate font-serif text-2xl font-semibold">
+            {user.display_name}
+          </span>
+          {user.email && <span className="block truncate text-sm text-muted">{user.email}</span>}
+        </span>
+      </header>
 
-      <div className="mt-6">
-        <StatsCard
-          credits={summary ? creditsLabel(summary) : null}
-          onTasks={() => setSheet("tasks")}
-          onInvite={() => setSheet("invite")}
+      <Link
+        href="/planlar"
+        className="card flex items-center gap-4 p-4 transition-colors hover:bg-surface-strong"
+      >
+        <span className="rounded-2xl bg-surface-strong p-3 text-accent">
+          <CardIcon size={22} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs text-muted">{ty.planRow}</span>
+          <span className="block font-semibold">
+            {summary ? `${planName(summary.plan_key)} · ${creditsLabel(summary)}` : "…"}
+          </span>
+        </span>
+        <span className="text-sm font-semibold text-accent">{ty.seePlans}</span>
+      </Link>
+
+      <Section title={ty.sectionMine}>
+        <Row href="/anilar" title={ty.memoriesRow} body={ty.memoriesRowBody} Icon={HeartIcon} />
+        <Row href="/profil/ses-yuz" title={ty.mediaRow} body={ty.mediaRowBody} Icon={UserIcon} />
+        <Row href="/miras/anahtar" title={ty.keyRow} body={ty.keyRowBody} Icon={InfinityIcon} />
+        <Row
+          onClick={() => setInvite(true)}
+          title={ty.invite}
+          body={ty.inviteRowBody}
+          Icon={GiftIcon}
         />
-      </div>
+        {user.role === "admin" && (
+          <Row href="/yonetim" title={ty.adminRow} body={ty.adminRowBody} Icon={ShieldIcon} />
+        )}
+      </Section>
 
-      <div className="card mt-3 divide-y divide-border overflow-hidden">
-        <Link href="/anilar" className="flex items-center gap-3 p-4 hover:bg-surface-strong">
-          <span className="min-w-0 flex-1">
-            <span className="block font-semibold">{ty.memories}</span>
-            <span className="block text-xs text-muted">
-              {memories === null
-                ? " "
-                : memories.length === 0
-                  ? ty.memoriesEmpty
-                  : ty.memoriesCount.replace("{n}", String(memories.length))}
-            </span>
-          </span>
-          <span className="flex -space-x-2">
-            {memories?.slice(0, 4).map((m) => (
-              <MemoryThumb
-                key={m.id}
-                memory={m}
-                className="h-9 w-9 rounded-xl ring-2 ring-[var(--surface)]"
-              />
-            ))}
-          </span>
-          <ChevronRight size={18} className="text-muted" />
-        </Link>
-        <Link href="/miras" className="flex items-center gap-3 p-4 hover:bg-surface-strong">
-          <span className="rounded-full bg-surface-strong p-2 text-accent">
-            <InfinityIcon size={18} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-semibold">{ty.legacy}</span>
-            <span className="block text-xs text-muted">{ty.legacyBody}</span>
-          </span>
-          <ChevronRight size={18} className="text-muted" />
-        </Link>
-      </div>
+      <Section title={t.profile.sectionAppearance}>
+        <ThemePicker />
+      </Section>
 
-      <div className="mt-6">
-        <UnderlineTabs tabs={TABS} value={tab} onChange={setTab} label={ty.tabsLabel} />
-      </div>
+      <Section title={t.devices.title}>
+        <DevicesSection />
+      </Section>
 
-      {tab === "created" && (
-        <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {characters === null ? (
-            <CardSkeletons count={2} />
-          ) : (
-            characters.map((c) => (
-              <li key={c.id}>
-                <CharacterCard character={c} onInfo={() => setInfo(c)} />
-              </li>
-            ))
-          )}
-          <li>
-            <CreateCard label={ty.newCharacter} />
-          </li>
-        </ul>
-      )}
+      <Section title={t.account.title}>
+        <AccountSection />
+      </Section>
 
-      {tab === "saved" && <p className="pt-10 text-center text-sm text-muted">{ty.savedEmpty}</p>}
+      <button
+        type="button"
+        onClick={() => void signOut()}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-border py-3 text-sm font-semibold text-muted hover:text-text"
+      >
+        <LogoutIcon size={18} /> {t.profile.logout}
+      </button>
 
-      {tab === "chats" && <Chats items={chats} />}
-
-      {sheet === "publicProfile" && (
-        <ComingSoonSheet
-          title={ty.publicProfileTitle}
-          body={ty.publicProfileBody}
-          onClose={() => setSheet(null)}
-        />
-      )}
-      {sheet === "tasks" && (
-        <ComingSoonSheet title={ty.tasks} body={ty.tasksBody} onClose={() => setSheet(null)} />
-      )}
-      {sheet === "invite" && <InviteSheet onClose={() => setSheet(null)} />}
-
-      {info && (
-        <CharacterInfoSheet
-          character={info}
-          onClose={() => setInfo(null)}
-          onDeleted={(id) => {
-            setInfo(null);
-            setCharacters((list) => list?.filter((c) => c.id !== id) ?? null);
-          }}
-        />
-      )}
+      {invite && <InviteSheet onClose={() => setInvite(false)} />}
     </main>
   );
 }
 
-function Chats({ items }: { items: HistoryItem[] | null }) {
-  if (items === null)
-    return <div aria-hidden className="mt-4 h-40 animate-pulse rounded-[20px] bg-surface-strong" />;
-  if (items.length === 0)
-    return <p className="pt-10 text-center text-sm text-muted">{t.history.empty}</p>;
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="mt-4 space-y-3">
-      <ul className="card divide-y divide-border overflow-hidden">
-        {items.slice(0, 8).map((item) => (
-          <li key={item.id}>
-            <Link
-              href={chatHref(item)}
-              className="flex items-center gap-3 p-4 hover:bg-surface-strong"
-            >
-              <span className="rounded-full bg-surface-strong p-2 text-accent">
-                <ChatIcon size={18} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold">{item.persona_name}</span>
-                <span className="block truncate text-sm text-muted">{item.preview}</span>
-              </span>
-              <ChevronRight size={18} className="text-muted" />
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <Link href="/chat/gecmis" className="block text-center text-sm font-semibold text-accent">
-        {ty.allChats}
-      </Link>
-    </div>
+    <section>
+      <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-[0.15em] text-muted">
+        {title}
+      </h2>
+      <div className="card divide-y divide-border overflow-hidden">{children}</div>
+    </section>
   );
 }
 
-function chatHref(item: HistoryItem): string {
-  const params = new URLSearchParams({ sohbet: item.id });
-  if (item.persona_type === "character") params.set("karakter", item.persona_id);
-  if (item.persona_type === "legacy") params.set("miras", item.persona_id);
-  return `/chat?${params}`;
+function Row({
+  href,
+  onClick,
+  title,
+  body,
+  Icon,
+}: {
+  href?: string;
+  onClick?: () => void;
+  title: string;
+  body: string;
+  Icon: Icon;
+}) {
+  const inner = (
+    <>
+      <span className="rounded-full bg-surface-strong p-2 text-accent">
+        <Icon size={20} />
+      </span>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-xs text-muted">{body}</span>
+      </span>
+      <ChevronRight size={18} className="text-muted" />
+    </>
+  );
+  const cls = "flex w-full items-center gap-3 p-4 hover:bg-surface-strong";
+  return href ? (
+    <Link href={href} className={cls}>
+      {inner}
+    </Link>
+  ) : (
+    <button type="button" onClick={onClick} className={cls}>
+      {inner}
+    </button>
+  );
+}
+
+function ThemePicker() {
+  // Seçim tarayıcıda saklı. Bu ekran oturum yüklendikten sonra yalnızca tarayıcıda çizilir.
+  const [theme, setChoice] = useState<Theme>(() =>
+    typeof window === "undefined" ? "system" : getTheme(),
+  );
+
+  const options: { value: Theme; label: string; Icon: Icon; swatch?: string }[] = [
+    { value: "system", label: t.profile.themeSystem, Icon: UserIcon },
+    { value: "dark", label: t.profile.themeDark, Icon: MoonIcon },
+    { value: "light", label: t.profile.themeLight, Icon: SunIcon },
+    { value: "blue", label: t.profile.themeBlue, Icon: MoonIcon, swatch: "#5b9dff" },
+  ];
+  return (
+    <div
+      role="radiogroup"
+      aria-label={t.profile.sectionAppearance}
+      className="grid grid-cols-4 gap-2 p-2"
+    >
+      {options.map(({ value, label, Icon, swatch }) => (
+        <button
+          key={value}
+          type="button"
+          role="radio"
+          aria-checked={theme === value}
+          onClick={() => {
+            setTheme(value);
+            setChoice(value);
+          }}
+          className={`flex flex-col items-center gap-1 rounded-xl py-3 text-xs ${
+            theme === value ? "bg-surface-strong font-semibold text-text" : "text-muted"
+          }`}
+        >
+          <span style={swatch ? { color: swatch } : undefined}>
+            <Icon size={20} />
+          </span>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
 }

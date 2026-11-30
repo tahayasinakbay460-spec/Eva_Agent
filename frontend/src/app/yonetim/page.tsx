@@ -69,7 +69,7 @@ function Review({ myId }: { myId: string }) {
 
   return (
     <div className="flex-1 pb-10">
-      <PageHeader title={t.review.title} back="/profil/ayarlar" />
+      <PageHeader title={t.review.title} back="/profil" />
       <main className="space-y-4 px-4 py-4">
         <p className="text-xs text-muted">{t.review.subtitle}</p>
         {notice && (

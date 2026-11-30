@@ -90,7 +90,7 @@ function MediaScreen() {
 
   return (
     <div className="flex-1 pb-10">
-      <PageHeader title={t.title} back="/profil/ayarlar" />
+      <PageHeader title={t.title} back="/profil" />
       <main className="space-y-4 px-4 py-4">
         <p className="text-sm text-muted">{t.subtitle}</p>
         {error && <ErrorText>{error}</ErrorText>}
