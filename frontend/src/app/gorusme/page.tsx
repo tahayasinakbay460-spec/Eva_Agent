@@ -44,6 +44,8 @@ import {
   mediaOptions,
   startCall,
   warmupCall,
+  gpuStatus,
+  type GpuState,
   type Call,
   type CallMode,
   type LatencyReport,
@@ -55,6 +57,9 @@ type Phase = "idle" | "connecting" | "in_call" | "ended";
 
 // Ajan normalde birkaç saniyede katılır; ilk kurulumda modeller yüklenirken biraz uzayabilir.
 const AGENT_JOIN_TIMEOUT_MS = 25_000;
+// GPU durumu bu aralıkla, en çok bu süre boyunca sorulur.
+const GPU_POLL_MS = 3_000;
+const GPU_POLL_LIMIT_MS = 10 * 60_000;
 type AgentState = "initializing" | "listening" | "thinking" | "speaking" | "idle";
 type Line = { id: string; who: "user" | "eva"; text: string; final: boolean };
 
@@ -144,6 +149,34 @@ function VoiceCall() {
       /* uyandırma başarısızsa görüşme yine açılır, yalnızca biraz bekler */
     });
   }, []);
+
+  // GPU durumu: hazır olana kadar birkaç saniyede bir sorulur. Kapalı serverless GPU'nun açılması
+  // 1-4 dk sürebilir; bu sırada "Ara" düğmesi bekler, kullanıcı neyi beklediğini görür.
+  const [gpu, setGpu] = useState<GpuState | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const startedAt = Date.now();
+    const poll = async () => {
+      let state: GpuState = "unavailable";
+      try {
+        state = (await gpuStatus()).state;
+      } catch {
+        /* sorgu başarısızsa görüşme yine denenebilir */
+      }
+      if (cancelled) return;
+      setGpu(state);
+      if (state !== "ready" && Date.now() - startedAt < GPU_POLL_LIMIT_MS) {
+        timer = setTimeout(() => void poll(), GPU_POLL_MS);
+      }
+    };
+    void poll();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, []);
+  const gpuStarting = gpu === null || gpu === "starting";
 
   useEffect(() => {
     let cancelled = false;
@@ -532,12 +565,36 @@ function VoiceCall() {
             <button
               type="button"
               onClick={start}
-              className="btn-primary glow-ring flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-lg font-semibold"
+              disabled={gpuStarting}
+              aria-busy={gpuStarting}
+              className="btn-primary glow-ring flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-lg font-semibold disabled:cursor-wait disabled:opacity-70"
             >
-              {mode === "video" ? <VideoIcon /> : <MicIcon />}{" "}
-              {phase === "ended" ? t.call.callAgain : t.call.start}
+              {gpuStarting ? (
+                <span
+                  aria-hidden
+                  className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent"
+                />
+              ) : mode === "video" ? (
+                <VideoIcon />
+              ) : (
+                <MicIcon />
+              )}{" "}
+              {gpuStarting
+                ? t.call.gpuStarting
+                : phase === "ended"
+                  ? t.call.callAgain
+                  : t.call.start}
             </button>
-            <p className="text-center text-xs text-muted">{t.call.startHint}</p>
+            <p
+              className={`text-center text-xs ${gpu === "unavailable" ? "text-danger" : "text-muted"}`}
+              role="status"
+            >
+              {gpu === "starting"
+                ? t.call.gpuStartingHint
+                : gpu === "unavailable"
+                  ? t.call.gpuUnavailable
+                  : t.call.startHint}
+            </p>
             {kind !== "legacy" && (
               <details className="card p-4">
                 <summary className="cursor-pointer text-sm font-semibold">

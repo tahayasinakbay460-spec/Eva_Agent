@@ -253,6 +253,11 @@ class RoomAvatarSession(Protocol):
         ...
 
 
+# ready: görüşme hemen açılır · starting: GPU açılıyor / model yükleniyor (sorgunun kendisi de
+# uyandırır) · unavailable: sunucuya ulaşılamıyor ya da anahtar reddedildi.
+GpuState = Literal["ready", "starting", "unavailable"]
+
+
 class AvatarProvider(Protocol):
     name: str
     # Tek bir fotoğraftan, önceden klon oluşturmadan konuşan yüz üretebiliyor mu (ör. eva_face)?
@@ -263,6 +268,10 @@ class AvatarProvider(Protocol):
 
     async def warmup(self) -> None:
         """Görüşme başlamadan sunucuyu uyandır (ör. serverless GPU). Gerekmiyorsa hiçbir şey."""
+        ...
+
+    async def gpu_state(self) -> GpuState:
+        """Sunucu görüşmeye hazır mı? GPU'su olmayan sağlayıcı hep ``ready`` der."""
         ...
 
 

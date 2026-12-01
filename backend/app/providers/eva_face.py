@@ -34,6 +34,7 @@ from app.providers.base import (
     AudioFormat,
     AvatarSessionRequest,
     EnrollmentSample,
+    GpuState,
     ProviderAssetRef,
     ProviderError,
 )
@@ -44,6 +45,9 @@ log = logging.getLogger(__name__)
 
 PCM_16K = AudioFormat(sample_rate=16_000)
 IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
+# GPU durum sorgusu: bu kadar saniyede cevap yoksa "açılıyor"; sonuç bu kadar saniye saklanır.
+STATE_PROBE_S = 4.0
+STATE_CACHE_S = 3.0
 
 
 class _UnavailableError(ProviderError):
@@ -80,6 +84,9 @@ class EvaFaceProvider:
         # Görüşme sırasında canlı tutma aralığı (0 = kapalı).
         self.keepalive_s = keepalive_s
         self._transport = transport
+        # Durum sorgusu kısa süre önbellekte: sayfası açık her kullanıcı GPU'yu ayrı yoklamasın.
+        self._state: tuple[float, GpuState] | None = None
+        self._state_lock = asyncio.Lock()
 
     async def warmup(self) -> None:
         """GPU'yu uyandır: ``/ping`` isteği serverless worker'ı başlatır. Hata yutulur."""
@@ -88,6 +95,44 @@ class EvaFaceProvider:
                 await self._get(base, "/ping", limit_s=5.0)
             except (ProviderError, httpx.HTTPError):
                 pass
+
+    async def gpu_state(self) -> GpuState:
+        """İlk sunucunun durumu (``GET /status``, anahtarla).
+
+        RunPod yük dengeleyicisi hazır worker yoksa isteği ~2 dk bekletir, bu sırada worker'ı
+        başlatır; burada birkaç saniyede kesilir ve "açılıyor" sayılır. Sorgu böylece aynı
+        zamanda uyandırma işi görür."""
+        async with self._state_lock:
+            now = time.monotonic()
+            if self._state is not None and now - self._state[0] < STATE_CACHE_S:
+                return self._state[1]
+            state = await self._probe(self._urls[0])
+            self._state = (time.monotonic(), state)
+            return state
+
+    async def _probe(self, base: str) -> GpuState:
+        try:
+            async with httpx.AsyncClient(
+                verify=ssl_context(),
+                headers=gpu_headers(),
+                timeout=STATE_PROBE_S,
+                transport=self._transport,
+            ) as client:
+                r = await client.get(f"{base}/status")
+        except httpx.TimeoutException:
+            # Serverless'ta zaman aşımı = worker henüz hazır değil. Pod/yerelde = sorun.
+            return "starting" if self._warm_wait > 0 else "unavailable"
+        except (httpx.HTTPError, ProviderError):
+            return "unavailable"
+        if r.status_code == 200:
+            return "ready"
+        if r.status_code == 503 and _error_reason(r) == " (warming_up)":
+            return "starting"
+        if self._warm_wait > 0 and r.status_code in (429, 502, 503, 504):
+            # Yük dengeleyicinin "worker yok / hazır değil" cevapları.
+            return "starting"
+        log.warning("eva_face status probe failed: %s", r.status_code)
+        return "unavailable"
 
     async def start_session(self, request: AvatarSessionRequest) -> "EvaFaceSession":
         room = request.room

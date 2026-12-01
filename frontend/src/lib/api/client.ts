@@ -250,6 +250,9 @@ export const startCall = (mode: CallMode = "voice", personaId?: string) =>
 export const endCall = (callId: string) => post<void>(`/voice/calls/${callId}/end`, {});
 // Görüşme ekranı açılınca GPU sunucusunu uyandırır (serverless soğuk açılışı gizlenir).
 export const warmupCall = () => post<void>("/voice/warmup", {});
+// GPU hazır mı? Sorgu kapalı serverless GPU'yu da uyandırır.
+export type GpuState = Schemas["GpuStatusOut"]["state"];
+export const gpuStatus = () => request<Schemas["GpuStatusOut"]>("/voice/gpu");
 export const callStatus = (callId: string) =>
   request<Schemas["CallStatusOut"]>(`/voice/calls/${callId}`);
 export const latencyReport = () => request<LatencyReport>("/voice/latency");

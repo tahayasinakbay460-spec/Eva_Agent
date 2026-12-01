@@ -20,6 +20,7 @@ from app.providers.base import (
     EmbeddingPurpose,
     EnrollmentSample,
     FinalTranscript,
+    GpuState,
     LLMEvent,
     LLMRequest,
     MessageReceipt,
@@ -202,9 +203,13 @@ class MockAvatarProvider:
     def __init__(self) -> None:
         self._ids = itertools.count(1)
         self.warmups = 0
+        self.state: GpuState = "ready"
 
     async def warmup(self) -> None:
         self.warmups += 1
+
+    async def gpu_state(self) -> GpuState:
+        return self.state
 
     async def start_session(self, request: AvatarSessionRequest) -> MockAvatarSession:
         return MockAvatarSession(f"avatar_session_{next(self._ids)}")

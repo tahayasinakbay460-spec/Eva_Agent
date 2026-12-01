@@ -8,6 +8,11 @@
   ``voice_id`` ``design:<tarif>`` ise klon yerine tariften ses üretilir (ör. EVA'nın stok sesi:
   ``design:genç, sıcak bir kadın sesi``).
 
+Konuşma temposu: VoxCPM2'de sayısal hız ayarı yok; README'ye göre ("Controllable Voice
+Cloning") metnin başına parantez içinde tarif yazılır, klon sesle de çalışır. ``VOXCPM_STYLE``
+(varsayılan: biraz yavaş, sakin) her cümlenin başına eklenir; boş verilirse kapanır. RunPod
+endpoint ortamından değiştirilebilir, imaj yeniden derlenmez.
+
 Kayıtlar biyometrik veridir: loglanmaz, yalnızca bu klasörde durur, silinince gider. Bağlantı
 koparsa (söz kesme) üretim bir sonraki parçada durur.
 """
@@ -40,6 +45,13 @@ REFERENCE_RATE = 16_000
 MAX_SAMPLE_BYTES = 10 * 1024 * 1024
 MAX_REFERENCE_S = 30  # model 5-30 sn öneriyor; fazlası kesilir
 MIN_REFERENCE_S = 3
+DEFAULT_STYLE = "slightly slower, calm and natural pace"
+
+
+def _style_prefix(design: str, style: str) -> str:
+    """Ses tarifi ve tempo tek parantezde: ``(genç kadın sesi, slightly slower...)``."""
+    parts = [p for p in (design.strip(), style.strip()) if p]
+    return f"({', '.join(parts)})" if parts else ""
 
 
 class VoiceEngine(Protocol):
@@ -183,6 +195,7 @@ def voice_router(
 ) -> APIRouter:
     """``engine``: açılışta (lifespan) yüklenen motoru veren işlev."""
     router = APIRouter(dependencies=[Depends(require_key)])
+    style = os.environ.get("VOXCPM_STYLE", DEFAULT_STYLE)
 
     @router.post("/voices", status_code=201)
     async def add_voice(sample: Annotated[UploadFile, File()]) -> VoiceCreated:
@@ -201,10 +214,9 @@ def voice_router(
     async def tts(body: TTSBody) -> StreamingResponse:
         text = body.text.strip()
         reference: str | None = None
+        design = ""
         if body.voice_id.startswith(DESIGN_PREFIX):
-            design = body.voice_id[len(DESIGN_PREFIX) :].strip()
-            if design:
-                text = f"({design}){text}"  # VoxCPM2'nin "ses tasarımı" biçimi
+            design = body.voice_id[len(DESIGN_PREFIX) :]  # VoxCPM2'nin "ses tasarımı" biçimi
         else:
             path = store.path(body.voice_id)
             if path is None:
@@ -212,6 +224,7 @@ def voice_router(
             reference = str(path)
         if not text:
             raise HTTPException(422, "empty_text")
+        text = _style_prefix(design, style) + text
         return StreamingResponse(
             _stream_pcm(engine(), text, reference, body.sample_rate),
             media_type="application/octet-stream",

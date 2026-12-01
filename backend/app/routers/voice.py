@@ -15,6 +15,7 @@ from app.schemas.voice import (
     CallCreate,
     CallOut,
     CallStatusOut,
+    GpuStatusOut,
     LatencyReportOut,
     StageSummaryOut,
     TurnLatencyOut,
@@ -92,6 +93,14 @@ async def warmup(request: Request, _user: CurrentUser) -> None:
     task = asyncio.create_task(request.app.state.registry.avatar("realtime").warmup())
     _warmups.add(task)
     task.add_done_callback(_warmups.discard)
+
+
+@router.get("/gpu", response_model=GpuStatusOut, dependencies=[default_limit])
+async def gpu_status(request: Request, _user: CurrentUser) -> GpuStatusOut:
+    """Görüşme ekranı birkaç saniyede bir sorar: GPU hazır mı, açılıyor mu? Sorgu, kapalı
+    serverless GPU'yu da uyandırır. GPU'suz kurulumda (mock vb.) hep ``ready``."""
+    state = await request.app.state.registry.avatar("realtime").gpu_state()
+    return GpuStatusOut(state=state)
 
 
 @router.get("/calls/{call_id}", response_model=CallStatusOut, dependencies=[default_limit])

@@ -37,6 +37,12 @@ def _passthrough(data: bytes) -> bytes:
     return data
 
 
+@pytest.fixture(autouse=True)
+def _no_style(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Tempo tarifi metni uzatır; uzunluk ölçen testler sade metinle çalışsın.
+    monkeypatch.setenv("VOXCPM_STYLE", "")
+
+
 @pytest.fixture
 def store(tmp_path: Path) -> VoiceStore:
     return VoiceStore(tmp_path / "voices", decode=_passthrough)
@@ -114,3 +120,29 @@ async def test_ids_cannot_escape_the_folder(client: httpx.AsyncClient) -> None:
 async def test_status_reports_voice_engine(client: httpx.AsyncClient) -> None:
     r = await client.get("/status", headers=AUTH)
     assert r.json()["voice"] == "mock"
+
+
+def test_style_prefix_merges_design_and_pace() -> None:
+    from eva_face.voice import _style_prefix
+
+    assert _style_prefix("sıcak bir kadın sesi", "slow pace") == "(sıcak bir kadın sesi, slow pace)"
+    assert _style_prefix("", "slow pace") == "(slow pace)"
+    assert _style_prefix("", "") == ""
+
+
+async def test_pace_style_is_prepended(monkeypatch: pytest.MonkeyPatch, store: VoiceStore) -> None:
+    monkeypatch.setenv("VOXCPM_STYLE", "slow")
+    app = create_app(
+        Settings(api_key=KEY),
+        MockFaceModel(),
+        FakeConnector(),
+        voice_engine=MockVoiceEngine(),
+        voice_store=store,
+    )
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://face") as c:
+            body = {"text": "Merhaba", "voice_id": "design:x"}
+            r = await c.post("/tts", headers=AUTH, json=body)
+    # "(x, slow)Merhaba" = 16 harf, harf başına 20 ms, 16 kHz, 2 bayt/örnek.
+    assert len(r.content) == 16 * int(16000 * 0.02) * 2

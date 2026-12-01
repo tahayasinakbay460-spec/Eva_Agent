@@ -313,3 +313,19 @@ async def test_warmup_wakes_the_avatar_server(
     assert r.status_code == 204
     await asyncio.sleep(0)
     assert avatar.warmups == before + 1
+
+
+async def test_gpu_status_requires_login(vclient: httpx.AsyncClient) -> None:
+    assert (await vclient.get("/voice/gpu")).status_code == 401
+
+
+async def test_gpu_status_reports_avatar_server_state(
+    voice_app: FastAPI, vclient: httpx.AsyncClient
+) -> None:
+    headers = await login(vclient)
+    r = await vclient.get("/voice/gpu", headers=headers)
+    assert r.status_code == 200
+    assert r.json() == {"state": "ready"}
+    voice_app.state.registry.avatar("realtime").state = "starting"
+    r = await vclient.get("/voice/gpu", headers=headers)
+    assert r.json() == {"state": "starting"}

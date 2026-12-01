@@ -384,6 +384,10 @@ export const en: Messages = {
     startHint:
       "Your browser will ask for the microphone. EVA answers when you finish; talk over her and she stops.",
     connecting: "Connecting…",
+    gpuStarting: "EVA is getting ready…",
+    gpuStartingHint:
+      "Starting the server for EVA's voice and face; the first start can take 1-4 minutes. The button unlocks when ready.",
+    gpuUnavailable: "The voice/face server can't be reached right now. You can still try calling.",
     waitingAgent: "EVA is joining…",
     listening: "Listening",
     thinking: "Thinking…",

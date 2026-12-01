@@ -2905,6 +2905,33 @@
         ]
       }
     },
+    "/voice/gpu": {
+      "get": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "Gpu Status",
+        "description": "Görüşme ekranı birkaç saniyede bir sorar: GPU hazır mı, açılıyor mu? Sorgu, kapalı\nserverless GPU'yu da uyandırır. GPU'suz kurulumda (mock vb.) hep ``ready``.",
+        "operationId": "gpu_status_voice_gpu_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GpuStatusOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/voice/calls/{call_id}": {
       "get": {
         "tags": [
@@ -5734,6 +5761,24 @@
         ],
         "title": "GoogleSignInRequest",
         "description": "Google'ın tarayıcıda verdiği kimlik token'ı (JWT). Beyanlar yalnızca ilk kayıtta\nzorunludur; daha önce kayıt olmuş biri için gönderilmeseler de olur."
+      },
+      "GpuStatusOut": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "starting",
+              "unavailable"
+            ],
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "GpuStatusOut"
       },
       "GuestSignInRequest": {
         "properties": {

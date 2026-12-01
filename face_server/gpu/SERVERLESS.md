@@ -22,10 +22,14 @@ docker login && docker push <dockerhub-kullanıcı>/eva-face:latest
 1. **Network volume**: ~80 GB, GPU'nun olduğu veri merkezinde (Avrupa, Türkiye'ye yakın olanı).
 2. **Serverless → New Endpoint → Load Balancer** (kuyruklu değil), imaj yukarıdaki.
    - GPU: tek tip (ör. RTX 4090 / 24 GB), volume'u bağla.
-   - Workers: min 0, **max 1** (şimdilik: görüşme ve "bitir" isteği aynı worker'a gitmeli).
+   - Workers: min 0, max 2. Bir worker aynı anda `FACE_SESSIONS_PER_GPU` (4090'da 2) görüşme
+     taşır. İkinci worker'a "bitir" isteği düşerse 404 olur, sorun değil: oturum oda kapanınca
+     kendi kapanır. Canlı tutma istekleri de iki worker'a dağılır.
    - Idle timeout: 300 sn · FlashBoot: açık.
    - Ortam: `FACE_SERVER_API_KEY` (backend ile aynı), `FACE_GENERATOR=avtr1` (ya da `ditto`),
      `HF_TOKEN` (AVTR-1 indirmesi), `FACE_ALLOWED_LIVEKIT_HOSTS=.livekit.cloud`, `PORT=8100`, `PORT_HEALTH=8100`.
+     `FACE_SESSIONS_PER_GPU=2`, `VOXCPM_STYLE` (konuşma temposu tarifi, varsayılan
+     "slightly slower, calm and natural pace"; boş = kapalı; imajı yeniden derlemeden değişir).
 3. Backend (`server.env`): `RUNPOD_API_KEY` = yalnızca bu endpoint'e yetkili kısıtlı anahtar.
    `config/providers.local.yaml`:
    ```yaml
@@ -35,6 +39,12 @@ docker login && docker push <dockerhub-kullanıcı>/eva-face:latest
      realtime: { provider: eva_voice, api_url: "https://<ENDPOINT_ID>.api.runpod.ai" }
    ```
    (`tts.preview` ve `voice_enrollment.default` da aynı adres.)
+
+## Ekranda GPU durumu
+Görüşme ekranı `GET /voice/gpu`'yu 3 sn'de bir sorar (`ready` / `starting` / `unavailable`).
+Backend yük dengeleyiciye `GET /status` atar: 4 sn'de cevap yoksa worker açılıyordur (bu istek
+onu uyandırır da). `starting` iken "Ara" düğmesi dönen işaretle bekler. `unavailable` genelde
+anahtar sorunudur (`RUNPOD_API_KEY` / `FACE_SERVER_API_KEY`) ya da endpoint'te max worker 0.
 
 ## Maliyet
 Saniye başı ücret; çalışma + model yükleme + idle timeout faturalanır. Boştayken GPU 0, yalnızca ağ diski.

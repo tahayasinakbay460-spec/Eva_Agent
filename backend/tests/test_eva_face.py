@@ -310,3 +310,50 @@ async def test_keepalive_runs_during_the_call_and_stops_on_close() -> None:
     await asyncio.sleep(0.05)
     assert paths.count("/status") == count
     assert paths[-1] == "/sessions/f-1/control"
+
+
+def _status_provider(handler: Any, *, warm_wait_s: float = 240.0) -> EvaFaceProvider:
+    return EvaFaceProvider(
+        api_url="https://ep.api.runpod.ai",
+        warm_wait_s=warm_wait_s,
+        transport=httpx.MockTransport(handler),
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "expected"),
+    [
+        (200, {"status": "ok"}, "ready"),
+        (503, {"detail": "warming_up"}, "starting"),
+        (502, {}, "starting"),
+        (401, {"detail": "unauthorized"}, "unavailable"),
+    ],
+)
+async def test_gpu_state_from_status(status: int, body: Any, expected: str) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/status"
+        return httpx.Response(status, json=body)
+
+    assert await _status_provider(handler).gpu_state() == expected
+
+
+async def test_gpu_state_timeout_means_starting_only_on_serverless() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    assert await _status_provider(handler).gpu_state() == "starting"
+    assert await _status_provider(handler, warm_wait_s=0).gpu_state() == "unavailable"
+
+
+async def test_gpu_state_is_cached_briefly() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(200, json={})
+
+    p = _status_provider(handler)
+    await p.gpu_state()
+    await p.gpu_state()
+    assert calls == 1

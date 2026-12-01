@@ -1012,6 +1012,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/voice/gpu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gpu Status
+         * @description Görüşme ekranı birkaç saniyede bir sorar: GPU hazır mı, açılıyor mu? Sorgu, kapalı
+         *     serverless GPU'yu da uyandırır. GPU'suz kurulumda (mock vb.) hep ``ready``.
+         */
+        get: operations["gpu_status_voice_gpu_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/voice/calls/{call_id}": {
         parameters: {
             query?: never;
@@ -2167,6 +2188,14 @@ export interface components {
              * @default false
              */
             ai_disclosure_accepted: boolean;
+        };
+        /** GpuStatusOut */
+        GpuStatusOut: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "starting" | "unavailable";
         };
         /** GuestSignInRequest */
         GuestSignInRequest: {
@@ -5219,6 +5248,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    gpu_status_voice_gpu_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GpuStatusOut"];
+                };
             };
         };
     };

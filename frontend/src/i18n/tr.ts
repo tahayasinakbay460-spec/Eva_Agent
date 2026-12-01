@@ -384,6 +384,10 @@ export const tr = {
     startHint:
       "Mikrofon izni istenecek. Konuşmayı bitirince EVA cevap verir; araya girersen susar.",
     connecting: "Bağlanıyor…",
+    gpuStarting: "EVA hazırlanıyor…",
+    gpuStartingHint:
+      "EVA'nın sesi ve yüzü için sunucu açılıyor; ilk açılış 1-4 dakika sürebilir. Hazır olunca düğme açılır.",
+    gpuUnavailable: "Ses/yüz sunucusuna şu an ulaşılamıyor. Yine de aramayı deneyebilirsin.",
     waitingAgent: "EVA geliyor…",
     listening: "Dinliyor",
     thinking: "Düşünüyor…",

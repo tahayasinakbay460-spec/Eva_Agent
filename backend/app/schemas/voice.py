@@ -5,6 +5,11 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 
+class GpuStatusOut(BaseModel):
+    # ready: görüşme hemen açılır · starting: GPU açılıyor · unavailable: GPU sunucusu yok
+    state: Literal["ready", "starting", "unavailable"]
+
+
 class CallCreate(BaseModel):
     persona_id: uuid.UUID | None = None
     mode: Literal["voice", "video"] = "voice"
