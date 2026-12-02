@@ -224,3 +224,30 @@ async def test_video_call_is_refused_when_the_face_is_missing_for_the_avatar_pro
             assert r.status_code == 201
     finally:
         await application.state.engine.dispose()
+
+
+async def test_backup_voice_follows_the_choice_and_falls_back(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    """GPU sesi düşerse kullanılacak yedek ses: seçilen ses yedek sağlayıcıda varsa o, yoksa
+    personanın varsayılanı; hiçbiri yoksa yedek yok (``None``)."""
+    ayse = await login(client, "ayse")
+    await client.put("/media/preferences", headers=ayse, json={"voice": "sarah"})
+    call_id = uuid.UUID(
+        (await client.post("/voice/calls", headers=ayse, json={})).json()["call_id"]
+    )
+    config = app.state.settings.media_config
+    async with app.state.session_factory() as db:
+        turns = CallTurns(app.state.chat_service)
+        assert await turns.backup_voice_id(db, call_id, media_config=config, provider="mock") == (
+            "sarah-mock"
+        )
+        assert (
+            await turns.backup_voice_id(db, call_id, media_config=config, provider="elevenlabs")
+            is None
+        )
+
+
+def test_registry_reports_optional_features(app: FastAPI) -> None:
+    assert app.state.registry.has("tts", "realtime")
+    assert not app.state.registry.has("tts", "no-such-feature")

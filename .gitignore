@@ -56,3 +56,4 @@ deploy/backups/
 
 # Elle bırakılan anahtar dosyaları
 eva_runpod*.txt
+runpod-yonetim.txt

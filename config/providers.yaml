@@ -46,6 +46,10 @@ voice_enrollment:
 # sesi hangi sağlayıcıyla kaydedildiyse o konuşturur, yoksa "voice_provider_mismatch"):
 #   tts.realtime / tts.preview -> { provider: eva_voice, api_url: "http://<gpu>:8100" }
 #   voice_enrollment.default   -> { provider: eva_voice, api_url: "http://<gpu>:8100" }
+# Yedek ses (isteğe bağlı): GPU görüşmede düşerse ajan sıradaki cümleden itibaren buna geçer,
+# GPU düzelince geri döner. Ses, katalogda seçilen sesin bu sağlayıcıdaki karşılığı (yoksa
+# personanın varsayılanı). Hızlı geçiş için eva_voice'a kısa zaman aşımı verilir (timeout_s: 8):
+#   tts.backup -> { provider: elevenlabs, model_id: eleven_flash_v2_5, auto_mode: true }
 # Avatar (görüntülü görüşme).
 # Seçilen: kendi yüz sunucumuz (face_server/, ADR 0014; sahibin kararı 2026-11-28: dış yüz
 # platformu yok). Tek fotoğraftan çalışır; FACE_SERVER_API_KEY iki tarafta aynı:

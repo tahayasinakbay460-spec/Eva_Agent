@@ -231,6 +231,10 @@ class ProviderRegistry:
             raise ProviderConfigError(f"no {kind} config for feature {feature!r}") from exc
         return self._overrides.get(kind, configured)
 
+    def has(self, kind: ProviderKind, feature: str) -> bool:
+        """Bu özellik yapılandırmada var mı (ör. isteğe bağlı ``tts.backup``)."""
+        return feature in self._config.features.get(kind, {})
+
     def _resolve(self, kind: ProviderKind, feature: str) -> object:
         name = self.provider_name(kind, feature)
         # Zorlanmış (override) adaptöre o özelliğin ayarları verilmez; ayarlar asıl adaptör içindir.

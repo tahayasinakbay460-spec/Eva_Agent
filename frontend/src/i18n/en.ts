@@ -369,6 +369,7 @@ export const en: Messages = {
   call: {
     reconnecting: "Connection lost, reconnecting…",
     avatarDown: "Video couldn't start right now; we're continuing with voice.",
+    avatarReconnecting: "Reconnecting video; we're continuing with voice meanwhile.",
     chooseMedia: "Choose voice and face",
     legacyMediaUnavailable: "This Legacy's voice or face isn't available right now.",
     notAvailable: "This conversation is no longer available.",

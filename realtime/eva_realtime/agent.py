@@ -28,6 +28,7 @@ from livekit.agents import (
     inference,
     llm,
     room_io,
+    tts,
 )
 from livekit.agents.worker import ServerEnvOption
 from livekit.plugins import silero
@@ -36,7 +37,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings, get_settings
 from app.database import create_engine, create_session_factory
 from app.persona.compiler import PersonaCompiler
-from app.providers.base import AvatarSessionRequest, LLMRequest, MediaRoom, RoomAvatarSession
+from app.providers.base import (
+    AvatarSessionRequest,
+    LLMRequest,
+    MediaRoom,
+    RoomAvatarSession,
+    TTSProvider,
+)
 from app.providers.http import ssl_context
 from app.providers.registry import ProviderRegistry, build_registry
 from app.services.chat_service import ChatService
@@ -44,7 +51,7 @@ from app.services.voice_service import CallTurns, EndReason, TurnTimings
 from app.storage.encrypted import EncryptedStore
 from app.storage.factory import build_encrypted_store
 from eva_realtime.adapters import EvaLLM, EvaSTT, EvaTTS, HedgedLLM
-from eva_realtime.avatar import mint_avatar_token, room_avatar_output
+from eva_realtime.avatar import AVATAR_IDENTITY, mint_avatar_token, room_avatar_output
 
 # Ajanın odadaki katılımcı özellikleri (tarayıcı okur). İçerik taşımazlar, yalnızca işaret.
 CRISIS_ATTRIBUTE = "eva.crisis"
@@ -174,6 +181,10 @@ async def entrypoint(ctx: JobContext) -> None:
     call_id = parse_call_id(ctx.job.metadata)
     stt_provider = rt.registry.stt("realtime")
     tts_provider = rt.registry.tts("realtime")
+    # Yedek ses: asıl ses sunucusu (GPU) düşerse görüşme sessiz kalmasın (§4.2 yedek zinciri).
+    backup_tts = rt.registry.tts("backup") if rt.registry.has("tts", "backup") else None
+    if backup_tts is not None and backup_tts.name == tts_provider.name:
+        backup_tts = None
     llm_provider, _ = rt.registry.llm("realtime")
     avatar_provider = rt.registry.avatar("realtime")
 
@@ -196,6 +207,11 @@ async def entrypoint(ctx: JobContext) -> None:
             await rt.turns.close(db, call_id, "error")
             await _drop_room(ctx)
             return
+        backup_voice = None
+        if backup_tts is not None:
+            backup_voice = await rt.turns.backup_voice_id(
+                db, call_id, media_config=rt.settings.media_config, provider=backup_tts.name
+            )
     clock.mark("db")
 
     async def show_crisis_help(categories: frozenset[str]) -> None:
@@ -223,7 +239,7 @@ async def entrypoint(ctx: JobContext) -> None:
         vad=ctx.proc.userdata["vad"],
         stt=eva_stt,
         llm=eva_llm,
-        tts=EvaTTS(tts_provider, voice_id=media.voice_id, sample_rate=OUTPUT_SAMPLE_RATE),
+        tts=call_tts(tts_provider, media.voice_id, backup_tts, backup_voice),
         turn_handling=TurnHandlingOptions(
             # Türkçe destekli ses tabanlı tur sonu modeli, bu makinede (CPU) çalışan küçük sürüm.
             # LiveKit `dev` modunda varsayılan olarak bulut sürümünü seçiyordu: her görüşmede
@@ -369,10 +385,6 @@ async def entrypoint(ctx: JobContext) -> None:
     clock.mark("connect")
     avatar_session = await avatar_task
     clock.mark("avatar")
-    if avatar_session is not None:
-        # Ses odanın avatar kanalından gider; oda kapanınca avatar çıkar.
-        session.output.replace_audio_tail(room_avatar_output(ctx.room, avatar_session))
-        ctx.add_shutdown_callback(avatar_session.close)
 
     await session.start(
         agent=Agent(instructions=""),
@@ -392,12 +404,140 @@ async def entrypoint(ctx: JobContext) -> None:
         await asyncio.sleep(call.max_duration_s)
         finish("max_duration")
 
-    if use_avatar and avatar_session is None:
+    if avatar_session is not None:
+        # Ses odanın avatar kanalından gider; oda kapanınca avatar çıkar. Oturum önce odanın
+        # kendi ses çıkışıyla açılır, avatar sonra takılır: GPU görüşmede düşerse ses o çıkışa
+        # geri verilir ve görüşme sesli sürer (bkz. AvatarGuard).
+        guard_avatar = AvatarGuard(
+            ctx, session, avatar_session, start_avatar, user_identity=f"user-{call.user_id}"
+        )
+        ctx.add_shutdown_callback(guard_avatar.close)
+    elif use_avatar:
         await ctx.room.local_participant.set_attributes({AVATAR_ATTRIBUTE: "unavailable"})
 
     guard = asyncio.create_task(max_duration_guard())
     ctx.add_shutdown_callback(lambda: _cancel(guard))
     session.generate_reply()  # açılış selamı (önceden üretilmeye başlandı)
+
+
+class AvatarGuard:
+    """Görüşme sırasında yüz sunucusu (GPU) düşerse görüşmeyi kurtarır.
+
+    Avatar katılımcısı odadan çıkınca (worker çöktü, ağ koptu): ses hemen odanın kendi ses
+    çıkışına döner (EVA sesli konuşmaya devam eder; ses de GPU'daysa TTS yedeği devreye girer),
+    ekrana "yeniden bağlanıyor" yazılır ve yüz yeniden açılır. Yük dengeleyici yeni isteği
+    sağlam bir worker'a ya da yeni açılan birine yollar. Olmazsa görüşme sesli biter.
+    """
+
+    MAX_RESTARTS = 2
+
+    def __init__(
+        self,
+        ctx: JobContext,
+        session: AgentSession[None],
+        avatar: RoomAvatarSession,
+        restart: Callable[[], Awaitable[RoomAvatarSession | None]],
+        *,
+        user_identity: str,
+    ) -> None:
+        self._ctx = ctx
+        self._avatar: RoomAvatarSession | None
+        self._user_identity = user_identity
+        self._background: set[asyncio.Task[None]] = set()
+        self._session = session
+        self._avatar = avatar
+        self._restart = restart
+        self._restarts = 0
+        self._closed = False
+        self._task: asyncio.Task[None] | None = None
+        # Oturumun açtığı odaya giden ses çıkışı (zincirin en sonu): yedek yol.
+        self._room_audio = _chain_tail(session.output.audio)
+        session.output.replace_audio_tail(room_avatar_output(ctx.room, avatar))
+        ctx.room.on("participant_disconnected", self._on_left)
+
+    def _on_left(self, participant: Any) -> None:
+        if self._closed or participant.identity != AVATAR_IDENTITY or self._task is not None:
+            return
+        # Görüşme zaten bitiyorsa (kullanıcı çıktı) yeni GPU oturumu açılmaz.
+        if self._user_identity not in self._ctx.room.remote_participants:
+            return
+        log.warning("avatar left the call; continuing with voice")
+        self._task = asyncio.create_task(self._recover())
+
+    async def _recover(self) -> None:
+        try:
+            if self._room_audio is not None:
+                self._session.output.replace_audio_tail(self._room_audio)
+            await self._set("reconnecting")
+            old, self._avatar = self._avatar, None
+            if old is not None:
+                # Ölü worker'a kapatma isteği uzun sürebilir: beklenmez, arkada biter.
+                task = asyncio.create_task(_quietly(old.close()))
+                self._background.add(task)
+                task.add_done_callback(self._background.discard)
+            while not self._closed and self._restarts < self.MAX_RESTARTS:
+                self._restarts += 1
+                fresh = await self._restart()
+                if self._closed or self._user_identity not in self._ctx.room.remote_participants:
+                    if fresh is not None:
+                        await _quietly(fresh.close())
+                    return
+                if fresh is not None:
+                    self._avatar = fresh
+                    self._session.output.replace_audio_tail(
+                        room_avatar_output(self._ctx.room, fresh)
+                    )
+                    await self._set("ready")
+                    log.info("avatar restarted", extra={"attempt": self._restarts})
+                    return
+            await self._set("unavailable")
+        finally:
+            self._task = None
+
+    async def _set(self, value: str) -> None:
+        try:
+            await self._ctx.room.local_participant.set_attributes({AVATAR_ATTRIBUTE: value})
+        except Exception:
+            log.warning("avatar attribute could not be set")
+
+    async def close(self) -> None:
+        self._closed = True
+        self._ctx.room.off("participant_disconnected", self._on_left)
+        if self._task is not None:
+            self._task.cancel()
+        if self._avatar is not None:
+            await _quietly(self._avatar.close())
+
+
+def _chain_tail(sink: Any) -> Any:
+    """Ses çıkış zincirinin en sonundaki gerçek çıkış (sarmalayıcıların altındaki)."""
+    while sink is not None and getattr(sink, "next_in_chain", None) is not None:
+        sink = sink.next_in_chain
+    return sink
+
+
+async def _quietly(aw: Awaitable[Any]) -> None:
+    try:
+        await aw
+    except Exception:
+        log.warning("avatar session could not be closed cleanly")
+
+
+def call_tts(
+    primary: TTSProvider,
+    voice_id: str,
+    backup: TTSProvider | None,
+    backup_voice_id: str | None,
+) -> tts.TTS[Any]:
+    """Görüşmenin sesi. Yedek tanımlıysa asıl sağlayıcı hata verince (ör. GPU worker'ı çöktü
+    ya da cevap vermiyor) LiveKit'in yedekleyicisi sıradaki cümleden itibaren yedeğe geçer ve
+    arkada asıl sağlayıcının düzelip düzelmediğini dener; düzelince geri döner. Tekrar deneme
+    yok: GPU düşmüşse aynı isteği tekrarlamak yalnızca sessizliği uzatır."""
+    main = EvaTTS(primary, voice_id=voice_id, sample_rate=OUTPUT_SAMPLE_RATE)
+    if backup is None or backup_voice_id is None:
+        return main
+    spare = EvaTTS(backup, voice_id=backup_voice_id, sample_rate=OUTPUT_SAMPLE_RATE)
+    return tts.FallbackAdapter([main, spare], max_retry_per_tts=0)
 
 
 def _error_kind(error: Any) -> str:

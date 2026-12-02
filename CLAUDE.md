@@ -238,7 +238,7 @@ Kurallar:
 - **Seçim yapılandırmayla:** `config/providers.yaml` + ortam değişkenleri, özellik bazında (ör. `tts.realtime`, `tts.preview`). Sağlayıcı değiştirmek kod değişikliği gerektirmez.
 - **Mock adaptör:** her arayüzün sıfır maliyetli, ağsız bir `mock` adaptörü vardır; testler varsayılan olarak onu kullanır. Sağlayıcının sandbox modu varsa entegrasyon testleri onu kullanır.
 - **Sözleşme testleri:** her arayüz için ortak test paketi; yeni adaptör (self-hosted dahil) bu paketi geçmeden kullanılmaz.
-- **Dayanıklılık:** zaman aşımı, yalnızca idempotent çağrılarda retry, circuit breaker, yedek zincir (ör. ana TTS düşerse ikincil).
+- **Dayanıklılık:** zaman aşımı, yalnızca idempotent çağrılarda retry, circuit breaker, yedek zincir (ör. ana TTS düşerse ikincil). Görüşmede GPU düşerse (2026-12-02): `tts.backup` (ElevenLabs) sıradaki cümleden devralır (`call_tts`, LiveKit `FallbackAdapter`); yüz katılımcısı odadan çıkarsa `AvatarGuard` sesi odaya geri verir, ekrana "yeniden bağlanıyor" yazar ve yüzü en fazla 2 kez yeniden açar (yük dengeleyici sağlam/yeni worker'a yollar).
 - **Varlıklar bizimdir:** rızalı ham ses/yüz örnekleri kendi depomuzda şifreli tutulur; sağlayıcıdaki klon ID'leri yalnızca eşlemedir (`provider_assets`). Kendi sunucumuza geçişte kullanıcıdan yeniden kayıt istenmez; klon kendi örneklerimizden yeniden üretilir.
 - **Self-hosted sözleşmesi:** kendi sunucularımız `docs/contracts/` altındaki akış sözleşmesini (ses formatı, olaylar, kesme/iptal) uygular; adaptör ince bir istemci olur.
 - **Avatar yalnızca yüz:** STT/LLM/TTS bizim ajanımızda çalışır, avatar sağlayıcısı yalnızca yüzü üretir. Bütün avatarlar sesi odadan (LiveKit avatar kanalı) alır; LiveAvatar ve Anthropic adaptörleri kullanılmadığı için silindi (2026-11-25).

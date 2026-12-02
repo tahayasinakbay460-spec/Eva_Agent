@@ -353,6 +353,31 @@ class CallTurns:
         _call, _conversation, persona, _user = await self._load(db, call_id)
         return persona.slug or "eva"
 
+    async def backup_voice_id(
+        self, db: AsyncSession, call_id: uuid.UUID, *, media_config: Path, provider: str
+    ) -> str | None:
+        """Yedek ses sağlayıcısındaki ses (asıl ses sunucusu, ör. GPU, düşerse görüşme bu sesle
+        sürer). Sırayla: görüşmenin seçili katalog sesi → personanın varsayılan sesi → EVA'nın
+        sesi. Kullanıcının kendi klonu yedek sağlayıcıda yoktur; o zaman varsayılana düşülür.
+        Hiçbiri o sağlayıcıda tanımlı değilse ``None`` (yedek kullanılmaz)."""
+        call, _conversation, persona, _user = await self._load(db, call_id)
+        catalog = load_catalog(media_config)
+        keys = [call.voice_key]
+        for slug in (persona.slug, "eva"):
+            try:
+                keys.append(catalog.default(slug or "eva", "voice"))
+            except MediaNotConfiguredError:
+                pass
+        keys.append("eva")
+        for key in keys:
+            if not key or key == OWN:
+                continue
+            try:
+                return catalog.provider_id("voice", key, provider)
+            except MediaNotConfiguredError:
+                continue
+        return None
+
     async def call_media(
         self,
         db: AsyncSession,

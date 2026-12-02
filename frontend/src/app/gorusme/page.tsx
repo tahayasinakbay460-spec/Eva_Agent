@@ -92,7 +92,8 @@ function VoiceCall() {
   const [muted, setMuted] = useState(false);
   // Ajanın odadaki işaretleri: kriz görüldü (112 bandı), avatar açılamadı (sesli devam).
   const [crisis, setCrisis] = useState(false);
-  const [avatarDown, setAvatarDown] = useState(false);
+  // Yüz (GPU) durumu: görüşmede GPU düşerse ajan sesli devam eder ve yüzü yeniden açmayı dener.
+  const [avatarState, setAvatarState] = useState<"ok" | "reconnecting" | "down">("ok");
   // İnternet kısa süre koparsa LiveKit kendisi yeniden bağlanır; bu sırada görüşme kapanmaz.
   const [reconnecting, setReconnecting] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
@@ -249,7 +250,7 @@ function VoiceCall() {
     setError(null);
     setLines([]);
     setHasVideo(false);
-    setAvatarDown(false);
+    setAvatarState("ok");
     setReconnecting(false);
     setPhase("connecting");
     let call: Call;
@@ -286,12 +287,17 @@ function VoiceCall() {
       })
       .on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
         track.detach().forEach((el) => el.remove());
+        // Yüz gitti (ör. GPU düştü): yerine durum yazısı görünsün; yeni yüz gelince yine bağlanır.
+        if (track.kind === Track.Kind.Video) setHasVideo(false);
       })
       .on(RoomEvent.ParticipantAttributesChanged, (_changed, participant: Participant) => {
         const value = participant.attributes["lk.agent.state"];
         if (value) setAgentState(value as AgentState);
         if (participant.attributes["eva.crisis"] === "1") setCrisis(true);
-        if (participant.attributes["eva.avatar"] === "unavailable") setAvatarDown(true);
+        const avatar = participant.attributes["eva.avatar"];
+        if (avatar === "unavailable") setAvatarState("down");
+        else if (avatar === "reconnecting") setAvatarState("reconnecting");
+        else if (avatar === "ready") setAvatarState("ok");
       })
       .on(RoomEvent.Reconnecting, () => setReconnecting(true))
       .on(RoomEvent.Reconnected, () => setReconnecting(false))
@@ -432,7 +438,11 @@ function VoiceCall() {
         <div className="absolute inset-x-0 bottom-0 px-4 pb-[max(20px,env(safe-area-inset-bottom))]">
           {phase === "in_call" && !hasVideo && agentState && (
             <p className="mb-3 text-center text-xs text-amber [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]">
-              {avatarDown ? t.call.avatarDown : t.call.mockAvatar}
+              {avatarState === "down"
+                ? t.call.avatarDown
+                : avatarState === "reconnecting"
+                  ? t.call.avatarReconnecting
+                  : t.call.mockAvatar}
             </p>
           )}
           <div className="mx-auto mb-5 max-w-2xl space-y-1.5 [text-shadow:0_1px_6px_rgba(0,0,0,0.95)]">
