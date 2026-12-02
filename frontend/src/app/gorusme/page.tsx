@@ -57,9 +57,11 @@ type Phase = "idle" | "connecting" | "in_call" | "ended";
 
 // Ajan normalde birkaç saniyede katılır; ilk kurulumda modeller yüklenirken biraz uzayabilir.
 const AGENT_JOIN_TIMEOUT_MS = 25_000;
-// GPU durumu bu aralıkla, en çok bu süre boyunca sorulur.
+// GPU durumu ilk dakikalarda sık, sonra seyrek sorulur; hazır olana kadar bırakılmaz (soğuk
+// açılış 10 dakikayı geçebiliyor: ekran "hazırlanıyor"da takılı kalıyordu, 2026-12-02).
 const GPU_POLL_MS = 3_000;
-const GPU_POLL_LIMIT_MS = 10 * 60_000;
+const GPU_POLL_SLOW_AFTER_MS = 10 * 60_000;
+const GPU_POLL_SLOW_MS = 10_000;
 type AgentState = "initializing" | "listening" | "thinking" | "speaking" | "idle";
 type Line = { id: string; who: "user" | "eva"; text: string; final: boolean };
 
@@ -167,8 +169,9 @@ function VoiceCall() {
       }
       if (cancelled) return;
       setGpu(state);
-      if (state !== "ready" && Date.now() - startedAt < GPU_POLL_LIMIT_MS) {
-        timer = setTimeout(() => void poll(), GPU_POLL_MS);
+      if (state !== "ready") {
+        const slow = Date.now() - startedAt > GPU_POLL_SLOW_AFTER_MS;
+        timer = setTimeout(() => void poll(), slow ? GPU_POLL_SLOW_MS : GPU_POLL_MS);
       }
     };
     void poll();
