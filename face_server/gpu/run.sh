@@ -14,6 +14,14 @@ export FACE_VOICE_DIR="$W/eva_voices"
 # Sunucu yalnızca kendi LiveKit Cloud adresimize bağlanabilsin.
 export FACE_ALLOWED_LIVEKIT_HOSTS="${FACE_ALLOWED_LIVEKIT_HOSTS:-.livekit.cloud}"
 export HF_HOME="$W/hf_cache"
+# Ses modeli (VoxCPM2) açılışta PyTorch ile derlenir. Varsayılan önbellek /tmp'de ve worker
+# kapanınca siliniyor; ağ diskine yazınca sonraki soğuk açılışlar derlemeyi baştan yapmaz.
+# Derlenmiş çekirdekler GPU mimarisine özel: her mimari kendi klasörünü kullanır.
+GPU_ARCH="$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 | tr -c '0-9\n' '_' || true)"
+export TORCHINDUCTOR_CACHE_DIR="$W/torch_cache/sm${GPU_ARCH:-unknown}"
+export TRITON_CACHE_DIR="$TORCHINDUCTOR_CACHE_DIR/triton"
+export TORCHINDUCTOR_FX_GRAPH_CACHE=1 TORCHINDUCTOR_AUTOGRAD_CACHE=1
+mkdir -p "$TRITON_CACHE_DIR"
 # RunPod'un HTTPS vekili (https://<pod>-8100.proxy.runpod.net) dışarıdan buraya ulaşır.
 export FACE_SERVER_HOST=0.0.0.0
 # Serverless yük dengeleyicisi portu PORT ile verir.
