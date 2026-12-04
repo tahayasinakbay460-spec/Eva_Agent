@@ -49,7 +49,12 @@ infra/livekit/bin/
 config/providers.local.yaml
 config/media.local.yaml
 # Yerel persona görselleri (media.yaml'da file:media/...); lisanslı görseller repoya girmez.
-config/media/
+config/media/*
+# Kamu malı hazır karakter görselleri depoya girer (kaynaklar KAYNAKLAR.md).
+!config/media/KAYNAKLAR.md
+!config/media/fatih-sultan-mehmet.jpg
+!config/media/kanuni-sultan-suleyman.jpg
+!config/media/selahaddin-eyyubi.jpg
 
 # Sunucu yedekleri (deploy/backup.sh)
 deploy/backups/

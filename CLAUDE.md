@@ -102,7 +102,7 @@ eva/
 │   │   ├── persona/         # domain çekirdeği: PersonaDefinition, safety_core, eva, builtin (hazır karakterler),
 │   │   │                    # blocklist (telif + hassas figür), PersonaCompiler, media
 │   │   ├── providers/       # sağlayıcı sınırı: base (9 arayüz), mock, registry; gerçek adaptörler:
-│   │   │                    # openai_llm, openai_stt, elevenlabs (TTS + ses klonu),
+│   │   │                    # openai_llm, openai_stt,
 │   │   │                    # dev_mailbox, brevo (e-posta), mock_payment (ödeme, ADR 0013),
 │   │   │                    # eva_face (kendi yüz sunucumuz, ADR 0014), eva_voice (kendi ses
 │   │   │                    # sunucumuz: aynı GPU'da VoxCPM2; TTS + ses klonu, design:<tarif> stok ses)
@@ -198,7 +198,7 @@ Giriş ekranı (ADR 0016): Google (`POST /auth/google`, `EVA_GOOGLE_CLIENT_ID` y
 
 ### Ortam değişkenleri
 
-Sırlar yalnızca ortam değişkeni / secret manager'dan okunur. `backend/.env.example` sadece anahtar adlarını içerir: uygulama ayarları `EVA_` önekiyle (`EVA_ENV`, `EVA_DATABASE_URL`, `EVA_REDIS_URL`, `EVA_CORS_ORIGINS`, `EVA_LLM_PROVIDER_OVERRIDE`), sağlayıcı anahtarları öneksiz (`ELEVENLABS_API_KEY`, `ANAM_API_KEY`, `LEMONSLICE_API_KEY`, `FACE_SERVER_API_KEY`, `BREVO_API_KEY`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `KMS_KEY_ID`). `.env` git'e girmez; pre-commit'te gitleaks çalışır (kurulacak). Her ortamın (dev / staging / prod) anahtarları ayrıdır.
+Sırlar yalnızca ortam değişkeni / secret manager'dan okunur. `backend/.env.example` sadece anahtar adlarını içerir: uygulama ayarları `EVA_` önekiyle (`EVA_ENV`, `EVA_DATABASE_URL`, `EVA_REDIS_URL`, `EVA_CORS_ORIGINS`, `EVA_LLM_PROVIDER_OVERRIDE`), sağlayıcı anahtarları öneksiz (`OPENAI_API_KEY`, `FACE_SERVER_API_KEY`, `BREVO_API_KEY`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `KMS_KEY_ID`). `.env` git'e girmez; pre-commit'te gitleaks çalışır (kurulacak). Her ortamın (dev / staging / prod) anahtarları ayrıdır.
 
 ---
 
@@ -226,8 +226,8 @@ Domain kodu sağlayıcıları yalnızca `libs/eva_providers` arayüzleriyle kull
 |---|---|---|---|
 | `LLMProvider` | akışlı metin üretimi | OpenAI GPT (ADR 0004) | — |
 | `STTProvider` | akışlı konuşma → metin + tur sonu tespiti | Türkçe testiyle seçilecek (§15) | kendi STT sunucumuz |
-| `TTSProvider` | akışlı metin → ses | ElevenLabs (WebSocket, düşük gecikmeli Flash ailesi) | kendi ses sunucumuz |
-| `VoiceEnrollmentProvider` | rızalı ses klonu oluştur / sil | ElevenLabs | kendi ses sunucumuz |
+| `TTSProvider` | akışlı metin → ses | kendi ses sunucumuz `eva_voice` (VoxCPM2, GPU'da yüzle aynı makine; hızlı motor Nano-vLLM, `VOXCPM_BACKEND`); ElevenLabs kaldırıldı (2026-12-04) | — |
+| `VoiceEnrollmentProvider` | rızalı ses klonu oluştur / sil | kendi ses sunucumuz `eva_voice` | — |
 | `AvatarProvider` | gerçek zamanlı konuşan yüz videosu | kendi yüz sunucumuz `face_server/` (`eva_face`, ADR 0014; tek fotoğraftan; aday modeller AVTR-1 ve Ditto, sahip uygulamadan deneyip seçecek); dış yüz platformu yok (LemonSlice ve Anam silindi, 2026-11-28) | — |
 | `AvatarEnrollmentProvider` | rızalı yüz avatarı oluştur / sil | `eva_face`: bir şey gönderilmez, fotoğraf bizde kalır | — |
 | `EmbeddingProvider` | hafıza vektörleri | seçilecek | kendi |
@@ -238,7 +238,7 @@ Kurallar:
 - **Seçim yapılandırmayla:** `config/providers.yaml` + ortam değişkenleri, özellik bazında (ör. `tts.realtime`, `tts.preview`). Sağlayıcı değiştirmek kod değişikliği gerektirmez.
 - **Mock adaptör:** her arayüzün sıfır maliyetli, ağsız bir `mock` adaptörü vardır; testler varsayılan olarak onu kullanır. Sağlayıcının sandbox modu varsa entegrasyon testleri onu kullanır.
 - **Sözleşme testleri:** her arayüz için ortak test paketi; yeni adaptör (self-hosted dahil) bu paketi geçmeden kullanılmaz.
-- **Dayanıklılık:** zaman aşımı, yalnızca idempotent çağrılarda retry, circuit breaker, yedek zincir (ör. ana TTS düşerse ikincil). Görüşmede GPU düşerse (2026-12-02): `tts.backup` (ElevenLabs) sıradaki cümleden devralır (`call_tts`, LiveKit `FallbackAdapter`); yüz katılımcısı odadan çıkarsa `AvatarGuard` sesi odaya geri verir, ekrana "yeniden bağlanıyor" yazar ve yüzü en fazla 2 kez yeniden açar (yük dengeleyici sağlam/yeni worker'a yollar).
+- **Dayanıklılık:** zaman aşımı, yalnızca idempotent çağrılarda retry, circuit breaker, yedek zincir (ör. ana TTS düşerse ikincil). Görüşmede GPU düşerse (2026-12-02): `tts.backup` (tanımlıysa; ElevenLabs kaldırıldığı için şu an yok) sıradaki cümleden devralır (`call_tts`, LiveKit `FallbackAdapter`); yüz katılımcısı odadan çıkarsa `AvatarGuard` sesi odaya geri verir, ekrana "yeniden bağlanıyor" yazar ve yüzü en fazla 2 kez yeniden açar (yük dengeleyici sağlam/yeni worker'a yollar).
 - **Varlıklar bizimdir:** rızalı ham ses/yüz örnekleri kendi depomuzda şifreli tutulur; sağlayıcıdaki klon ID'leri yalnızca eşlemedir (`provider_assets`). Kendi sunucumuza geçişte kullanıcıdan yeniden kayıt istenmez; klon kendi örneklerimizden yeniden üretilir.
 - **Self-hosted sözleşmesi:** kendi sunucularımız `docs/contracts/` altındaki akış sözleşmesini (ses formatı, olaylar, kesme/iptal) uygular; adaptör ince bir istemci olur.
 - **Avatar yalnızca yüz:** STT/LLM/TTS bizim ajanımızda çalışır, avatar sağlayıcısı yalnızca yüzü üretir. Bütün avatarlar sesi odadan (LiveKit avatar kanalı) alır; LiveAvatar ve Anthropic adaptörleri kullanılmadığı için silindi (2026-11-25).

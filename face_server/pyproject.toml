@@ -55,6 +55,7 @@ module = [
     "eva_face.generators.avtr1",
     "eva_face.generators.ditto",
     "eva_face.voice_engine",
+    "eva_face.voice_nano",
 ]
 disable_error_code = ["import-not-found", "import-untyped"]
 

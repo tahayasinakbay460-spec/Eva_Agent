@@ -45,4 +45,21 @@ PY
   wait "$STUB" 2>/dev/null || true
 fi
 
+# Hızlı ses motoru (Nano-vLLM; VOXCPM_BACKEND=nano, run.sh'de varsayılan). Bu diskte bir kez
+# kurulur (~1-3 dk). Kurulum başarısız olursa bir daha denenmez; sunucu VoxCPM'in kendi
+# motoruyla açılır (eva_face.voice.load_engine). Yeniden denemek için .eva_nano_failed silinir.
+if [ "$MODEL" = avtr1 ] && [ "${VOXCPM_BACKEND:-nano}" = nano ]; then
+  NANO_MARK="$EVA_WORK/.eva_ready_nano"
+  NANO_FAIL="$EVA_WORK/.eva_nano_failed"
+  if [ ! -f "$NANO_MARK" ] && [ ! -f "$NANO_FAIL" ]; then
+    (
+      flock 9
+      [ -f "$NANO_MARK" ] || [ -f "$NANO_FAIL" ] || {
+        if bash "$EVA_REPO/face_server/gpu/setup.sh" nano; then touch "$NANO_MARK"
+        else echo "nano kurulumu başarısız; standart ses motoruyla devam"; touch "$NANO_FAIL"; fi
+      }
+    ) 9>"$EVA_WORK/.eva_setup.lock"
+  fi
+fi
+
 exec bash "$EVA_REPO/face_server/gpu/run.sh" "$MODEL"

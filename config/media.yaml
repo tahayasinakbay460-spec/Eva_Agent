@@ -6,14 +6,13 @@
 # değildir. Bir seçenek yalnızca providers.yaml'da seçili sağlayıcıda id'si varsa listelenir
 # (boş bırakılan görünmez). Anahtarlar küçük harf: a-z, 0-9, - ve _ ("own" ayrılmış).
 #
-# Hazır sesler: ElevenLabs'in ücretsiz planda da API'den kullanılabilen hazır (premade) sesleri
-# (GET /v2/voices?voice_type=default, 2026-10-17). Kütüphane sesleri ücretli planda eklenebilir.
+# Hazır sesler: kendi ses modelimizle (eva_voice, VoxCPM2) tariften üretilir ("design:<tarif>").
 # Yüzler: kendi yüz sunucumuz (eva_face) için bu klasöre göre yerel bir görsel:
 # "file:media/<ad>.png" (2x3 dikey, yüz ve
 # omuzlar kadrajı doldursun). config/media/ git'e girmez (görsellerin lisansı bize ait olmalı).
 
-# Personaların varsayılanı. Sahibin kararı: EVA'nın sesi EVA'ya özgü (özgün ses tasarlanana kadar
-# ElevenLabs'in hazır sesi Jessica; genç yetişkin, sıcak bir kadın sesi).
+# Personaların varsayılanı. Sahibin kararı: EVA'nın sesi EVA'ya özgü (genç yetişkin, sıcak bir
+# kadın sesi; kendi ses modelimizle tariften).
 personas:
   eva: { voice: eva, avatar: eva }
   # Hazır karakterler (backend/app/persona/builtin.py). Sesini ve yüzünü hazırlayınca:
@@ -24,38 +23,40 @@ personas:
   # nasreddin-hoca:         { voice: george, avatar: nasreddin-hoca }
   # keloglan:               { voice: liam,   avatar: keloglan }
   # sherlock-holmes:        { voice: daniel, avatar: sherlock-holmes }
-  # fatih-sultan-mehmet:    { voice: brian,  avatar: fatih-sultan-mehmet }
-  # kanuni-sultan-suleyman: { voice: george, avatar: kanuni-sultan-suleyman }
-  # selahaddin-eyyubi:      { voice: will,   avatar: selahaddin-eyyubi }
+  fatih-sultan-mehmet:    { voice: brian,  avatar: fatih-sultan-mehmet }
+  kanuni-sultan-suleyman: { voice: george, avatar: kanuni-sultan-suleyman }
+  selahaddin-eyyubi:      { voice: will,   avatar: selahaddin-eyyubi }
 
 voices:
   eva:
     name: EVA
     mock: eva-mock
-    elevenlabs: "cgSgspJ2msm6clMCkdW9"   # Jessica
     # Kendi ses sunucumuz (VoxCPM2): kayıt gerekmez, ses tariften üretilir ("ses tasarımı").
     eva_voice: "design:A young adult woman, warm, friendly and expressive voice"
-  sarah:   { name: Sarah,   mock: sarah-mock,   elevenlabs: "EXAVITQu4vr4xnSDxMaL" }
-  laura:   { name: Laura,   mock: laura-mock,   elevenlabs: "FGY2WhTYpPnrIDTdsKH5" }
-  lily:    { name: Lily,    mock: lily-mock,    elevenlabs: "pFZP5JQG7iQjIQuC4Bku" }
-  matilda: { name: Matilda, mock: matilda-mock, elevenlabs: "XrExE9yKIg1WjnnlVkGX" }
-  brian:   { name: Brian,   mock: brian-mock,   elevenlabs: "nPczCjzI2devNBz1zQrb" }
-  george:  { name: George,  mock: george-mock,  elevenlabs: "JBFqnCBsd6RMkjVDRZzb" }
-  liam:    { name: Liam,    mock: liam-mock,    elevenlabs: "TX3LPaxmHKxFdv7VOQHJ" }
-  will:    { name: Will,    mock: will-mock,    elevenlabs: "bIHbv24MWmeRgasZH58o" }
-  daniel:  { name: Daniel,  mock: daniel-mock,  elevenlabs: "onwK4e9ZLuTAKqWW03F9" }
+  # Hazır sesler de tariften (2026-12-04: ElevenLabs kaldırıldı; adlar aynı kaldı ki karakter
+  # eşlemeleri bozulmasın). Tarifler İngilizce: model tarifi en iyi İngilizce anlıyor.
+  sarah:   { name: Sarah,   mock: sarah-mock,   eva_voice: "design:A young woman, soft, calm and confident voice" }
+  laura:   { name: Laura,   mock: laura-mock,   eva_voice: "design:A young woman, bright, lively and playful voice" }
+  lily:    { name: Lily,    mock: lily-mock,    eva_voice: "design:A woman in her thirties, gentle, clear and soothing voice" }
+  matilda: { name: Matilda, mock: matilda-mock, eva_voice: "design:A middle-aged woman, warm, mature and friendly voice" }
+  brian:   { name: Brian,   mock: brian-mock,   eva_voice: "design:A middle-aged man, deep, resonant and calm voice" }
+  george:  { name: George,  mock: george-mock,  eva_voice: "design:An elderly man, warm, wise storyteller voice" }
+  liam:    { name: Liam,    mock: liam-mock,    eva_voice: "design:A young man, energetic, cheerful and clear voice" }
+  will:    { name: Will,    mock: will-mock,    eva_voice: "design:A young man, relaxed, friendly and casual voice" }
+  daniel:  { name: Daniel,  mock: daniel-mock,  eva_voice: "design:A man in his forties, refined, articulate and composed voice" }
 
 avatars:
   eva:
     name: EVA
     mock: eva-mock
-  # Hazır karakterlerin yüzleri (görseller config/media/ altında; git'e girmez):
+  # Hazır karakterlerin yüzleri (config/media/ altında). Açık olanlar kamu malı tablolar
+  # (Wikimedia Commons, PD-Art; kaynaklar config/media/KAYNAKLAR.md), 2x3 dikey kırpıldı:
   # nasreddin-hoca:         { name: Nasreddin Hoca,         eva_face:   "file:media/nasreddin-hoca.png" }
   # keloglan:               { name: Keloğlan,               eva_face:   "file:media/keloglan.png" }
   # sherlock-holmes:        { name: Sherlock Holmes,        eva_face:   "file:media/sherlock-holmes.png" }
-  # fatih-sultan-mehmet:    { name: Fatih Sultan Mehmet,    eva_face:   "file:media/fatih-sultan-mehmet.png" }
-  # kanuni-sultan-suleyman: { name: Kanuni Sultan Süleyman, eva_face:   "file:media/kanuni-sultan-suleyman.png" }
-  # selahaddin-eyyubi:      { name: Selahaddin Eyyubi,      eva_face:   "file:media/selahaddin-eyyubi.png" }
+  fatih-sultan-mehmet: { name: Fatih Sultan Mehmet, eva_face: "file:media/fatih-sultan-mehmet.jpg", mock: "file:media/fatih-sultan-mehmet.jpg" }
+  kanuni-sultan-suleyman: { name: Kanuni Sultan Süleyman, eva_face: "file:media/kanuni-sultan-suleyman.jpg", mock: "file:media/kanuni-sultan-suleyman.jpg" }
+  selahaddin-eyyubi: { name: Selahaddin Eyyubi, eva_face: "file:media/selahaddin-eyyubi.jpg", mock: "file:media/selahaddin-eyyubi.jpg" }
   # Yeni bir yüz eklemek için (ör. config/media/deniz.png koyup):
   # deniz:
   #   name: Deniz

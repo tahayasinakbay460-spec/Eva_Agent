@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # GPU makinesinde (RunPod, Ubuntu + CUDA 12.x) yüz + ses sunucusunu kurar.
-# Kullanım:  bash face_server/gpu/setup.sh [avtr1|ditto|all]   (varsayılan: all)
+# Kullanım:  bash face_server/gpu/setup.sh [avtr1|ditto|nano|all]   (varsayılan: all; nano =
+# hızlı ses motoru, avtr1'in üstüne eklenir)
 #
 # Her model kendi Python ortamında (bağımlılıkları çakışıyor); ikisine de face_server ve
 # VoxCPM2 (ses) kurulur. Her şey /workspace altında: pod durdurulup açılınca kalır.
@@ -91,11 +92,32 @@ EOF
   cd "$W"
 }
 
+setup_nano() {
+  # Hızlı ses motoru (Nano-vLLM, eva_face/voice_nano.py) AVTR-1'in "renderer" ortamına eklenir;
+  # mevcut VoxCPM kurulumu, model ağırlıkları ve derleme önbelleği olduğu gibi kalır.
+  # Kurulu paketlerin sürümleri kilitlenir (torch, numpy...): yalnızca eksik paketler eklenir,
+  # yüz modeli bozulmaz. flash-attn derlemesi saatler sürer; hazır paketi torch'un ABI'sine
+  # göre seçilir (Dao-AILab/flash-attention v2.8.3.post2, torch 2.7 + CUDA 12 + Python 3.12).
+  echo "== Nano-vLLM ses motoru"
+  local py="$W/avtr-1/.pixi/envs/renderer/bin/python"
+  [ -x "$py" ] || { echo "önce: setup.sh avtr1"; return 1; }
+  local abi
+  abi="$("$py" -c 'import torch; print("TRUE" if torch._C._GLIBCXX_USE_CXX11_ABI else "FALSE")')"
+  local fa="https://github.com/Dao-AILab/flash-attention/releases/download/v2.8.3.post2/flash_attn-2.8.3.post2+cu12torch2.7cxx11abi${abi}-cp312-cp312-linux_x86_64.whl"
+  local pins
+  pins="$(mktemp)"
+  uv pip freeze --python "$py" | grep -v -e '^-e ' -e ' @ ' > "$pins"
+  uv pip install -q --python "$py" -c "$pins"     --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match     "$fa" "nano-vllm-voxcpm==2.0.5"
+  rm -f "$pins"
+  "$py" -c 'import flash_attn, nanovllm_voxcpm; print("nano hazır", nanovllm_voxcpm.__version__)'
+}
+
 case "$WHICH" in
   avtr1) setup_avtr1 ;;
+  nano) setup_nano ;;
   ditto) setup_ditto ;;
   all) setup_avtr1; setup_ditto ;;
-  *) echo "kullanım: setup.sh [avtr1|ditto|all]"; exit 2 ;;
+  *) echo "kullanım: setup.sh [avtr1|ditto|nano|all]"; exit 2 ;;
 esac
 mkdir -p "$W/eva_voices" && chmod 700 "$W/eva_voices"
 echo "== kurulum bitti. Başlatmak için: bash $EVA/face_server/gpu/run.sh avtr1   (ya da ditto)"

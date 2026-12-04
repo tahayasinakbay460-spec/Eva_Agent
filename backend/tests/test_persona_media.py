@@ -20,8 +20,8 @@ CATALOG = """
 personas:
   eva: { voice: eva, avatar: eva }
 voices:
-  eva: { name: EVA, mock: eva-mock, elevenlabs: "el-eva" }
-  deniz: { name: Deniz, mock: deniz-mock, elevenlabs: "" }
+  eva: { name: EVA, mock: eva-mock, eva_voice: "design:eva" }
+  deniz: { name: Deniz, mock: deniz-mock, eva_voice: "" }
 avatars:
   eva: { name: EVA, mock: eva-mock, eva_face: "file:media/eva.png" }
   ada: { name: Ada, eva_face: "agent-ada" }
@@ -42,12 +42,12 @@ def config(tmp_path: Path) -> Path:
 def test_catalog_lists_only_options_set_for_the_provider(config: Path) -> None:
     catalog = load_catalog(config)
     assert [o.key for o in catalog.available("voice", "mock")] == ["eva", "deniz"]
-    assert [o.key for o in catalog.available("voice", "elevenlabs")] == ["eva"], "empty ids skip"
+    assert [o.key for o in catalog.available("voice", "eva_voice")] == ["eva"], "empty ids skip"
     assert [o.key for o in catalog.available("avatar", "eva_face")] == ["eva", "ada"]
     assert catalog.default("eva", "voice") == "eva"
     assert catalog.provider_id("avatar", "ada", "eva_face") == "agent-ada"
     with pytest.raises(MediaNotConfiguredError):
-        catalog.provider_id("voice", "deniz", "elevenlabs")
+        catalog.provider_id("voice", "deniz", "eva_voice")
 
 
 @pytest.mark.parametrize(
@@ -70,7 +70,7 @@ def test_repo_catalogs_parse() -> None:
     settings = Settings(_env_file=None)
     catalog = load_catalog(settings.media_config)
     assert catalog.default("eva", "voice") == "eva"
-    assert len(catalog.available("voice", "elevenlabs")) >= 5
+    assert len(catalog.available("voice", "eva_voice")) >= 5
 
 
 def test_reads_a_local_image_next_to_the_config(config: Path) -> None:

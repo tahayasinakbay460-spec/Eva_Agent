@@ -25,7 +25,7 @@ import {
   type CharacterIn,
   type MediaOption,
 } from "@/lib/api/client";
-import { CharacterFace } from "./CharacterFace";
+import { CharacterFace, forgetCharacterFace } from "./CharacterFace";
 
 const t = messages().characters;
 const w = t.wizard;
@@ -140,6 +140,8 @@ export function CharacterForm({
     try {
       if (photo) saved = await uploadCharacterFace(saved.id, photo);
       else if (removeFace && saved.has_face) saved = await removeCharacterFace(saved.id);
+      // Kartlardaki önbellek eski görseli göstermesin.
+      if (photo || removeFace) forgetCharacterFace(saved.id);
     } catch {
       // Karakter kaydedildi; yalnızca görsel olmadı. Düzenleme ekranında tekrar denenebilir.
       setError(t.faceError);

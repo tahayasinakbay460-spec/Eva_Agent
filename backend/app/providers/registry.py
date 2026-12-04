@@ -25,7 +25,6 @@ from app.providers.base import (
 )
 from app.providers.brevo import BrevoMessagingProvider
 from app.providers.dev_mailbox import DevMailboxMessagingProvider
-from app.providers.elevenlabs import ElevenLabsTTSProvider, ElevenLabsVoiceEnrollmentProvider
 from app.providers.eva_face import EvaFaceAvatarEnrollmentProvider, EvaFaceProvider
 from app.providers.eva_voice import EvaVoiceEnrollmentProvider, EvaVoiceTTSProvider
 from app.providers.mock import (
@@ -136,12 +135,10 @@ _FACTORIES: dict[ProviderKind, dict[str, Callable[..., object]]] = {
     "stt": {"mock": MockSTTProvider, "openai": OpenAISTTProvider},
     "tts": {
         "mock": MockTTSProvider,
-        "elevenlabs": ElevenLabsTTSProvider,
         "eva_voice": EvaVoiceTTSProvider,
     },
     "voice_enrollment": {
         "mock": MockVoiceEnrollmentProvider,
-        "elevenlabs": ElevenLabsVoiceEnrollmentProvider,
         "eva_voice": EvaVoiceEnrollmentProvider,
     },
     "avatar": {
@@ -166,9 +163,7 @@ _FACTORIES: dict[ProviderKind, dict[str, Callable[..., object]]] = {
 # İnternete çıkan (gerçek sağlayıcı) adaptörler. Ortak sözleşme testleri bunları ağsız
 # çalıştıramaz; onlar kendi sahte bağlantılı testlerinden ve anahtarla çalışan "integration"
 # testlerinden geçer.
-_NETWORK_ADAPTERS: frozenset[str] = frozenset(
-    {"openai", "elevenlabs", "eva_face", "eva_voice", "brevo"}
-)
+_NETWORK_ADAPTERS: frozenset[str] = frozenset({"openai", "eva_face", "eva_voice", "brevo"})
 
 
 # Ağa çıkan bir sağlayıcının adını taşısa da hiç ağa çıkmayan adaptörler: kendi yüz

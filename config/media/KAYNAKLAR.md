@@ -1,0 +1,14 @@
+# Hazır karakter görselleri: kaynaklar
+
+Hepsi Wikimedia Commons'ta kamu malı (PD-Art / PD-old-100) olarak işaretli eski tablolar.
+EVA için baş ve omuzlar görünecek şekilde 2x3 dikey kırpıldı (768x1152), 2026-12-04.
+
+| Dosya | Eser | Kaynak |
+|---|---|---|
+| fatih-sultan-mehmet.jpg | Gentile Bellini, *Sultan II. Mehmed*, 1480 | https://commons.wikimedia.org/wiki/File:Bellini,_Gentile_-_Sultan_Mehmet_II.jpg |
+| kanuni-sultan-suleyman.jpg | Tiziano çevresi, *Sultan Süleyman*, 1530'lar (Kunsthistorisches Museum) | https://commons.wikimedia.org/wiki/File:EmperorSuleiman.jpg |
+| selahaddin-eyyubi.jpg | Cristofano dell'Altissimo, *Saladino*, 1568 öncesi (Uffizi) | https://commons.wikimedia.org/wiki/File:Cristofano_dell%27altissimo,_saladino,_ante_1568_-_Serie_Gioviana.jpg |
+
+Henüz görseli olmayanlar: Sherlock Holmes (Paget çizimi kamu malı ama Commons'taki kopya çok
+küçük), Nasreddin Hoca (Commons'taki minyatür CC BY-SA, kamu malı değil), Keloğlan (kamu malı
+çizim bulunamadı).

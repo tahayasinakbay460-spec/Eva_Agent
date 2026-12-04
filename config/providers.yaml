@@ -31,8 +31,7 @@ llm:
 
 # Ses. Gerçek adaptörler yazıldı ama anahtar gelene kadar mock seçili. Anahtar gelince:
 #   stt.realtime  -> { provider: openai, model: gpt-live-transcribe }     (OPENAI_API_KEY)
-#   tts.*         -> { provider: elevenlabs, model_id: eleven_flash_v2_5 } (ELEVENLABS_API_KEY)
-#   voice_enrollment.default -> { provider: elevenlabs }
+#   tts.* ve voice_enrollment.default -> eva_voice (aşağıda; ElevenLabs 2026-12-04'te kaldırıldı)
 # STT'nin kesin seçimi Türkçe doğruluk + gecikme testiyle yapılacak (§15).
 stt:
   realtime: { provider: mock }
@@ -42,14 +41,14 @@ tts:
 voice_enrollment:
   default: { provider: mock }
 # Kendi ses sunucumuz (yüz sunucusuyla aynı GPU, face_server/ FACE_VOICE=voxcpm2; sahibin kararı
-# 2026-11-28: ses de kendi modelimiz, ElevenLabs yedek). Üç ayar birlikte değişir (kullanıcının
+# 2026-11-28: ses de kendi modelimiz). Üç ayar birlikte değişir (kullanıcının
 # sesi hangi sağlayıcıyla kaydedildiyse o konuşturur, yoksa "voice_provider_mismatch"):
 #   tts.realtime / tts.preview -> { provider: eva_voice, api_url: "http://<gpu>:8100" }
 #   voice_enrollment.default   -> { provider: eva_voice, api_url: "http://<gpu>:8100" }
-# Yedek ses (isteğe bağlı): GPU görüşmede düşerse ajan sıradaki cümleden itibaren buna geçer,
-# GPU düzelince geri döner. Ses, katalogda seçilen sesin bu sağlayıcıdaki karşılığı (yoksa
-# personanın varsayılanı). Hızlı geçiş için eva_voice'a kısa zaman aşımı verilir (timeout_s: 8):
-#   tts.backup -> { provider: elevenlabs, model_id: eleven_flash_v2_5, auto_mode: true }
+# Yedek ses (isteğe bağlı; şu an yok: ElevenLabs sahibin kararıyla kaldırıldı, 2026-12-04).
+# GPU görüşmede düşerse ajan sıradaki cümleden itibaren tts.backup'a geçer, GPU düzelince geri
+# döner. Ses, katalogda seçilen sesin o sağlayıcıdaki karşılığı (yoksa personanın varsayılanı):
+#   tts.backup -> { provider: <ikinci bir ses sağlayıcısı> }
 # Avatar (görüntülü görüşme).
 # Seçilen: kendi yüz sunucumuz (face_server/, ADR 0014; sahibin kararı 2026-11-28: dış yüz
 # platformu yok). Tek fotoğraftan çalışır; FACE_SERVER_API_KEY iki tarafta aynı:

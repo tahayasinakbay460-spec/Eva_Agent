@@ -30,10 +30,10 @@ def test_provider_keys_are_exported_but_eva_settings_are_not(
 ) -> None:
     env = tmp_path / ".env"
     env.write_text(
-        "OPENAI_API_KEY=sk-test\nEVA_ENV=prod\nELEVENLABS_API_KEY=\nLIVEKIT_URL=ws://x\n",
+        "OPENAI_API_KEY=sk-test\nEVA_ENV=prod\nBREVO_API_KEY=\nLIVEKIT_URL=ws://x\n",
         encoding="utf-8",
     )
-    for key in ("OPENAI_API_KEY", "EVA_ENV", "ELEVENLABS_API_KEY", "LIVEKIT_URL"):
+    for key in ("OPENAI_API_KEY", "EVA_ENV", "BREVO_API_KEY", "LIVEKIT_URL"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("LIVEKIT_URL", "ws://already-set")
 
@@ -41,7 +41,7 @@ def test_provider_keys_are_exported_but_eva_settings_are_not(
 
     assert os.environ["OPENAI_API_KEY"] == "sk-test"
     assert "EVA_ENV" not in os.environ, "EVA_ settings are read by Settings, not exported"
-    assert "ELEVENLABS_API_KEY" not in os.environ, "empty values are skipped"
+    assert "BREVO_API_KEY" not in os.environ, "empty values are skipped"
     assert os.environ["LIVEKIT_URL"] == "ws://already-set", "real environment wins"
 
 

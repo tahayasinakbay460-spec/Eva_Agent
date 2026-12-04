@@ -2,6 +2,7 @@
 işçi çökerse aynı iş ikinci kez gelebilir.
 """
 
+import logging
 import uuid
 from datetime import timedelta
 from typing import Any, cast
@@ -39,6 +40,8 @@ from app.worker.jobs import (
     SUMMARIZE_YEAR,
 )
 from app.worker.runner import WorkerContext, handler
+
+log = logging.getLogger(__name__)
 
 
 def embedding_text(memory: Memory) -> str:
@@ -127,10 +130,29 @@ async def legacy_posthumous_sweep(ctx: WorkerContext, payload: dict[str, Any]) -
 # --- biyometrik kayıt (Faz 3) ---------------------------------------------------------
 
 
+class _RemovedVoiceProvider:
+    """Koddan kaldırılmış bir ses sağlayıcısındaki (ElevenLabs, 2026-12-04) eski klon: silinecek
+    adaptör yok. İş sonsuza dek tekrar denenmesin diye klon silinmiş sayılır; sağlayıcının
+    panelinden elle silinmesi için uyarı loglanır (klon id'si kişisel veri değil)."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    async def delete_voice(self, voice_id: str) -> None:
+        log.warning(
+            "voice provider %s removed; delete clone %s in its dashboard", self.name, voice_id
+        )
+
+
+_REMOVED_VOICE_PROVIDERS = frozenset({"elevenlabs"})
+
+
 def _voice_provider(ctx: WorkerContext, name: str | None = None) -> VoiceEnrollmentProvider:
     configured = ctx.registry.voice_enrollment()
     if name is None or name == configured.name:
         return configured
+    if name in _REMOVED_VOICE_PROVIDERS:
+        return cast(VoiceEnrollmentProvider, _RemovedVoiceProvider(name))
     # Klon başka bir sağlayıcıda oluşturulmuşsa (config sonradan değiştiyse) onunla sil.
     return cast(VoiceEnrollmentProvider, create_adapter("voice_enrollment", name))
 

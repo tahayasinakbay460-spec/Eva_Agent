@@ -104,13 +104,40 @@ class MockVoiceEngine:
         return None
 
 
-def load_engine(name: str) -> VoiceEngine:
+def _load_voxcpm() -> VoiceEngine:
+    from eva_face.voice_engine import VoxCPMEngine
+
+    return VoxCPMEngine()
+
+
+def _load_voxcpm_nano() -> VoiceEngine:
+    from eva_face.voice_nano import NanoVoxCPMEngine
+
+    return NanoVoxCPMEngine()
+
+
+def load_engine(
+    name: str,
+    *,
+    nano: Callable[[], VoiceEngine] = _load_voxcpm_nano,
+    standard: Callable[[], VoiceEngine] = _load_voxcpm,
+) -> VoiceEngine:
+    """``voxcpm2`` için çalıştırıcı ``VOXCPM_BACKEND`` ile seçilir: ``nano`` (Nano-vLLM, hızlı)
+    ya da ``torch`` (VoxCPM'in kendi paketi). Nano açılamazsa (paket yok, bellek yetmedi...)
+    sunucu sessiz kalmasın diye kendi paketine düşülür ve loga yazılır."""
     if name == "mock":
         return MockVoiceEngine()
     if name == "voxcpm2":
-        from eva_face.voice_engine import VoxCPMEngine
-
-        return VoxCPMEngine()
+        if os.environ.get("VOXCPM_BACKEND", "torch") == "nano":
+            try:
+                return nano()
+            except Exception as exc:
+                log.warning(
+                    "nano voice engine failed, using standard: %s: %s",
+                    type(exc).__name__,
+                    str(exc)[:300],
+                )
+        return standard()
     raise ValueError(f"unknown voice engine {name!r}")
 
 

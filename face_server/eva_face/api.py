@@ -96,6 +96,23 @@ def _host_allowed(url: str, allowed: tuple[str, ...]) -> bool:
     return any(host == a or (a.startswith(".") and host.endswith(a)) for a in allowed)
 
 
+def _keep_logs() -> None:
+    """Yüz modelleri yüklenirken kendi log ayarlarını kuruyor; bu, bizim loglarımızı kapatıp
+    seviyesini yükseltebiliyor ("tts first audio" ölçümü görünmüyordu, 2026-12-04). Yüklemeden
+    sonra eva_face loglarını yeniden açar."""
+    root = logging.getLogger("eva_face")
+    root.disabled = False
+    root.setLevel(logging.INFO)
+    for name, item in logging.Logger.manager.loggerDict.items():
+        if name.startswith("eva_face.") and isinstance(item, logging.Logger):
+            item.disabled = False
+            item.setLevel(logging.NOTSET)
+    if not logging.getLogger().handlers and not root.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+        root.addHandler(handler)
+
+
 def create_app(
     settings: Settings | None = None,
     model: FaceModel | None = None,
@@ -110,6 +127,7 @@ def create_app(
         face_model: FaceModel = (
             model if model is not None else await asyncio.to_thread(load_model, cfg.generator)
         )
+        _keep_logs()
         app.state.sessions = SessionManager(cfg, face_model, connect)
         app.state.model_name = face_model.name
         app.state.gpus = getattr(face_model, "gpus", 1)

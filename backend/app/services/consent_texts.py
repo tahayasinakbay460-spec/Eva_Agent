@@ -1,5 +1,6 @@
 """Rıza metinleri (§11.3). Sürümlüdür: rıza kaydı hangi sürümün onaylandığını ve metnin
 özetini saklar. Metin değişirse ``VERSION`` artırılır; eski kayıtlar eski sürümle kalır.
+2026-12-04: ses klonu artık kendi ses sunucumuzda (ElevenLabs kaldırıldı).
 
 Bunlar hukuki metinlerdir; lansmandan önce KVKK/AB alanında uzman bir avukat incelemeli (§12).
 """
@@ -10,7 +11,7 @@ from typing import Literal
 Kind = Literal["voice", "face"]
 Locale = Literal["tr", "en"]
 
-VERSION = "2026-10-16"
+VERSION = "2026-12-04"
 
 PURPOSE: dict[Kind, str] = {"voice": "voice_clone", "face": "face_avatar"}
 
@@ -18,8 +19,8 @@ _SUMMARY: dict[Locale, dict[Kind, str]] = {
     "tr": {
         "voice": (
             "Ses kaydın, EVA'da senin sesine benzeyen yapay bir ses (ses klonu) oluşturmak için "
-            "kullanılacak. Kayıtların bizde şifreli saklanır; klon, ses sağlayıcımızda (şu an "
-            "ElevenLabs) oluşturulur ve sağlayıcıda yalnızca bir kimlik numarası olarak tutulur. "
+            "kullanılacak. Kayıtların bizde şifreli saklanır; klon, kendi ses sunucumuzda "
+            "oluşturulur ve orada yalnızca bir kimlik numarasıyla tutulur. "
             "Klonla üretilen ses indirilemez ve uygulama dışına paylaşılamaz. Kaydın bir kişi "
             "tarafından incelenir; onaylanmadan klon oluşturulmaz. Bu izni istediğin an geri "
             "alabilirsin: kullanım anında durur, klon sağlayıcıdan silinir ve kayıtların imha "
@@ -38,8 +39,8 @@ _SUMMARY: dict[Locale, dict[Kind, str]] = {
     "en": {
         "voice": (
             "Your recordings will be used to create an artificial voice that sounds like you "
-            "(a voice clone) inside EVA. We store them encrypted; the clone is created at our "
-            "voice provider (currently ElevenLabs), which only keeps it under an ID. Audio made "
+            "(a voice clone) inside EVA. We store them encrypted; the clone is created on our own "
+            "voice server, which only keeps it under an ID. Audio made "
             "with the clone cannot be downloaded or shared outside the app. A person reviews your "
             "recording; nothing is cloned before approval. You can withdraw this consent at any "
             "time: use stops immediately, the clone is deleted at the provider and your recordings "

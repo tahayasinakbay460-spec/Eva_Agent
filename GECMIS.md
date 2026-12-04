@@ -4,6 +4,32 @@ Ne yaptık, nerede kaldık, nasıl çalıştırılır. Her oturum sonunda günce
 
 ---
 
+## 4 Aralık 2026 (akşam) — Hızlı ses motoru (Nano-vLLM), ElevenLabs silindi, karakter resimleri
+
+**Ne yapıldı (hepsi bilgisayarda; commit/push yok, GPU açılmadı):**
+- **Nano-vLLM ses motoru** (`face_server/eva_face/voice_nano.py`): aynı VoxCPM2 modeli, ~2 kat hızlı
+  çalıştırıcı. Aynı anda gelen cümleleri birlikte işler (iki görüşme birbirini sıraya sokmaz).
+  Klon sesin referans kaydı bir kez işlenip saklanır. `VOXCPM_BACKEND=nano` (run.sh'de varsayılan).
+  GPU ilk açıldığında ağ diskine bir kez kurulur (`setup.sh nano`). Kurulamaz ya da açılamazsa
+  sunucu **kendiliğinden eski motorla** açılır. Eski motor, model ve derleme önbelleği silinmedi.
+- Ses ölçüm logu ("tts first audio") yüz modeli yüklenince kayboluyordu; düzeltildi.
+- **ElevenLabs tamamen kaldırıldı:** adaptör, testleri, `bench_voice.py`, anahtar satırları. Hazır
+  sesler (Sarah, Brian, George...) artık kendi modelimizle tariften üretiliyor. Rıza metninde
+  "şu an ElevenLabs" yazıyordu; "kendi ses sunucumuz" oldu, metin sürümü `2026-12-04`.
+- **Karakter resimleri:** hazır karakterlerin hiç görseli yoktu. Fatih (Bellini), Kanuni (Tiziano
+  çevresi) ve Selahaddin (Altissimo) için kamu malı tablolar eklendi (`config/media/`, kaynaklar
+  `KAYNAKLAR.md`). Keşfet'te resim yüklenirken artık baş harf değil, yükleniyor efekti çıkıyor;
+  resimler bir kez inip hafızada tutuluyor.
+
+**Bekleyenler (senin onayınla):**
+1. Commit + GitHub'a push.
+2. VPS'te imaj derleme (VPS'e bağlanma izni otomatik güvenlik kontrolünde reddedildi).
+3. VPS'te: `providers.local.yaml`'dan `tts.backup` (ElevenLabs) satırı silinmeli, yoksa yeni
+   backend açılmaz. Karakter resimleri git ile gider.
+4. ElevenLabs panelinde eski klon sesler varsa elle silinmeli (artık koddan silinemiyor).
+
+---
+
 ## 25 Kasım 2026 (17. oturum) — "EVA geliyor" 20 saniye: ölçüm, temizlik, hızlandırma
 
 **Şikâyet (sahibin):** görüşmede "EVA geliyor…" 20 sn sürüyor. Tahmin değil ölçüm yapıldı:

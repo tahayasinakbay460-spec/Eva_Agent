@@ -27,7 +27,7 @@ personas:
 voices:
   eva: { name: EVA, mock: eva-mock }
   sarah: { name: Sarah, mock: sarah-mock }
-  hidden: { name: Hidden, elevenlabs: "x" }
+  hidden: { name: Hidden, other_voice: "x" }
 avatars:
   eva: { name: EVA, mock: eva-mock }
   ada: { name: Ada, mock: "file:media/ada.png" }
@@ -243,7 +243,7 @@ async def test_backup_voice_follows_the_choice_and_falls_back(
             "sarah-mock"
         )
         assert (
-            await turns.backup_voice_id(db, call_id, media_config=config, provider="elevenlabs")
+            await turns.backup_voice_id(db, call_id, media_config=config, provider="other_voice")
             is None
         )
 

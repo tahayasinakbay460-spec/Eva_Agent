@@ -28,8 +28,15 @@ docker login && docker push <dockerhub-kullanıcı>/eva-face:latest
    - Idle timeout: 300 sn · FlashBoot: açık.
    - Ortam: `FACE_SERVER_API_KEY` (backend ile aynı), `FACE_GENERATOR=avtr1` (ya da `ditto`),
      `HF_TOKEN` (AVTR-1 indirmesi), `FACE_ALLOWED_LIVEKIT_HOSTS=.livekit.cloud`, `PORT=8100`, `PORT_HEALTH=8100`.
-     `FACE_SESSIONS_PER_GPU=2`, `VOXCPM_STYLE` (konuşma temposu tarifi, varsayılan
-     "slightly slower, calm and natural pace"; boş = kapalı; imajı yeniden derlemeden değişir).
+     `FACE_SESSIONS_PER_GPU=2`, `FACE_VOICE_SPEED` (konuşma temposu, varsayılan 0.92),
+     `VOXCPM_STYLE` (varsayılan boş). İmajı yeniden derlemeden değişir.
+   - Ses motoru `VOXCPM_BACKEND`: `nano` (varsayılan; Nano-vLLM, ~2 kat hızlı, aynı model) ya da
+     `torch` (VoxCPM'in kendi paketi). Nano ilk açılışta ağ diskine bir kez kurulur (~1-3 dk,
+     `setup.sh nano`; işaret `.eva_ready_nano`). Kurulum ya da açılış başarısız olursa sunucu
+     kendiliğinden `torch` motoruyla açılır (log: "nano voice engine failed"); kurulum hatasında
+     `.eva_nano_failed` yazılır, yeniden denemek için silinir. Eski motor, model ve derleme
+     önbelleği silinmez. Bellek: `VOXCPM_NANO_GPU_UTIL` (0.75; GPU'nun yüz dahil bu oranına
+     kadar), `VOXCPM_NANO_MAX_SEQS` (4). Yüz bellek yetmezliği verirse oran düşürülür.
 3. Backend (`server.env`): `RUNPOD_API_KEY` = yalnızca bu endpoint'e yetkili kısıtlı anahtar.
    `config/providers.local.yaml`:
    ```yaml
