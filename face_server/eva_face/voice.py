@@ -8,10 +8,14 @@
   ``voice_id`` ``design:<tarif>`` ise klon yerine tariften ses üretilir (ör. EVA'nın stok sesi:
   ``design:genç, sıcak bir kadın sesi``).
 
-Konuşma temposu: VoxCPM2'de sayısal hız ayarı yok; README'ye göre ("Controllable Voice
-Cloning") metnin başına parantez içinde tarif yazılır, klon sesle de çalışır. ``VOXCPM_STYLE``
-(varsayılan: biraz yavaş, sakin) her cümlenin başına eklenir; boş verilirse kapanır. RunPod
-endpoint ortamından değiştirilebilir, imaj yeniden derlenmez.
+Konuşma temposu: VoxCPM2'de sayısal hız ayarı yok; metne yazılan tempo tarifi ("biraz yavaş")
+güvenilir çalışmadı (2026-12-02). Üretilen ses ``FACE_VOICE_SPEED`` oranında perdesi bozulmadan
+yavaşlatılır (``eva_face.tempo``, varsayılan 0,92 = %8 yavaş; 1 kapatır). ``VOXCPM_STYLE`` hâlâ
+verilebilir (her cümlenin başına parantezle eklenir), varsayılanı boş. İkisi de RunPod endpoint
+ortamından değiştirilir, imaj yeniden derlenmez.
+
+Gecikme ölçümü: her cümle için ilk sesin süresi ve toplam üretim hızı loglanır (``tts first
+audio``); metin loglanmaz.
 
 Kayıtlar biyometrik veridir: loglanmaz, yalnızca bu klasörde durur, silinince gider. Bağlantı
 koparsa (söz kesme) üretim bir sonraki parçada durur.
@@ -27,6 +31,7 @@ import re
 import secrets
 import subprocess
 import threading
+import time
 import wave
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
@@ -37,6 +42,8 @@ from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFil
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from eva_face.tempo import TimeStretch
+
 log = logging.getLogger("eva_face.voice")
 
 VOICE_ID = re.compile(r"^v_[A-Za-z0-9_-]{16,64}$")
@@ -45,7 +52,8 @@ REFERENCE_RATE = 16_000
 MAX_SAMPLE_BYTES = 10 * 1024 * 1024
 MAX_REFERENCE_S = 30  # model 5-30 sn öneriyor; fazlası kesilir
 MIN_REFERENCE_S = 3
-DEFAULT_STYLE = "slightly slower, calm and natural pace"
+DEFAULT_STYLE = ""
+DEFAULT_SPEED = 0.92
 
 
 def _style_prefix(design: str, style: str) -> str:
@@ -63,6 +71,10 @@ class VoiceEngine(Protocol):
     ) -> Iterator[np.ndarray]: ...
 
     def resample(self, audio: np.ndarray, rate: int) -> np.ndarray: ...
+
+    def forget(self, reference_path: str) -> None:
+        """Silinen sesin bellekteki işlenmiş hâlini bırakır."""
+        ...
 
 
 class MockVoiceEngine:
@@ -87,6 +99,9 @@ class MockVoiceEngine:
         n = int(len(audio) * rate / self.sample_rate)
         out: np.ndarray = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio)
         return out.astype(np.float32)
+
+    def forget(self, reference_path: str) -> None:
+        return None
 
 
 def load_engine(name: str) -> VoiceEngine:
@@ -169,10 +184,13 @@ class VoiceStore:
             fh.write(wav)
         return voice_id
 
-    def delete(self, voice_id: str) -> None:
+    def delete(self, voice_id: str) -> str | None:
+        """Kaydı siler; silinen dosyanın yolunu döner (motor önbelleği için)."""
         p = self.path(voice_id)
-        if p is not None:
-            p.unlink(missing_ok=True)
+        if p is None:
+            return None
+        p.unlink(missing_ok=True)
+        return str(p)
 
 
 class TTSBody(BaseModel):
@@ -196,6 +214,7 @@ def voice_router(
     """``engine``: açılışta (lifespan) yüklenen motoru veren işlev."""
     router = APIRouter(dependencies=[Depends(require_key)])
     style = os.environ.get("VOXCPM_STYLE", DEFAULT_STYLE)
+    speed = float(os.environ.get("FACE_VOICE_SPEED", str(DEFAULT_SPEED)))
 
     @router.post("/voices", status_code=201)
     async def add_voice(sample: Annotated[UploadFile, File()]) -> VoiceCreated:
@@ -207,7 +226,9 @@ def voice_router(
 
     @router.delete("/voices/{voice_id}", status_code=204)
     async def delete_voice(voice_id: str) -> Response:
-        await asyncio.to_thread(store.delete, voice_id)
+        removed = await asyncio.to_thread(store.delete, voice_id)
+        if removed is not None:
+            await asyncio.to_thread(engine().forget, removed)
         return Response(status_code=204)
 
     @router.post("/tts")
@@ -226,7 +247,7 @@ def voice_router(
             raise HTTPException(422, "empty_text")
         text = _style_prefix(design, style) + text
         return StreamingResponse(
-            _stream_pcm(engine(), text, reference, body.sample_rate),
+            _stream_pcm(engine(), text, reference, body.sample_rate, speed),
             media_type="application/octet-stream",
             headers={"X-Sample-Rate": str(body.sample_rate)},
         )
@@ -235,25 +256,48 @@ def voice_router(
 
 
 async def _stream_pcm(
-    engine: VoiceEngine, text: str, reference: str | None, rate: int
+    engine: VoiceEngine, text: str, reference: str | None, rate: int, speed: float = 1.0
 ) -> AsyncIterator[bytes]:
     """Model ayrı iş parçacığında üretir; parçalar geldikçe gönderilir. İstemci giderse
     (söz kesme) iş parçacığı bir sonraki parçada durur."""
     loop = asyncio.get_running_loop()
     out: asyncio.Queue[bytes | BaseException | None] = asyncio.Queue()
     stop = threading.Event()
+    tempo = TimeStretch(rate, speed)
 
     def produce() -> None:
+        start = time.perf_counter()
+        first_ms: float | None = None
+        produced = 0  # model çıktısı, örnek (``rate`` hızında)
         try:
             for chunk in engine.stream(text, reference, stop.is_set):
                 if stop.is_set():
                     break
-                data = _pcm16(engine.resample(chunk, rate))
-                loop.call_soon_threadsafe(out.put_nowait, data)
+                audio = engine.resample(chunk, rate)
+                produced += len(audio)
+                audio = tempo.push(audio)
+                if not len(audio):
+                    continue
+                if first_ms is None:
+                    first_ms = (time.perf_counter() - start) * 1000
+                loop.call_soon_threadsafe(out.put_nowait, _pcm16(audio))
+            if not stop.is_set():
+                tail = tempo.flush()
+                if len(tail):
+                    loop.call_soon_threadsafe(out.put_nowait, _pcm16(tail))
         except Exception as exc:  # model hatası: istemciye bağlantı kesilerek bildirilir
             log.warning("tts generation failed: %s", type(exc).__name__)
             loop.call_soon_threadsafe(out.put_nowait, exc)
             return
+        took = time.perf_counter() - start
+        # RTF < 1: gerçek zamandan hızlı. Metin değil yalnızca süreler (§2 kural 6).
+        log.info(
+            "tts first audio %.0f ms, audio %.1f s, rtf %.2f, chars %d",
+            first_ms or -1,
+            produced / rate,
+            took / max(produced / rate, 1e-6),
+            len(text),
+        )
         loop.call_soon_threadsafe(out.put_nowait, None)
 
     worker = loop.run_in_executor(None, produce)

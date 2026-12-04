@@ -39,8 +39,9 @@ def _passthrough(data: bytes) -> bytes:
 
 @pytest.fixture(autouse=True)
 def _no_style(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Tempo tarifi metni uzatır; uzunluk ölçen testler sade metinle çalışsın.
+    # Tempo tarifi metni, yavaşlatma sesi uzatır; uzunluk ölçen testler sade çalışsın.
     monkeypatch.setenv("VOXCPM_STYLE", "")
+    monkeypatch.setenv("FACE_VOICE_SPEED", "1")
 
 
 @pytest.fixture
@@ -146,3 +147,53 @@ async def test_pace_style_is_prepended(monkeypatch: pytest.MonkeyPatch, store: V
             r = await c.post("/tts", headers=AUTH, json=body)
     # "(x, slow)Merhaba" = 16 harf, harf başına 20 ms, 16 kHz, 2 bayt/örnek.
     assert len(r.content) == 16 * int(16000 * 0.02) * 2
+
+
+class _RecordingEngine(MockVoiceEngine):
+    def __init__(self) -> None:
+        self.forgotten: list[str] = []
+
+    def forget(self, reference_path: str) -> None:
+        self.forgotten.append(reference_path)
+
+
+async def _app_client(
+    store: VoiceStore, engine: MockVoiceEngine
+) -> AsyncIterator[httpx.AsyncClient]:
+    app = create_app(
+        Settings(api_key=KEY),
+        MockFaceModel(),
+        FakeConnector(),
+        voice_engine=engine,
+        voice_store=store,
+    )
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://face") as c:
+            yield c
+
+
+async def test_slower_speed_makes_longer_audio(
+    monkeypatch: pytest.MonkeyPatch, store: VoiceStore
+) -> None:
+    body = {"text": "Merhaba dostum", "voice_id": "design:x"}
+    lengths = []
+    for speed in ("1", "0.8"):
+        monkeypatch.setenv("FACE_VOICE_SPEED", speed)
+        async for c in _app_client(store, MockVoiceEngine()):
+            r = await c.post("/tts", headers=AUTH, json=body)
+            assert r.status_code == 200
+            lengths.append(len(r.content))
+    assert lengths[1] == pytest.approx(lengths[0] / 0.8, abs=4)
+
+
+async def test_deleting_a_voice_drops_the_engine_cache(store: VoiceStore) -> None:
+    engine = _RecordingEngine()
+    async for c in _app_client(store, engine):
+        r = await c.post(
+            "/voices", headers=AUTH, files={"sample": ("s.wav", _wav(4.0), "audio/wav")}
+        )
+        voice_id = r.json()["voice_id"]
+        path = str(store.path(voice_id))
+        assert (await c.delete(f"/voices/{voice_id}", headers=AUTH)).status_code == 204
+    assert engine.forgotten == [path]
