@@ -18,6 +18,7 @@ import hmac
 import io
 import json
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -128,6 +129,8 @@ def create_app(
             model if model is not None else await asyncio.to_thread(load_model, cfg.generator)
         )
         _keep_logs()
+        # Hangi kodun çalıştığı (imajdaki mi, diskteki eski kopya mı) logdan görülsün.
+        log.info("eva_face code: %s", os.path.dirname(__file__))
         app.state.sessions = SessionManager(cfg, face_model, connect)
         app.state.model_name = face_model.name
         app.state.gpus = getattr(face_model, "gpus", 1)

@@ -23,9 +23,11 @@ personas:
   # nasreddin-hoca:         { voice: george, avatar: nasreddin-hoca }
   # keloglan:               { voice: liam,   avatar: keloglan }
   # sherlock-holmes:        { voice: daniel, avatar: sherlock-holmes }
-  fatih-sultan-mehmet:    { voice: brian,  avatar: fatih-sultan-mehmet }
-  kanuni-sultan-suleyman: { voice: george, avatar: kanuni-sultan-suleyman }
-  selahaddin-eyyubi:      { voice: will,   avatar: selahaddin-eyyubi }
+  fatih-sultan-mehmet:    { voice: fatih,      avatar: fatih-sultan-mehmet }
+  kanuni-sultan-suleyman: { voice: kanuni,     avatar: kanuni-sultan-suleyman }
+  selahaddin-eyyubi:      { voice: selahaddin, avatar: selahaddin-eyyubi }
+  yavuz-sultan-selim:     { voice: yavuz,      avatar: yavuz-sultan-selim }
+  osman-gazi:             { voice: osman-gazi, avatar: osman-gazi }
 
 voices:
   eva:
@@ -45,6 +47,12 @@ voices:
   will:    { name: Will,    mock: will-mock,    eva_voice: "design:A young man, relaxed, friendly and casual voice" }
   daniel:  { name: Daniel,  mock: daniel-mock,  eva_voice: "design:A man in his forties, refined, articulate and composed voice" }
 
+  # Padişahların sesleri (2026-12-05, tariften; örnekleri sahip dinleyip seçecek)
+  fatih: { name: Fatih, mock: fatih-mock, eva_voice: "design:A man in his forties, commanding, sharp and intelligent voice, confident and determined, measured pace" }
+  kanuni: { name: Kanuni, mock: kanuni-mock, eva_voice: "design:A mature man in his fifties, majestic, calm and wise voice, deep and dignified, slow measured pace" }
+  yavuz: { name: Yavuz, mock: yavuz-mock, eva_voice: "design:A stern man in his forties, hard, intense and powerful voice, short and decisive" }
+  selahaddin: { name: Selahaddin, mock: selahaddin-mock, eva_voice: "design:A middle-aged man, noble, gentle and dignified voice, warm and compassionate, calm pace" }
+  osman-gazi: { name: Osman Gazi, mock: osman-gazi-mock, eva_voice: "design:An elderly man, rough, warm and wise voice of a frontier leader, slow storyteller pace" }
 avatars:
   # "voice" = bu yüzle birlikte seçilen ses. Sesi olan yüz bir EVA karakteridir: ana sayfadaki
   # "EVA'yı değiştir" listesinde çıkar (yüz + ses birlikte değişir). Bekleme videosu isteğe
@@ -61,6 +69,8 @@ avatars:
   fatih-sultan-mehmet: { name: Fatih Sultan Mehmet, eva_face: "file:media/fatih-sultan-mehmet.jpg", mock: "file:media/fatih-sultan-mehmet.jpg" }
   kanuni-sultan-suleyman: { name: Kanuni Sultan Süleyman, eva_face: "file:media/kanuni-sultan-suleyman.jpg", mock: "file:media/kanuni-sultan-suleyman.jpg" }
   selahaddin-eyyubi: { name: Selahaddin Eyyubi, eva_face: "file:media/selahaddin-eyyubi.jpg", mock: "file:media/selahaddin-eyyubi.jpg" }
+  yavuz-sultan-selim: { name: Yavuz Sultan Selim, eva_face: "file:media/yavuz-sultan-selim.jpg", mock: "file:media/yavuz-sultan-selim.jpg" }
+  osman-gazi: { name: Osman Gazi, eva_face: "file:media/osman-gazi.jpg", mock: "file:media/osman-gazi.jpg" }
   # Yeni bir yüz eklemek için (ör. config/media/deniz.png koyup):
   # deniz:
   #   name: Deniz

@@ -9,6 +9,11 @@ W="${EVA_WORK:-/workspace}"
 : "${FACE_SERVER_API_KEY:?FACE_SERVER_API_KEY gerekli (backend ile aynı değer)}"
 
 export FACE_GENERATOR="$MODEL"
+# Kod imajdaki /opt/eva'dan (EVA_REPO) çalışsın. Ağ diskindeki ortamlara eva_face, kurulum
+# sırasında "pip install -e" ile diskteki eski bir kopyadan ($W/EVA) bağlanmıştı; PYTHONPATH
+# o bağlantının önüne geçer. (2026-12-05: worker'lar bu yüzden eski kodla açılıyordu: Nano
+# hiç denenmiyor, ses temposu ve gecikme logu çalışmıyordu.)
+export PYTHONPATH="${EVA_REPO:-$W/EVA}/face_server${PYTHONPATH:+:$PYTHONPATH}"
 export FACE_VOICE="${FACE_VOICE:-voxcpm2}"
 export FACE_VOICE_DIR="$W/eva_voices"
 # Sunucu yalnızca kendi LiveKit Cloud adresimize bağlanabilsin.

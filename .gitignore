@@ -55,6 +55,8 @@ config/media/*
 !config/media/fatih-sultan-mehmet.jpg
 !config/media/kanuni-sultan-suleyman.jpg
 !config/media/selahaddin-eyyubi.jpg
+!config/media/yavuz-sultan-selim.jpg
+!config/media/osman-gazi.jpg
 
 # Sunucu yedekleri (deploy/backup.sh)
 deploy/backups/
