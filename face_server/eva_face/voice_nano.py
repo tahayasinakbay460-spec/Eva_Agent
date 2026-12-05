@@ -34,6 +34,8 @@ import logging
 import os
 import queue
 import threading
+import time
+import wave
 from collections import OrderedDict
 from collections.abc import AsyncGenerator, Callable, Coroutine, Iterator
 from pathlib import Path
@@ -48,7 +50,22 @@ T = TypeVar("T")
 PROMPT_CACHE_SIZE = 16
 STARTUP_TIMEOUT_S = 1800.0  # ilk açılışta CUDA graph yakalama ve indirme uzun sürebilir
 CHUNK_TIMEOUT_S = 30.0  # bir ses parçası bu kadar gecikirse üretim hata sayılır
+ENCODE_TIMEOUT_S = 180.0  # klon örneğini ilk işleyişte motor derlenir (ölçüm: ~40 sn)
 _END = object()
+
+
+def _wav_bytes(audio: np.ndarray, rate: int) -> bytes:
+    """float32 sesi 16 bit mono WAV'a çevirir (ısınmada örnek kayıt olarak)."""
+    import io
+
+    pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2").tobytes()
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(pcm)
+    return buf.getvalue()
 
 
 class NanoPool(Protocol):
@@ -86,7 +103,9 @@ def _default_pool() -> NanoPool:
 class NanoVoxCPMEngine:
     name = "voxcpm2-nano"
 
-    def __init__(self, make_pool: Callable[[], NanoPool] = _default_pool) -> None:
+    def __init__(
+        self, make_pool: Callable[[], NanoPool] = _default_pool, *, warm_up: bool | None = None
+    ) -> None:
         # Havuz async; sunucumuzun ses yolu ise iş parçacığında senkron üretici bekliyor.
         # Havuz kendi olay döngüsünde (ayrı iş parçacığı) yaşar, köprü kuyrukla kurulur.
         self._loop = asyncio.new_event_loop()
@@ -112,6 +131,25 @@ class NanoVoxCPMEngine:
         self.sample_rate = int(info["sample_rate"])
         atexit.register(self.close)
         self._resampler: Callable[[np.ndarray, int, int], np.ndarray] | None = None
+        if warm_up is None:
+            warm_up = os.environ.get("VOXCPM_NANO_WARMUP", "1") == "1"
+        if warm_up:
+            self._warm_up()
+
+    def _warm_up(self) -> None:
+        """Açılışta bir kez tarif sesi ve klon sesi üretir. Motor ilk kullanımda kendini
+        derliyor: ölçümde (4090, 2026-12-05) ilk klon cümlesi 40 sn sürdü, sonrakiler 0,03 sn'de
+        başladı. Bu bekleme görüşmede değil açılışta olsun diye. Üretilen ses klonun örnek kaydı
+        olarak kullanılır (gerçek kişi sesi gerekmez)."""
+        started = time.monotonic()
+        chunks = list(self.stream("Merhaba, nasılsın? Bugün hava çok güzel.", None, lambda: False))
+        audio = np.concatenate(chunks) if chunks else np.zeros(self.sample_rate, np.float32)
+        latents = self._call(
+            self._pool.encode_latents(_wav_bytes(audio, self.sample_rate), "wav"), ENCODE_TIMEOUT_S
+        )
+        for _ in self._generate("Peki sen ne yaptın bugün?", latents, lambda: False):
+            pass
+        log.info("nano voice warm-up done in %.0f s", time.monotonic() - started)
 
     def _call(self, coro: Coroutine[Any, Any, T], timeout: float) -> T:
         return asyncio.run_coroutine_threadsafe(coro, self._loop).result(timeout)
@@ -135,7 +173,7 @@ class NanoVoxCPMEngine:
                 self._latents.move_to_end(reference_path)
                 return cached
         wav = Path(reference_path).read_bytes()
-        latents = self._call(self._pool.encode_latents(wav, "wav"), 60)
+        latents = self._call(self._pool.encode_latents(wav, "wav"), ENCODE_TIMEOUT_S)
         with self._cache_lock:
             self._latents[reference_path] = latents
             while len(self._latents) > PROMPT_CACHE_SIZE:
@@ -161,6 +199,11 @@ class NanoVoxCPMEngine:
         self, text: str, reference_path: str | None, cancelled: Callable[[], bool]
     ) -> Iterator[np.ndarray]:
         ref = self._reference(reference_path) if reference_path is not None else None
+        return self._generate(text, ref, cancelled)
+
+    def _generate(
+        self, text: str, ref: bytes | None, cancelled: Callable[[], bool]
+    ) -> Iterator[np.ndarray]:
         out: queue.Queue[Any] = queue.Queue()
 
         async def run() -> None:

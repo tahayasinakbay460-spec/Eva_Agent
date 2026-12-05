@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, type ComponentType, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { AppShell } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
-import { EvaFace } from "@/components/EvaPortrait";
+import { CharacterFace } from "@/components/characters/CharacterFace";
+import { EvaLive } from "@/components/EvaPortrait";
 import { MediaPicker } from "@/components/MediaPicker";
 import { SessionFallback } from "@/components/SessionFallback";
 import {
@@ -14,13 +14,22 @@ import {
   HeartIcon,
   HistoryIcon,
   MicIcon,
-  SendIcon,
+  ChatIcon,
   SparkIcon,
+  SwapIcon,
+  VideoIcon,
 } from "@/components/icons";
 import { Sheet } from "@/components/ui";
 import { useSession } from "@/hooks/useSession";
 import { messages } from "@/i18n";
-import type { User } from "@/lib/api/client";
+import {
+  avatarImageUrl,
+  listCharacters,
+  mediaOptions,
+  setMediaPreference,
+  type Character,
+  type User,
+} from "@/lib/api/client";
 
 const t = messages();
 const th = t.evaHome;
@@ -42,7 +51,7 @@ export default function HomePage() {
   );
 }
 
-type Sheet = "menu" | "looks" | null;
+type Sheet = "menu" | "pick" | "looks" | null;
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -52,83 +61,164 @@ function greeting(): string {
   return t.home.greetings.night;
 }
 
+type MediaState = Awaited<ReturnType<typeof mediaOptions>>;
+
+/**
+ * Ana sayfa = EVA'nın kendisi. Üst yarıda çerçevesiz, hareket eden EVA (EvaLive); altında
+ * selamlama, görüntülü / sesli / yazılı konuşma ve "Seninle konuşmak isteyenler" (karakterler).
+ * "EVA'yı değiştir" EVA karakterlerini listeler: her biri bir yüz + ona eşli ses (media.yaml).
+ */
 function Home({ user }: { user: User }) {
-  const router = useRouter();
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [draft, setDraft] = useState("");
-  // Yüz/ses seçimi değişince EVA'nın yüzü yeniden yüklensin.
-  const [looksVersion, setLooksVersion] = useState(0);
+  const [media, setMedia] = useState<MediaState | null>(null);
+  const [image, setImage] = useState<{ key: string; url: string } | null>(null);
+  const [characters, setCharacters] = useState<Character[]>([]);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [pickError, setPickError] = useState(false);
   const firstName = user.display_name.split(" ")[0];
 
-  // Yazılan mesaj sohbet ekranına taşınır ve orada gönderilir (?yaz=...).
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    const clean = draft.trim();
-    if (clean) router.push(`/chat?yaz=${encodeURIComponent(clean)}`);
+  const reloadMedia = useCallback(() => {
+    mediaOptions()
+      .then(setMedia)
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    reloadMedia();
+    listCharacters("public")
+      .then((list) => setCharacters(list.slice(0, 10)))
+      .catch(() => undefined);
+  }, [reloadMedia]);
+
+  const avatarKey = media?.selected.avatar ?? "";
+  const current = media?.avatars.find((a) => a.key === avatarKey) ?? null;
+  const hasImage = current?.has_image ?? false;
+
+  // Seçili yüzün fotoğrafı (video yoksa ya da yüklenirken görünür).
+  useEffect(() => {
+    if (!hasImage) return;
+    let cancelled = false;
+    let made: string | null = null;
+    avatarImageUrl(avatarKey)
+      .then((url) => {
+        made = url;
+        if (cancelled) URL.revokeObjectURL(url);
+        else setImage({ key: avatarKey, url });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [avatarKey, hasImage]);
+
+  const imageUrl = hasImage && image?.key === avatarKey ? image.url : null;
+
+  // EVA karakterleri: eşli sesi olan yüzler.
+  const evas = (media?.avatars ?? []).filter((a) => a.voice);
+  const evaName = current?.voice ? current.name : "EVA";
+
+  async function pick(avatar: string, voice: string) {
+    setSaving(avatar);
+    setPickError(false);
+    try {
+      setMedia(await setMediaPreference({ voice, avatar }));
+      setSheet(null);
+    } catch {
+      setPickError(true);
+    } finally {
+      setSaving(null);
+    }
   }
 
   return (
-    <main className="relative flex flex-1 flex-col px-4 pb-4 pt-3 lg:px-8 lg:pt-8">
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{ background: "var(--hero-glow)" }}
-      />
-      <header className="relative flex items-center justify-between">
-        <span className="wordmark text-2xl leading-none lg:invisible">EVA</span>
-        <button
-          type="button"
-          onClick={() => setSheet("menu")}
-          aria-label={th.menu}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface text-muted hover:text-text"
-        >
-          <DotsIcon size={20} />
-        </button>
-      </header>
+    <main className="relative flex flex-1 flex-col">
+      <section className="relative h-[60svh] min-h-[400px] max-h-[640px] lg:rounded-b-[40px]">
+        <EvaLive avatarKey={avatarKey} imageUrl={imageUrl} />
 
-      <section className="relative flex flex-1 flex-col items-center justify-center text-center">
-        <EvaFace
-          refreshKey={looksVersion}
-          className="rise aspect-[3/4] w-[min(68vw,300px)] rounded-[36px] border border-border shadow-[var(--shadow)]"
-        />
-        <h1 className="rise mt-6 font-serif text-3xl font-semibold leading-tight lg:text-4xl">
-          <span className="text-glow">
+        <header className="relative flex items-center justify-between px-4 pt-3 lg:px-8 lg:pt-6">
+          <button
+            type="button"
+            onClick={() => setSheet("pick")}
+            className="glass-pill flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium"
+          >
+            <SwapIcon size={16} /> {th.change}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSheet("menu")}
+            aria-label={th.menu}
+            className="glass-pill flex h-10 w-10 items-center justify-center rounded-full"
+          >
+            <DotsIcon size={20} />
+          </button>
+        </header>
+
+        <div className="absolute inset-x-0 bottom-0 px-6 pb-2 lg:px-10">
+          <p className="text-sm text-muted">{evaName}</p>
+          <h1 className="mt-1 font-serif text-[32px] font-semibold leading-[1.1] lg:text-5xl">
             {greeting()}, {firstName}
-          </span>
-        </h1>
-        <p className="rise mt-2 text-[15px] text-muted" style={{ animationDelay: "80ms" }}>
-          {th.listening}
-        </p>
-
-        <Link
-          href="/gorusme"
-          className="rise btn-primary mt-6 flex items-center gap-2 rounded-full px-8 py-3.5 text-base font-semibold shadow-[var(--shadow)]"
-          style={{ animationDelay: "140ms" }}
-        >
-          <MicIcon size={20} /> {th.call}
-        </Link>
+          </h1>
+          <p className="mt-2 text-[15px] text-muted">{t.home.evaPrompt}</p>
+        </div>
       </section>
 
-      <form onSubmit={submit} className="relative mx-auto mt-6 w-full max-w-xl">
-        <div className="flex items-center gap-2 rounded-full border border-border bg-bg-1 p-1.5 pl-5 focus-within:border-accent">
-          <input
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={t.home.composerPlaceholder}
-            maxLength={4000}
-            aria-label={th.write}
-            className="min-w-0 flex-1 bg-transparent py-2.5 text-[15px] outline-none placeholder:text-muted"
-          />
-          <button
-            type="submit"
-            disabled={draft.trim().length === 0}
-            aria-label={t.chat.send}
-            className="btn-primary flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-opacity disabled:opacity-40"
-          >
-            <SendIcon size={18} />
-          </button>
-        </div>
-        <p className="mt-2 text-center text-[11px] text-muted/80">{t.app.aiBadge}</p>
-      </form>
+      <div className="flex gap-2.5 px-6 pt-5 lg:px-10">
+        <Link
+          href="/gorusme?mod=video"
+          className="btn-primary flex h-14 flex-1 items-center justify-center gap-2.5 rounded-[18px] text-[15px] font-semibold"
+        >
+          <VideoIcon size={20} /> {th.video}
+        </Link>
+        <Link
+          href="/gorusme"
+          aria-label={th.voiceCall}
+          className="flex h-14 w-14 items-center justify-center rounded-[18px] bg-surface-strong text-text"
+        >
+          <MicIcon size={20} />
+        </Link>
+        <Link
+          href="/chat"
+          aria-label={th.write}
+          className="flex h-14 w-14 items-center justify-center rounded-[18px] bg-surface-strong text-text"
+        >
+          <ChatIcon size={20} />
+        </Link>
+      </div>
+
+      {characters.length > 0 && (
+        <section className="pt-7" aria-labelledby="others-title">
+          <div className="flex items-baseline justify-between px-6 lg:px-10">
+            <h2 id="others-title" className="text-[15px] font-semibold">
+              {th.others}
+            </h2>
+            <Link href="/kesfet" className="text-sm text-accent">
+              {th.othersAll}
+            </Link>
+          </div>
+          <ul className="no-scrollbar flex gap-4 overflow-x-auto px-6 pb-4 pt-3 lg:px-10">
+            {characters.map((c) => (
+              <li key={c.id} className="shrink-0">
+                <Link
+                  href={`/chat?karakter=${encodeURIComponent(c.id)}`}
+                  className="flex w-[68px] flex-col items-center gap-2"
+                >
+                  <CharacterFace
+                    id={c.id}
+                    name={c.name}
+                    hasFace={c.has_face}
+                    catalogAvatar={c.catalog_avatar}
+                    className="h-[64px] w-[64px] rounded-full object-top"
+                  />
+                  <span className="w-full truncate text-center text-xs text-muted">
+                    {c.name.split(" ")[0]}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {sheet === "menu" && (
         <Sheet title={th.menu} onClose={() => setSheet(null)}>
@@ -150,18 +240,73 @@ function Home({ user }: { user: User }) {
         </Sheet>
       )}
 
+      {sheet === "pick" && (
+        <Sheet title={th.pickTitle} onClose={() => setSheet(null)}>
+          <p className="-mt-1 mb-4 text-sm text-muted">{th.pickBody}</p>
+          <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label={th.pickTitle}>
+            {evas.map((a) => {
+              const active = a.key === avatarKey;
+              return (
+                <button
+                  key={a.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={saving !== null}
+                  onClick={() => void pick(a.key, a.voice as string)}
+                  className={`flex flex-col items-center gap-2 rounded-[20px] p-2 pb-3 text-sm transition-colors ${active ? "bg-accent/15 text-text" : "bg-surface-strong text-muted hover:text-text"}`}
+                >
+                  <AvatarThumb avatarKey={a.key} hasImage={a.has_image} name={a.name} />
+                  <span className="font-medium">{saving === a.key ? th.pickSaving : a.name}</span>
+                </button>
+              );
+            })}
+          </div>
+          {pickError && <p className="mt-3 text-sm text-danger">{th.pickFailed}</p>}
+          <button
+            type="button"
+            onClick={() => setSheet("looks")}
+            className="mt-5 w-full rounded-full border border-border py-3 text-sm text-muted hover:text-text"
+          >
+            {th.pickMore}
+          </button>
+        </Sheet>
+      )}
+
       {sheet === "looks" && (
         <Sheet
           title={th.looks}
           onClose={() => {
             setSheet(null);
-            setLooksVersion((v) => v + 1);
+            reloadMedia();
           }}
         >
           <MediaPicker mode="video" />
         </Sheet>
       )}
     </main>
+  );
+}
+
+/** Seçim listesindeki küçük dikey yüz (fotoğraf yoksa adın baş harfi). */
+function AvatarThumb({
+  avatarKey,
+  hasImage,
+  name,
+}: {
+  avatarKey: string;
+  hasImage: boolean;
+  name: string;
+}) {
+  return (
+    <CharacterFace
+      id={`eva-${avatarKey}`}
+      name={name}
+      hasFace={false}
+      catalogAvatar={hasImage ? avatarKey : null}
+      variant="portrait"
+      className="aspect-[3/4] w-full rounded-[14px] text-3xl"
+    />
   );
 }
 

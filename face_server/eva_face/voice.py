@@ -30,8 +30,10 @@ import os
 import re
 import secrets
 import subprocess
+import sys
 import threading
 import time
+import traceback
 import wave
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
@@ -131,12 +133,12 @@ def load_engine(
         if os.environ.get("VOXCPM_BACKEND", "torch") == "nano":
             try:
                 return nano()
-            except Exception as exc:
-                log.warning(
-                    "nano voice engine failed, using standard: %s: %s",
-                    type(exc).__name__,
-                    str(exc)[:300],
-                )
+            except Exception:
+                # Yüz modeli yüklenirken log ayarları kapanabiliyor (2026-12-05: bu uyarı
+                # görünmedi); hata her durumda konsola da yazılır.
+                log.exception("nano voice engine failed, using standard")
+                traceback.print_exc()
+                sys.stderr.flush()
         return standard()
     raise ValueError(f"unknown voice engine {name!r}")
 

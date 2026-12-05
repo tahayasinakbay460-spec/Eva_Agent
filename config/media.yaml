@@ -46,8 +46,12 @@ voices:
   daniel:  { name: Daniel,  mock: daniel-mock,  eva_voice: "design:A man in his forties, refined, articulate and composed voice" }
 
 avatars:
+  # "voice" = bu yüzle birlikte seçilen ses. Sesi olan yüz bir EVA karakteridir: ana sayfadaki
+  # "EVA'yı değiştir" listesinde çıkar (yüz + ses birlikte değişir). Bekleme videosu isteğe
+  # bağlı: frontend/public/eva/<anahtar>.mp4 (sessiz, döngüye uygun kısa video).
   eva:
     name: EVA
+    voice: eva
     mock: eva-mock
   # Hazır karakterlerin yüzleri (config/media/ altında). Açık olanlar kamu malı tablolar
   # (Wikimedia Commons, PD-Art; kaynaklar config/media/KAYNAKLAR.md), 2x3 dikey kırpıldı:

@@ -51,7 +51,19 @@ class FakePool:
 
 
 def _engine(pool: FakePool) -> NanoVoxCPMEngine:
-    return NanoVoxCPMEngine(make_pool=lambda: pool)
+    return NanoVoxCPMEngine(make_pool=lambda: pool, warm_up=False)
+
+
+def test_warm_up_runs_design_and_clone_once() -> None:
+    """Açılış ısınması: bir tarif cümlesi, üretilen sesten bir klon örneği, bir klon cümlesi."""
+    pool = FakePool()
+    engine = NanoVoxCPMEngine(make_pool=lambda: pool, warm_up=True)
+    try:
+        assert len(pool.encoded) == 1
+        assert pool.encoded[0][:4] == b"RIFF"
+        assert [c["ref"] is None for c in pool.calls] == [True, False]
+    finally:
+        engine.close()
 
 
 def test_streams_all_chunks_and_reads_sample_rate() -> None:

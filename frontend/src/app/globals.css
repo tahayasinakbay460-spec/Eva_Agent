@@ -391,3 +391,38 @@ body {
     animation: none;
   }
 }
+
+/* Ana sayfadaki canlı EVA (EvaLive): fotoğraf çok yavaş nefes alır; alt kenar zemine karışır. */
+@keyframes eva-breathe {
+  0%,
+  100% {
+    transform: scale(1.03) translateY(0);
+  }
+  50% {
+    transform: scale(1.065) translateY(-0.6%);
+  }
+}
+.eva-breathe {
+  animation: eva-breathe 9s ease-in-out infinite;
+  transform-origin: 50% 30%;
+}
+.eva-live-fade {
+  background:
+    linear-gradient(to top, var(--bg-0) 4%, transparent 46%),
+    linear-gradient(to bottom, color-mix(in srgb, var(--bg-0) 55%, transparent) 0%, transparent 18%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .eva-breathe {
+    animation: none;
+  }
+}
+/* Görüntünün üstündeki düğmeler: arkadaki yüzü kapatmayan buzlu cam. */
+.glass-pill {
+  background: color-mix(in srgb, var(--bg-0) 45%, transparent);
+  color: var(--text);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.glass-pill:hover {
+  background: color-mix(in srgb, var(--bg-0) 65%, transparent);
+}

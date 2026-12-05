@@ -6408,6 +6408,17 @@
             "type": "boolean",
             "title": "Has Image",
             "default": false
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice"
           }
         },
         "type": "object",

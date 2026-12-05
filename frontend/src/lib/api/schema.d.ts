@@ -2500,6 +2500,8 @@ export interface components {
              * @default false
              */
             has_image: boolean;
+            /** Voice */
+            voice?: string | null;
         };
         /**
          * MediaOptionsOut

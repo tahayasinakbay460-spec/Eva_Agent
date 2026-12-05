@@ -10,6 +10,8 @@ class MediaOptionOut(BaseModel):
     key: str
     name: str
     has_image: bool = False
+    # Yalnızca yüzlerde: eşli ses. Dolu olan yüz bir "EVA karakteri"dir (yüz + ses birlikte).
+    voice: str | None = None
 
 
 class MediaChoiceOut(BaseModel):

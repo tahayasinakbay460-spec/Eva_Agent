@@ -95,3 +95,45 @@ export function EvaFace({
     </div>
   );
 }
+
+/**
+ * Ana sayfadaki canlı EVA: çerçevesiz, alt kenarı zemine karışan büyük görüntü.
+ * Önce `public/eva/<yüz anahtarı>.mp4` (sessiz, sürekli dönen kısa "bekleme" videosu: nefes,
+ * göz kırpma, hafif baş hareketi) denenir; yoksa yüzün fotoğrafı çok yavaş "nefes alır";
+ * fotoğraf da yoksa EVA'nın aurası. Hareket azaltma açıksa fotoğraf durur.
+ */
+export function EvaLive({ avatarKey, imageUrl }: { avatarKey: string; imageUrl: string | null }) {
+  const [videoFailed, setVideoFailed] = useState<string | null>(null);
+  const showVideo = avatarKey !== "" && videoFailed !== avatarKey;
+
+  return (
+    <div aria-hidden="true" className="absolute inset-0 overflow-hidden">
+      {imageUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element -- korumalı uçtan gelen blob adresi
+        <img
+          src={imageUrl}
+          alt=""
+          className="eva-breathe absolute inset-0 h-full w-full object-cover object-top"
+        />
+      ) : (
+        <div className="absolute inset-0 flex items-start justify-center pt-[18%]">
+          <EvaAura className="aspect-square w-[70%] max-w-[360px]" />
+        </div>
+      )}
+      {showVideo && (
+        <video
+          key={avatarKey}
+          src={`/eva/${avatarKey}.mp4`}
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="auto"
+          onError={() => setVideoFailed(avatarKey)}
+          className="absolute inset-0 h-full w-full object-cover object-top"
+        />
+      )}
+      <div className="eva-live-fade absolute inset-0" />
+    </div>
+  );
+}

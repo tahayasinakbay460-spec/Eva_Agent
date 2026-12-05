@@ -265,3 +265,8 @@ export const DotsIcon = (p: IconProps) => (
     <circle cx="19" cy="12" r="1.3" fill="currentColor" />
   </svg>
 );
+export const SwapIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M17 3l4 4-4 4M21 7H8a4 4 0 0 0-4 4M7 21l-4-4 4-4M3 17h13a4 4 0 0 0 4-4" />
+  </svg>
+);

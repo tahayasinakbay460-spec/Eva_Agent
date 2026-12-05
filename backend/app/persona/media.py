@@ -43,6 +43,9 @@ class MediaOption:
     name: str
     # sağlayıcı adı -> o sağlayıcıdaki id (boş olanlar alınmaz)
     ids: dict[str, str]
+    # Yalnızca yüzlerde: bu yüzle birlikte seçilen ses. Sesi olan yüz bir "EVA karakteri"dir
+    # (ana sayfadaki "EVA'yı değiştir" listesi); olmayanlar karakter yüzü ya da serbest yüzdür.
+    voice: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,8 +85,15 @@ def _options(raw: Any, section: str) -> dict[str, MediaOption]:
             raise ValueError(f"media.yaml: bad {section} key {key!r}")
         if not isinstance(value, dict) or not isinstance(value.get("name"), str):
             raise ValueError(f"media.yaml: {section}.{key} needs a name")
-        ids = {str(p): v for p, v in value.items() if p != "name" and isinstance(v, str) and v}
-        out[key] = MediaOption(key=key, name=value["name"], ids=ids)
+        voice = value.get("voice")
+        if voice is not None and (section != "avatars" or not isinstance(voice, str)):
+            raise ValueError(f"media.yaml: {section}.{key}.voice is only for avatars")
+        ids = {
+            str(p): v
+            for p, v in value.items()
+            if p not in ("name", "voice") and isinstance(v, str) and v
+        }
+        out[key] = MediaOption(key=key, name=value["name"], ids=ids, voice=voice)
     return out
 
 

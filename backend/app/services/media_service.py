@@ -59,6 +59,8 @@ class OptionView:
     name: str
     # Yüzün küçük resmi gösterilebilir mi (``GET /media/avatars/{key}/image``)?
     has_image: bool = False
+    # EVA karakteri: bu yüzle birlikte seçilen ses (kullanılabilir değilse None).
+    voice: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,13 +193,16 @@ async def options(
 ) -> MediaOptions:
     cat = catalog(settings)
     providers = _providers(registry)
+    voices = cat.available("voice", providers.tts)
+    voice_keys = {o.key for o in voices}
     return MediaOptions(
-        voices=[OptionView(o.key, o.name) for o in cat.available("voice", providers.tts)],
+        voices=[OptionView(o.key, o.name) for o in voices],
         avatars=[
             OptionView(
                 o.key,
                 o.name,
                 has_image=any(v.startswith(FILE_PREFIX) for v in o.ids.values()),
+                voice=o.voice if o.voice in voice_keys else None,
             )
             for o in cat.avatars.values()
             if _usable_avatar(o, providers)

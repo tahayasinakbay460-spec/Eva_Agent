@@ -36,7 +36,10 @@ async def _options_out(
     o = await media_service.options(db, state.settings, state.registry, user, persona)
     return MediaOptionsOut(
         voices=[MediaOptionOut(key=v.key, name=v.name) for v in o.voices],
-        avatars=[MediaOptionOut(key=a.key, name=a.name, has_image=a.has_image) for a in o.avatars],
+        avatars=[
+            MediaOptionOut(key=a.key, name=a.name, has_image=a.has_image, voice=a.voice)
+            for a in o.avatars
+        ],
         own_voice=o.own_voice,
         own_avatar=o.own_avatar,
         persona_avatar=o.persona_avatar,

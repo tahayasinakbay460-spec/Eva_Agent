@@ -29,7 +29,7 @@ voices:
   sarah: { name: Sarah, mock: sarah-mock }
   hidden: { name: Hidden, other_voice: "x" }
 avatars:
-  eva: { name: EVA, mock: eva-mock }
+  eva: { name: EVA, mock: eva-mock, voice: eva }
   ada: { name: Ada, mock: "file:media/ada.png" }
 """
 
@@ -80,6 +80,8 @@ async def test_options_list_what_the_configured_providers_can_use(
     assert [v["key"] for v in body["voices"]] == ["eva", "sarah"], "no mock id -> hidden"
     # Sahte avatar fotoğraftan çalışmaz: yerel görselli yüz listelenmez.
     assert [a["key"] for a in body["avatars"]] == ["eva"]
+    # Eşli sesi olan yüz bir "EVA karakteri"dir (ana sayfadaki seçim listesi).
+    assert body["avatars"][0]["voice"] == "eva"
     assert body["selected"] == body["defaults"] == {"voice": "eva", "avatar": "eva"}
     assert body["own_voice"] is False and body["own_avatar"] is False
 
@@ -251,3 +253,17 @@ async def test_backup_voice_follows_the_choice_and_falls_back(
 def test_registry_reports_optional_features(app: FastAPI) -> None:
     assert app.state.registry.has("tts", "realtime")
     assert not app.state.registry.has("tts", "no-such-feature")
+
+
+def test_paired_voice_is_only_for_avatars(tmp_path: Path) -> None:
+    from app.persona.media import load_catalog
+
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(
+        "personas: {eva: {voice: eva, avatar: eva}}\n"
+        "voices: {eva: {name: EVA, mock: m, voice: eva}}\n"
+        "avatars: {eva: {name: EVA, mock: m}}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="only for avatars"):
+        load_catalog(bad)
