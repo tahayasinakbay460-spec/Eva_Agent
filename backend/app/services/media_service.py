@@ -108,6 +108,12 @@ def _available_keys(cat: MediaCatalog, providers: _Providers, kind: MediaKind) -
     return [o.key for o in cat.avatars.values() if _usable_avatar(o, providers)]
 
 
+def _choosable(cat: MediaCatalog, providers: _Providers, kind: MediaKind) -> list[str]:
+    """Kullanıcının seçim listesinde görünenler: karakterlere ait ses/yüzler hariç."""
+    reserved = cat.reserved(kind)
+    return [k for k in _available_keys(cat, providers, kind) if k not in reserved]
+
+
 async def _own(db: AsyncSession, user: User, providers: _Providers, kind: MediaKind) -> bool:
     """Kullanıcının bu türde, şu anki sağlayıcıyla kullanılabilir rızalı kaydı var mı?"""
     asset = await biometric_service.active_asset(
@@ -172,7 +178,7 @@ async def chosen(
     pref = await _preference(db, user, persona)
 
     def pick(value: str | None, kind: MediaKind, default: str) -> str:
-        if value == OWN or (value and value in _available_keys(cat, providers, kind)):
+        if value == OWN or (value and value in _choosable(cat, providers, kind)):
             return value
         if kind == "avatar" and value == PERSONA_FACE and _persona_face_usable(persona, providers):
             return value
@@ -193,8 +199,9 @@ async def options(
 ) -> MediaOptions:
     cat = catalog(settings)
     providers = _providers(registry)
-    voices = cat.available("voice", providers.tts)
-    voice_keys = {o.key for o in voices}
+    voice_keys = set(_choosable(cat, providers, "voice"))
+    avatar_keys = set(_choosable(cat, providers, "avatar"))
+    voices = [o for o in cat.available("voice", providers.tts) if o.key in voice_keys]
     return MediaOptions(
         voices=[OptionView(o.key, o.name) for o in voices],
         avatars=[
@@ -205,7 +212,7 @@ async def options(
                 voice=o.voice if o.voice in voice_keys else None,
             )
             for o in cat.avatars.values()
-            if _usable_avatar(o, providers)
+            if o.key in avatar_keys
         ],
         own_voice=await _own(db, user, providers, "voice"),
         own_avatar=await _own(db, user, providers, "avatar"),
@@ -238,7 +245,7 @@ async def set_preference(
         elif kind == "avatar" and value == PERSONA_FACE:
             if not _persona_face_usable(persona, providers):
                 raise MediaChoiceError("no_persona_face")
-        elif value not in _available_keys(cat, providers, kind):
+        elif value not in _choosable(cat, providers, kind):
             raise MediaChoiceError(f"unknown_{kind}", status=422)
 
     pref = await _preference(db, user, persona)

@@ -267,3 +267,31 @@ def test_paired_voice_is_only_for_avatars(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="only for avatars"):
         load_catalog(bad)
+
+
+async def test_character_voice_and_face_are_not_choosable_for_eva(tmp_path: Path) -> None:
+    """Bir karakterin kendi sesi ve yüzü yalnızca ona aittir: EVA'nın listesinde görünmez,
+    EVA için seçilemez; karakterin görüşmesinde ise varsayılan olarak kullanılır."""
+    from app.persona.media import load_catalog
+
+    path = tmp_path / "m.yaml"
+    path.write_text(
+        "personas: {eva: {voice: eva, avatar: eva}, fatih: {voice: fatih, avatar: fatih}}\n"
+        "voices: {eva: {name: EVA, mock: a}, fatih: {name: Fatih, mock: b}}\n"
+        "avatars: {eva: {name: EVA, mock: a}, fatih: {name: Fatih, mock: b}}\n",
+        encoding="utf-8",
+    )
+    cat = load_catalog(path)
+    assert cat.reserved("voice") == {"fatih"} and cat.reserved("avatar") == {"fatih"}
+    application = await build_app(make_settings(tmp_path, media_config=path, **LK))
+    try:
+        transport = httpx.ASGITransport(app=application)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            headers = await login(c, "ayse")
+            body = (await c.get("/media/options", headers=headers)).json()
+            assert [v["key"] for v in body["voices"]] == ["eva"]
+            assert [a["key"] for a in body["avatars"]] == ["eva"]
+            r = await c.put("/media/preferences", headers=headers, json={"voice": "fatih"})
+            assert r.status_code == 422 and r.json() == {"detail": "unknown_voice"}
+    finally:
+        await application.state.engine.dispose()

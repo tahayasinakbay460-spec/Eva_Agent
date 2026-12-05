@@ -51,7 +51,7 @@ export default function HomePage() {
   );
 }
 
-type Sheet = "menu" | "pick" | "looks" | null;
+type Sheet = "menu" | "pick" | "looks" | "video" | "voice" | null;
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -164,19 +164,21 @@ function Home({ user }: { user: User }) {
       </section>
 
       <div className="flex gap-2.5 px-6 pt-5 lg:px-10">
-        <Link
-          href="/gorusme?mod=video"
+        <button
+          type="button"
+          onClick={() => setSheet("video")}
           className="btn-primary flex h-14 flex-1 items-center justify-center gap-2.5 rounded-[18px] text-[15px] font-semibold"
         >
           <VideoIcon size={20} /> {th.video}
-        </Link>
-        <Link
-          href="/gorusme"
+        </button>
+        <button
+          type="button"
+          onClick={() => setSheet("voice")}
           aria-label={th.voiceCall}
           className="flex h-14 w-14 items-center justify-center rounded-[18px] bg-surface-strong text-text"
         >
           <MicIcon size={20} />
-        </Link>
+        </button>
         <Link
           href="/chat"
           aria-label={th.write}
@@ -282,6 +284,25 @@ function Home({ user }: { user: User }) {
           }}
         >
           <MediaPicker mode="video" />
+        </Sheet>
+      )}
+
+      {/* Görüşmeden önce hafif bir pencere: yüzü/sesi seç, "Başla" de, doğrudan görüşmeye geç. */}
+      {(sheet === "video" || sheet === "voice") && (
+        <Sheet
+          title={sheet === "video" ? th.video : th.voiceCall}
+          onClose={() => {
+            setSheet(null);
+            reloadMedia();
+          }}
+        >
+          <MediaPicker mode={sheet} />
+          <Link
+            href={sheet === "video" ? "/gorusme?mod=video" : "/gorusme"}
+            className="btn-primary mt-5 flex h-14 w-full items-center justify-center gap-2.5 rounded-[18px] text-[15px] font-semibold"
+          >
+            {sheet === "video" ? <VideoIcon size={20} /> : <MicIcon size={20} />} {th.startCall}
+          </Link>
         </Sheet>
       )}
     </main>

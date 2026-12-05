@@ -63,6 +63,13 @@ class MediaCatalog:
         """Bu sağlayıcıda id'si olan seçenekler (katalogdaki sırayla)."""
         return [o for o in self.options(kind).values() if provider in o.ids]
 
+    def reserved(self, kind: MediaKind) -> set[str]:
+        """EVA dışındaki bir personanın (ör. padişah) kendi sesi/yüzü: o karaktere aittir,
+        EVA için seçilemez (sahibin kararı, 2026-12-05: karakterin tek yüzü ve tek sesi olur)."""
+        return {c[kind] for slug, c in self.defaults.items() if slug != "eva"} - {
+            self.defaults.get("eva", {}).get(kind, "")
+        }
+
     def default(self, persona_slug: str, kind: MediaKind) -> str:
         key = self.defaults.get(persona_slug, {}).get(kind)
         if not key:

@@ -5,14 +5,15 @@
  * ömürlü bir LiveKit token'ı verir; tarayıcı odaya bağlanıp mikrofonu açar, EVA'nın ajanı
  * da aynı odaya katılır. Ses doğrudan tarayıcı ↔ LiveKit arasında akar.
  *
- * Ekranda: EVA'nın durumu (dinliyor / düşünüyor / konuşuyor), canlı yazıya dökülen konuşma,
+ * Ekranda: EVA'nın durumu (dinliyor / düşünüyor / konuşuyor; konuşma yazıya dökülüp gösterilmez,
+ * yüzü kapatmasın diye — sahibin isteği, 2026-12-05),
  * kalan süre, mikrofon ve kapat düğmeleri; görüşme bitince gecikme panosu. Görüntülü
  * görüşmede EVA'nın avatarı odaya katılıp yüz videosunu yayınlar. Görüşmeden önce EVA'nın sesi
  * ve yüzü seçilir (hazır sesler/yüzler ya da kullanıcının kendi onaylı sesi/fotoğrafı).
  */
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ConnectionState,
   createLocalAudioTrack,
@@ -25,30 +26,25 @@ import {
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { AuthScreen } from "@/components/auth/AuthScreen";
 import { SessionFallback } from "@/components/SessionFallback";
-import { MediaPicker } from "@/components/MediaPicker";
-import { AppShell, PageHeader } from "@/components/AppShell";
+import { AppShell } from "@/components/AppShell";
 import { CharacterFace } from "@/components/characters/CharacterFace";
 import { CrisisBanner } from "@/components/CrisisBanner";
-import { EvaPortrait } from "@/components/EvaPortrait";
-import { MicIcon, MicOffIcon, PhoneOffIcon, VideoIcon } from "@/components/icons";
+import { EvaAura } from "@/components/EvaPortrait";
+import { CloseIcon, MicIcon, MicOffIcon, PhoneOffIcon } from "@/components/icons";
 import { usePersonaParam } from "@/hooks/usePersonaParam";
 import { useSession } from "@/hooks/useSession";
 import { messages } from "@/i18n";
 import {
   ApiError,
-  avatarImageUrl,
   callStatus,
   endCall,
   errorCode,
-  latencyReport,
-  mediaOptions,
   startCall,
   warmupCall,
   gpuStatus,
   type GpuState,
   type Call,
   type CallMode,
-  type LatencyReport,
 } from "@/lib/api/client";
 
 const t = messages();
@@ -63,7 +59,6 @@ const GPU_POLL_MS = 3_000;
 const GPU_POLL_SLOW_AFTER_MS = 10 * 60_000;
 const GPU_POLL_SLOW_MS = 10_000;
 type AgentState = "initializing" | "listening" | "thinking" | "speaking" | "idle";
-type Line = { id: string; who: "user" | "eva"; text: string; final: boolean };
 
 export default function CallPage() {
   const { state, signedIn, retry } = useSession();
@@ -82,7 +77,10 @@ export default function CallPage() {
  * Miras'ta ses ve yüz her zaman sahibinindir; seçici gösterilmez, varsayılan görüntülü. */
 function VoiceCall() {
   const { personaId, kind, name, character } = usePersonaParam();
-  const wantsVideo = useSearchParams().get("mod") === "video";
+  const params = useSearchParams();
+  const wantsVideo = params.get("mod") === "video";
+  const autoStarted = useRef(false);
+  const router = useRouter();
 
   const [phase, setPhase] = useState<Phase>("idle");
   const [mode, setMode] = useState<CallMode>("voice");
@@ -90,7 +88,6 @@ function VoiceCall() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [agentState, setAgentState] = useState<AgentState | null>(null);
-  const [lines, setLines] = useState<Line[]>([]);
   const [muted, setMuted] = useState(false);
   // Ajanın odadaki işaretleri: kriz görüldü (112 bandı), avatar açılamadı (sesli devam).
   const [crisis, setCrisis] = useState(false);
@@ -100,11 +97,9 @@ function VoiceCall() {
   const [reconnecting, setReconnecting] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [deadline, setDeadline] = useState<number | null>(null);
-  const [report, setReport] = useState<LatencyReport | null>(null);
   const roomRef = useRef<Room | null>(null);
   const callRef = useRef<Call | null>(null);
   const audioHost = useRef<HTMLDivElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
 
   // Yüzü olan karakterle ve Miras'la görüntülü görüşme daha doğal: varsayılan o olsun.
   const prefersVideo = wantsVideo || kind === "legacy" || Boolean(character?.has_face);
@@ -113,38 +108,6 @@ function VoiceCall() {
     setVideoDefaulted(true);
     setMode("video");
   }
-
-  const loadReport = useCallback(async () => {
-    try {
-      setReport(await latencyReport());
-    } catch {
-      /* pano yüklenemezse görüşme yine de çalışır */
-    }
-  }, []);
-
-  // Görüntülü görüşmede EVA'nın seçili yüzünün fotoğrafı: avatar bağlanana kadar siluet yerine o
-  // görünür, görüntü gelince yerini canlı yüze bırakır (sıçrama değil, aynı yüz).
-  const [evaFace, setEvaFace] = useState<string | null>(null);
-  useEffect(() => {
-    if (kind !== "eva" || mode !== "video") return;
-    let cancelled = false;
-    let url: string | null = null;
-    mediaOptions()
-      .then(async (o) => {
-        const key = o.selected.avatar;
-        if (!key || !o.avatars.some((a) => a.key === key && a.has_image)) return;
-        url = await avatarImageUrl(key);
-        if (cancelled) URL.revokeObjectURL(url);
-        else setEvaFace(url);
-      })
-      .catch(() => {
-        /* fotoğraf yüklenemezse portre/siluet kalır */
-      });
-    return () => {
-      cancelled = true;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [kind, mode]);
 
   // Ekran açılır açılmaz GPU'yu uyandır: "Ara"ya basılana kadar sunucu ısınmış olsun.
   useEffect(() => {
@@ -182,23 +145,23 @@ function VoiceCall() {
   }, []);
   const gpuStarting = gpu === null || gpu === "starting";
 
+  // Ayrı bir "Ara" ekranı yok: GPU hazır olunca görüşme kendiliğinden açılır.
   useEffect(() => {
-    let cancelled = false;
-    latencyReport()
-      .then((r) => {
-        if (!cancelled) setReport(r);
-      })
-      .catch(() => {
-        /* pano yüklenemezse görüşme yine de çalışır */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    if (autoStarted.current || gpuStarting || phase !== "idle") return;
+    autoStarted.current = true;
+    void start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gpuStarting, phase]);
 
+  // Görüşme bitince (hata yoksa) geldiği yere döner.
+  const leave = useCallback(() => {
+    void roomRef.current?.disconnect();
+    if (window.history.length > 1) router.back();
+    else router.push("/");
+  }, [router]);
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [lines]);
+    if (phase === "ended" && !error) leave();
+  }, [phase, error, leave]);
 
   const hangUp = useCallback(async () => {
     const room = roomRef.current;
@@ -217,9 +180,7 @@ function VoiceCall() {
     setAgentState(null);
     setSecondsLeft(null);
     setDeadline(null);
-    // Son turun süreleri yazılsın diye biraz bekleyip panoyu yenile.
-    setTimeout(() => void loadReport(), 1500);
-  }, [loadReport]);
+  }, []);
 
   // Sayfadan çıkılırsa görüşmeyi kapat.
   useEffect(() => {
@@ -251,7 +212,6 @@ function VoiceCall() {
 
   async function start() {
     setError(null);
-    setLines([]);
     setHasVideo(false);
     setAvatarState("ok");
     setReconnecting(false);
@@ -317,25 +277,6 @@ function VoiceCall() {
         })();
       });
 
-    // Canlı yazı: ajan hem kullanıcının hem EVA'nın sözlerini "lk.transcription" akışıyla yollar.
-    room.registerTextStreamHandler("lk.transcription", async (reader, participantInfo) => {
-      const info = reader.info;
-      const segmentId = info.attributes?.["lk.segment_id"] ?? info.id;
-      const who: Line["who"] =
-        participantInfo.identity === room.localParticipant.identity ? "user" : "eva";
-      const final = info.attributes?.["lk.transcription_final"] === "true";
-      let text = "";
-      try {
-        for await (const chunk of reader) {
-          text += chunk;
-          const snapshot = text;
-          setLines((prev) => upsertLine(prev, { id: segmentId, who, text: snapshot, final }));
-        }
-      } catch {
-        /* görüşme kapanırken yarım kalan yazı akışı: gelen kadarı ekranda kalır */
-      }
-    });
-
     // Mikrofon izni ve açılışı odaya bağlanmayla aynı anda (ikisi de yüzlerce ms sürebilir).
     const mic = createLocalAudioTrack({ echoCancellation: true, noiseSuppression: true });
     try {
@@ -377,137 +318,59 @@ function VoiceCall() {
             ? t.call.listening
             : t.call.waitingAgent;
 
-  const live = phase === "in_call" || phase === "connecting";
   const showVideo = hasVideo && phase === "in_call";
-  const chatHref = personaId
-    ? `/chat?${kind === "legacy" ? "miras" : "karakter"}=${personaId}`
-    : "/chat";
 
-  // Görüntülü görüşme sürerken tüm ekran yüzün: çerçeve yok, yüz kesilmeden sığdırılır,
-  // yazılar ve düğmeler şeffaf biçimde görüntünün üstünde durur.
-  if (mode === "video" && live) {
-    return (
-      <div className="fixed inset-0 z-50 overflow-hidden bg-black text-white">
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          className={`absolute inset-0 h-full w-full object-contain ${showVideo ? "" : "hidden"}`}
-        />
-        {!showVideo && (
-          <div className="absolute inset-0">
+  // Bekleme: GPU uyanıyor, odaya bağlanılıyor ya da yüz/ses henüz gelmedi. Bu sürede ekran
+  // koyu lacivert kalır ve ne yapıldığını anlatan yazılar sırayla değişir (sahibin isteği,
+  // 2026-12-05: ayrı bir arama ekranı yok, "Başla"dan sonra doğrudan bu ekran gelir).
+  const preparing =
+    !error &&
+    (phase === "idle" ||
+      phase === "connecting" ||
+      (phase === "in_call" &&
+        (agentState === null || (mode === "video" && !showVideo && avatarState === "ok"))));
+  const who = name || "EVA";
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-hidden bg-[#050a18] text-white">
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        className={`absolute inset-0 h-full w-full object-contain ${showVideo ? "" : "hidden"}`}
+      />
+
+      {preparing && <Preparing name={who} video={mode === "video"} />}
+
+      {!preparing && !showVideo && phase === "in_call" && (
+        // Sesli görüşme (ya da yüz gelmezse): yazı yok; ortada EVA'nın ışığı ya da karakterin
+        // yüzü konuşurken büyüyüp parlıyor, dinlerken yavaşça nefes alıyor.
+        <div className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(ellipse_at_center,rgba(56,120,255,0.16),transparent_65%)]">
+          <div
+            className={`transition-transform duration-500 ${agentState === "speaking" ? "scale-110" : "scale-100"}`}
+          >
             {character ? (
               <CharacterFace
                 id={character.id}
                 name={character.name}
                 hasFace={character.has_face}
-                className="absolute inset-0 h-full w-full text-7xl"
+                className="eva-breathe h-56 w-56 rounded-full text-6xl"
               />
-            ) : evaFace ? (
-              // eslint-disable-next-line @next/next/no-img-element -- yetkili blob adresi; next/image işlemez
-              <img src={evaFace} alt="" className="absolute inset-0 h-full w-full object-contain" />
             ) : (
-              <EvaPortrait className="absolute inset-0" />
+              <EvaAura speaking={agentState === "speaking"} className="h-64 w-64" />
             )}
           </div>
-        )}
-
-        {/* Üst: ad, durum, kalan süre ve her zaman görünen "AI simülasyonu" rozeti (§7). */}
-        <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-4 pt-[max(16px,env(safe-area-inset-top))] [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]">
-          <div>
-            <p className="font-serif text-xl font-semibold">{name}</p>
-            <p className="mt-0.5 flex items-center gap-2 text-sm text-white/85" aria-live="polite">
-              {agentState === "speaking" && !muted && <Waveform />}
-              {reconnecting ? t.call.reconnecting : muted ? t.call.muted : statusText}
-              {secondsLeft !== null && (
-                <span className="tabular-nums">
-                  · {formatTime(secondsLeft)} {t.call.timeLeft}
-                </span>
-              )}
-            </p>
-          </div>
-          <span className="rounded-full bg-black/30 px-2 py-0.5 text-[10px] font-medium text-amber">
-            {t.app.aiBadge}
-          </span>
         </div>
+      )}
 
-        {crisis && (
-          <div className="absolute inset-x-0 top-20 px-4">
-            <CrisisBanner />
-          </div>
-        )}
-
-        {/* Alt: akan yazılar (kutusuz, şeffaf) ve düğmeler. */}
-        <div className="absolute inset-x-0 bottom-0 px-4 pb-[max(20px,env(safe-area-inset-bottom))]">
-          {phase === "in_call" && !hasVideo && agentState && (
-            <p className="mb-3 text-center text-xs text-amber [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]">
-              {avatarState === "down"
-                ? t.call.avatarDown
-                : avatarState === "reconnecting"
-                  ? t.call.avatarReconnecting
-                  : t.call.mockAvatar}
-            </p>
-          )}
-          <div className="mx-auto mb-5 max-w-2xl space-y-1.5 [text-shadow:0_1px_6px_rgba(0,0,0,0.95)]">
-            {lines.slice(-3).map((line) => (
+      {/* Üst: ad, durum, kalan süre, "AI simülasyonu" rozeti (§7) ve kapat. */}
+      <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-4 pt-[max(16px,env(safe-area-inset-top))] [text-shadow:0_1px_6px_rgba(0,0,0,0.9)]">
+        <div className="min-h-[44px]">
+          {!preparing && phase === "in_call" && (
+            <>
+              <p className="font-serif text-xl font-semibold">{name}</p>
               <p
-                key={line.id}
-                className={`text-[16px] leading-snug ${line.who === "user" ? "text-right text-white/75" : "text-white"} ${line.final ? "" : "opacity-80"}`}
-              >
-                {line.text}
-              </p>
-            ))}
-          </div>
-          {phase === "in_call" && (
-            <div className="flex items-center justify-center gap-8">
-              <button
-                type="button"
-                onClick={toggleMute}
-                aria-label={muted ? t.call.unmute : t.call.mute}
-                className={`flex h-16 w-16 items-center justify-center rounded-full backdrop-blur-md ${muted ? "bg-white/25" : "bg-white/10"}`}
-              >
-                {muted ? <MicOffIcon size={26} /> : <MicIcon size={26} />}
-              </button>
-              <button
-                type="button"
-                onClick={() => void hangUp()}
-                aria-label={t.call.hangUp}
-                className="flex h-14 w-14 items-center justify-center rounded-full bg-danger/90 text-white"
-              >
-                <PhoneOffIcon />
-              </button>
-            </div>
-          )}
-        </div>
-        <div ref={audioHost} hidden />
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-1 flex-col">
-      <PageHeader title={mode === "video" ? t.call.titleVideo : t.call.title} back={chatHref}>
-        {/* Her zaman görünen "AI simülasyonu" rozeti (CLAUDE.md §7). */}
-        <span className="rounded-full border border-amber/40 bg-amber/10 px-2 py-0.5 text-[10px] font-medium text-amber">
-          {t.app.aiBadge}
-        </span>
-      </PageHeader>
-
-      {crisis && <CrisisBanner />}
-
-      <main className="flex flex-1 flex-col gap-5 px-4 pb-6 pt-4 lg:px-6">
-        <section className="card-raised relative overflow-hidden">
-          <Stage
-            character={character}
-            name={kind === "eva" ? null : name}
-            active={phase === "in_call"}
-            speaking={agentState === "speaking"}
-          />
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-5 pb-5 pt-16 text-center text-white">
-            <p className="font-serif text-2xl font-semibold">{name}</p>
-            {live ? (
-              <p
-                className="mt-1 flex items-center justify-center gap-2 text-sm text-white/80"
+                className="mt-0.5 flex items-center gap-2 text-sm text-white/85"
                 aria-live="polite"
               >
                 {agentState === "speaking" && !muted && <Waveform />}
@@ -518,14 +381,35 @@ function VoiceCall() {
                   </span>
                 )}
               </p>
-            ) : (
-              phase === "ended" && <p className="mt-1 text-sm text-white/80">{t.call.ended}</p>
-            )}
-          </div>
-        </section>
+            </>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full bg-black/30 px-2 py-0.5 text-[10px] font-medium text-amber">
+            {t.app.aiBadge}
+          </span>
+          {phase !== "in_call" && (
+            <button
+              type="button"
+              onClick={leave}
+              aria-label={t.call.close}
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 backdrop-blur-md"
+            >
+              <CloseIcon size={18} />
+            </button>
+          )}
+        </div>
+      </div>
 
-        {error && (
-          <p role="alert" className="text-center text-sm text-danger">
+      {crisis && (
+        <div className="absolute inset-x-0 top-20 px-4">
+          <CrisisBanner />
+        </div>
+      )}
+
+      {error && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 px-8 text-center">
+          <p role="alert" className="max-w-sm text-[15px] text-white/90">
             {error}
             {error === t.call.minutesExhausted && (
               <>
@@ -536,176 +420,89 @@ function VoiceCall() {
               </>
             )}
           </p>
-        )}
-
-        {lines.length > 0 && (
-          <div className="card max-h-48 space-y-2 overflow-y-auto p-4">
-            {lines.map((line) => (
-              <p
-                key={line.id}
-                className={`text-[15px] leading-snug ${line.who === "user" ? "text-right text-muted" : "text-text"} ${line.final ? "" : "opacity-70"}`}
-              >
-                <span className="mr-1 text-[11px] text-muted">
-                  {line.who === "user" ? t.call.you : name}
-                </span>
-                {line.text}
-              </p>
-            ))}
-            <div ref={bottomRef} />
-          </div>
-        )}
-
-        {(phase === "idle" || phase === "ended") && (
-          <div className="space-y-4">
-            <div
-              className="grid grid-cols-2 gap-2 rounded-2xl bg-surface-strong p-1"
-              role="radiogroup"
-            >
-              {(["voice", "video"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === m}
-                  onClick={() => setMode(m)}
-                  className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold ${mode === m ? "bg-surface text-text shadow-sm" : "text-muted"}`}
-                >
-                  {m === "voice" ? <MicIcon size={16} /> : <VideoIcon size={16} />}
-                  {m === "voice" ? t.call.modeVoice : t.call.modeVideo}
-                </button>
-              ))}
-            </div>
+          <div className="flex gap-3">
             <button
               type="button"
-              onClick={start}
-              disabled={gpuStarting}
-              aria-busy={gpuStarting}
-              className="btn-primary glow-ring flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-lg font-semibold disabled:cursor-wait disabled:opacity-70"
+              onClick={() => void start()}
+              className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#050a18]"
             >
-              {gpuStarting ? (
-                <span
-                  aria-hidden
-                  className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent"
-                />
-              ) : mode === "video" ? (
-                <VideoIcon />
-              ) : (
-                <MicIcon />
-              )}{" "}
-              {gpuStarting
-                ? t.call.gpuStarting
-                : phase === "ended"
-                  ? t.call.callAgain
-                  : t.call.start}
+              {t.call.callAgain}
             </button>
-            <p
-              className={`text-center text-xs ${gpu === "unavailable" ? "text-danger" : "text-muted"}`}
-              role="status"
+            <button
+              type="button"
+              onClick={leave}
+              className="rounded-full bg-white/10 px-5 py-2.5 text-sm font-semibold"
             >
-              {gpu === "starting"
-                ? t.call.gpuStartingHint
-                : gpu === "unavailable"
-                  ? t.call.gpuUnavailable
-                  : t.call.startHint}
-            </p>
-            {kind !== "legacy" && (
-              <details className="card p-4">
-                <summary className="cursor-pointer text-sm font-semibold">
-                  {t.call.chooseMedia}
-                </summary>
-                <div className="mt-3">
-                  <MediaPicker
-                    mode={mode}
-                    personaId={personaId ?? undefined}
-                    personaName={character?.name}
-                  />
-                </div>
-              </details>
-            )}
-            <details className="card p-4">
-              <summary className="cursor-pointer text-sm font-semibold">
-                {t.call.latencyTitle}
-              </summary>
-              <LatencyBoard report={report} />
-            </details>
+              {t.call.close}
+            </button>
           </div>
-        )}
-      </main>
+        </div>
+      )}
 
+      {/* Alt: durum notu ve düğmeler (konuşma yazısı yok). */}
       {phase === "in_call" && (
-        <footer className="sticky bottom-0 flex items-center justify-center gap-8 border-t border-border bg-bg-0/90 px-3 pb-[max(16px,env(safe-area-inset-bottom))] pt-4 backdrop-blur-xl">
-          <button
-            type="button"
-            onClick={toggleMute}
-            aria-label={muted ? t.call.unmute : t.call.mute}
-            className={`flex h-16 w-16 items-center justify-center rounded-full ${muted ? "border border-border bg-surface-strong text-text" : "btn-primary glow-ring"}`}
-          >
-            {muted ? <MicOffIcon size={26} /> : <MicIcon size={26} />}
-          </button>
-          <button
-            type="button"
-            onClick={() => void hangUp()}
-            aria-label={t.call.hangUp}
-            className="flex h-14 w-14 items-center justify-center rounded-full bg-danger text-white"
-          >
-            <PhoneOffIcon />
-          </button>
-        </footer>
+        <div className="absolute inset-x-0 bottom-0 px-4 pb-[max(20px,env(safe-area-inset-bottom))]">
+          {mode === "video" && !hasVideo && avatarState !== "ok" && (
+            <p className="mb-3 text-center text-xs text-amber [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]">
+              {avatarState === "down" ? t.call.avatarDown : t.call.avatarReconnecting}
+            </p>
+          )}
+          <div className="flex items-center justify-center gap-8">
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={muted ? t.call.unmute : t.call.mute}
+              className={`flex h-16 w-16 items-center justify-center rounded-full backdrop-blur-md ${muted ? "bg-white/25" : "bg-white/10"}`}
+            >
+              {muted ? <MicOffIcon size={26} /> : <MicIcon size={26} />}
+            </button>
+            <button
+              type="button"
+              onClick={() => void hangUp()}
+              aria-label={t.call.hangUp}
+              className="flex h-14 w-14 items-center justify-center rounded-full bg-danger/90 text-white"
+            >
+              <PhoneOffIcon />
+            </button>
+          </div>
+        </div>
       )}
       <div ref={audioHost} hidden />
     </div>
   );
 }
 
-function upsertLine(lines: Line[], next: Line): Line[] {
-  const i = lines.findIndex((l) => l.id === next.id);
-  if (i === -1) return [...lines, next].slice(-30);
-  const copy = lines.slice();
-  copy[i] = next;
-  return copy;
+/** Hazırlık ekranı: koyu lacivert, ortada yavaşça nabız atan ışık, altında sırayla değişen yazılar.
+ * GPU soğuk açılışı dakikalar sürebilir; yazılar döngüde döner ki bir şey yapıldığı belli olsun. */
+function Preparing({ name, video }: { name: string; video: boolean }) {
+  const steps = (video ? t.call.prepVideo : t.call.prepVoice).map((s) => s.replace("{name}", name));
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setI((n) => n + 1), 2800);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center bg-[radial-gradient(ellipse_at_50%_42%,#14306b_0%,#0a1630_45%,#050a18_80%)]">
+      <span aria-hidden className="relative flex h-40 w-40 items-center justify-center">
+        <span className="absolute inset-0 animate-ping rounded-full bg-sky-400/10 [animation-duration:2.8s]" />
+        <span className="eva-breathe absolute inset-6 rounded-full bg-[radial-gradient(circle,rgba(125,180,255,0.55),rgba(60,110,255,0.15)_60%,transparent_75%)] blur-md" />
+        <span className="h-3 w-3 rounded-full bg-sky-200 shadow-[0_0_24px_8px_rgba(125,180,255,0.6)]" />
+      </span>
+      <p
+        key={i}
+        aria-live="polite"
+        className="prep-line mt-10 px-8 text-center font-serif text-xl text-white/90"
+      >
+        {steps[i % steps.length]}
+      </p>
+    </div>
+  );
 }
 
 function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   return `${m}:${s.toString().padStart(2, "0")}`;
-}
-
-function Stage({
-  character,
-  name,
-  active,
-  speaking,
-}: {
-  character: ReturnType<typeof usePersonaParam>["character"];
-  // EVA için null: onun portresi gösterilir; Miras'ta adın baş harfi.
-  name: string | null;
-  active: boolean;
-  speaking: boolean;
-}) {
-  return (
-    <div className="relative aspect-[3/4] w-full sm:aspect-video">
-      {character ? (
-        <CharacterFace
-          id={character.id}
-          name={character.name}
-          hasFace={character.has_face}
-          className="absolute inset-0 h-full w-full text-6xl"
-        />
-      ) : name ? (
-        <span className="btn-primary absolute inset-0 flex items-center justify-center font-serif text-7xl">
-          {name.slice(0, 1).toUpperCase()}
-        </span>
-      ) : (
-        <EvaPortrait className="absolute inset-0" />
-      )}
-      {active && (
-        <span
-          className={`pointer-events-none absolute inset-0 rounded-[24px] ring-4 ring-inset transition-opacity duration-300 ${speaking ? "opacity-100 ring-accent/70" : "opacity-40 ring-accent/30"}`}
-        />
-      )}
-    </div>
-  );
 }
 
 function Waveform() {
@@ -720,56 +517,4 @@ function Waveform() {
       ))}
     </span>
   );
-}
-
-const STAGE_ORDER = [
-  "e2e_ms",
-  "end_of_turn_ms",
-  "stt_final_ms",
-  "llm_ttft_ms",
-  "tts_ttfb_ms",
-] as const;
-
-function LatencyBoard({ report }: { report: LatencyReport | null }) {
-  const e2e = report?.stages["e2e_ms"];
-  const target = report?.targets_ms["e2e_ms"]?.["p50"] ?? 800;
-  return (
-    <section className="mt-2">
-      <p className="text-xs text-muted">{t.call.latencyHint}</p>
-      {!e2e || e2e.count === 0 ? (
-        <p className="mt-3 text-xs text-muted">{t.call.latencyEmpty}</p>
-      ) : (
-        <table className="mt-3 w-full text-xs">
-          <thead className="text-muted">
-            <tr>
-              <th className="text-left font-normal" />
-              <th className="text-right font-normal">p50</th>
-              <th className="text-right font-normal">p95</th>
-            </tr>
-          </thead>
-          <tbody>
-            {STAGE_ORDER.map((stage) => {
-              const s = report?.stages[stage];
-              if (!s || s.count === 0) return null;
-              const slow = stage === "e2e_ms" && (s.p50 ?? 0) > target;
-              return (
-                <tr key={stage} className={stage === "e2e_ms" ? "font-semibold" : ""}>
-                  <td className="py-0.5">{t.call.stages[stage]}</td>
-                  <td className={`text-right tabular-nums ${slow ? "text-danger" : ""}`}>
-                    {fmtMs(s.p50)}
-                  </td>
-                  <td className="text-right tabular-nums">{fmtMs(s.p95)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-    </section>
-  );
-}
-
-function fmtMs(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined) return "–";
-  return ms >= 1000 ? `${(ms / 1000).toFixed(2)} sn` : `${Math.round(ms)} ms`;
 }

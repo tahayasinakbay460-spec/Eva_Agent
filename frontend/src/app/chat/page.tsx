@@ -26,9 +26,7 @@ import {
   ApiError,
   createConversation,
   errorCode,
-  listConversations,
   listMessages,
-  listPersonas,
   newIdempotencyKey,
   sendMessage,
   type Message,
@@ -46,14 +44,25 @@ export default function ChatPage() {
   return (
     <AppShell user={state.user} mobileNav={false}>
       <Suspense fallback={null}>
-        <Chat />
+        <Chat firstName={state.user.display_name.split(" ")[0]} />
       </Suspense>
     </AppShell>
   );
 }
 
-/** ``?karakter=<id>`` / ``?miras=<id>`` verilirse o personayla, yoksa EVA ile sohbet. */
-function Chat() {
+/** Sohbeti açan karşılama: EVA (ya da karakter) ilk sözü söyler. Yalnızca ekranda durur. */
+function greetingFor(firstName: string, characterName: string | null): string {
+  const lines = characterName ? t.chat.greetCharacter : t.chat.greetEva;
+  const line = lines[new Date().getMinutes() % lines.length];
+  return line.replace("{name}", firstName);
+}
+
+/**
+ * ``?karakter=<id>`` / ``?miras=<id>`` verilirse o personayla, yoksa EVA ile sohbet.
+ * Her açılış yeni bir sohbettir ve karşı taraf selamla başlar (eski sohbetler "Geçmiş"te);
+ * ``?sohbet=<id>`` ile geçmişten belirli bir sohbet açılır.
+ */
+function Chat({ firstName }: { firstName: string }) {
   const { personaId, kind, name, character, failed } = usePersonaParam();
   // Geçmiş sayfasından belirli bir sohbet açılabilir (?sohbet=<id>).
   const params = useSearchParams();
@@ -77,46 +86,41 @@ function Chat() {
   const [crisis, setCrisis] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const greetingBubble = (): Bubble => ({
+    id: "greeting",
+    role: "assistant",
+    content: greetingFor(firstName, character?.name ?? null),
+    interrupted: false,
+  });
 
-  // Kayıtlı sohbete devam et; yoksa bu personayla en son sohbeti aç; o da yoksa yenisini oluştur.
+  // Geçmişten seçilen sohbet açılır; yoksa her seferinde yeni bir sohbet başlar ve karşı taraf
+  // selam verir (eski sohbet ekrana dökülmez, "Geçmiş"te durur).
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      let id: string | null = requested;
       try {
-        id ??= localStorage.getItem(storageKey);
-      } catch {
-        /* localStorage okunamazsa görmezden gel */
-      }
-      try {
-        if (!id) {
-          const target =
-            personaId ?? (await listPersonas()).find((p) => p.slug === "eva")?.id ?? null;
-          const latest = (await listConversations()).find((c) => c.persona_id === target);
-          id = latest?.id ?? (await createConversation(personaId ?? undefined)).id;
+        if (requested) {
+          const history = await listMessages(requested);
+          if (cancelled) return;
+          setConversationId(requested);
+          setBubbles(history);
+          return;
         }
-        const history = await listMessages(id);
+        const created = await createConversation(personaId ?? undefined);
         if (cancelled) return;
-        localStorage.setItem(storageKey, id);
-        setConversationId(id);
-        setBubbles(history);
+        localStorage.setItem(storageKey, created.id);
+        setConversationId(created.id);
+        setBubbles([greetingBubble()]);
       } catch {
-        if (cancelled) return;
-        // kayıtlı ID artık geçersiz olabilir (başka kullanıcı / silinmiş veritabanı): yeniden başla
-        try {
-          const created = await createConversation(personaId ?? undefined);
-          localStorage.setItem(storageKey, created.id);
-          setConversationId(created.id);
-          setBubbles([]);
-        } catch {
-          setError(t.chat.errorRetryable);
-        }
+        if (!cancelled) setError(t.chat.errorRetryable);
       }
     })();
     return () => {
       cancelled = true;
       abortRef.current?.abort();
     };
+    // greetingBubble her çizimde yeni; karşılama yalnızca sohbet değişince kurulur.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [personaId, storageKey, requested]);
 
   useEffect(() => {
@@ -228,7 +232,7 @@ function Chat() {
       const created = await createConversation(personaId ?? undefined);
       localStorage.setItem(storageKey, created.id);
       setConversationId(created.id);
-      setBubbles([]);
+      setBubbles([greetingBubble()]);
       setError(null);
       setCrisis(false);
     } catch {
