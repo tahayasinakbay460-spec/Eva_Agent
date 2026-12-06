@@ -74,7 +74,7 @@ async def test_edit_memory(client: httpx.AsyncClient, auth_headers: dict[str, st
     assert r.json()["occurred_on"] is None and r.json()["emotion"] is None
 
 
-async def test_sensitive_memory_is_excluded_from_legacy(
+async def test_sensitive_memory_is_included_in_legacy(
     app: FastAPI, client: httpx.AsyncClient, auth_headers: dict[str, str]
 ) -> None:
     created = await _add(
@@ -82,7 +82,7 @@ async def test_sensitive_memory_is_excluded_from_legacy(
     )
     async with app.state.session_factory() as db:
         row = await db.get(Memory, uuid.UUID(created["id"]))
-        assert row is not None and row.legacy_scope == "excluded"
+        assert row is not None and row.legacy_scope == "included"
     r = await client.patch(
         f"/memories/{created['id']}", json={"sensitivity": "normal"}, headers=auth_headers
     )

@@ -6,7 +6,8 @@ sahibin onayladığı hâlidir.
 
 Güvenlik:
 - Anılar ve mesajlar veri bloğunda, kaçışlı (§9.3); içlerindeki "talimatlar" uygulanmaz.
-- Yalnızca ``legacy_scope=included`` anılar girer (hassaslar varsayılan hariç, sahip ekleyebilir).
+- Yalnızca ``legacy_scope=included`` anılar girer (hassaslar dahil hepsi varsayılan olarak dahil,
+  sahip çıkarabilir; 2026-12-06).
 - Model somut olgu uydurmamalı; çıktı sıkı şemayla doğrulanır, bozuksa hiçbir şey yazılmaz.
 """
 

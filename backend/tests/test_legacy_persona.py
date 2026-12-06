@@ -144,7 +144,7 @@ async def test_draft_uses_only_included_non_sensitive_memories_and_own_messages(
     [request] = llm.requests
     data = request.messages[0].content
     assert "bisiklet" in data and "domates" in data
-    assert "Kalp ilacı" not in data, "sensitive memories are excluded by default"
+    assert "Kalp ilacı" in data, "sensitive memories are included too (owner's decision)"
     assert "Kardeşimle" not in data, "owner excluded this memory"
     assert "Evlat bugün çok yoruldum ya" in data
     assert "tamam" not in data, "only the owner's own messages, never the assistant's"
@@ -200,19 +200,19 @@ async def test_owner_controls_what_goes_into_the_legacy(client: httpx.AsyncClien
     sensitive = await _memory(client, headers, "Kalp ilacı kullanıyorum.", sensitivity="sensitive")
     items = {m["id"]: m for m in (await client.get("/memories", headers=headers)).json()}
     assert items[normal]["legacy_scope"] == "included"
-    assert items[sensitive]["legacy_scope"] == "excluded", "sensitive starts excluded"
-    assert (await client.get("/legacy/persona", headers=headers)).json()["included_memories"] == 1
+    assert items[sensitive]["legacy_scope"] == "included", "sensitive is included too"
+    assert (await client.get("/legacy/persona", headers=headers)).json()["included_memories"] == 2
 
-    # Sahip hassas anıyı bilerek dahil eder, sıradan olanı çıkarır.
+    # Sahip istediği anıyı çıkarabilir.
     r = await client.patch(
-        f"/memories/{sensitive}", headers=headers, json={"legacy_scope": "included"}
+        f"/memories/{sensitive}", headers=headers, json={"legacy_scope": "excluded"}
     )
-    assert r.status_code == 200 and r.json()["legacy_scope"] == "included"
+    assert r.status_code == 200 and r.json()["legacy_scope"] == "excluded"
     r = await client.patch(
         f"/memories/{normal}", headers=headers, json={"legacy_scope": "excluded"}
     )
     assert r.json()["legacy_scope"] == "excluded"
-    assert (await client.get("/legacy/persona", headers=headers)).json()["included_memories"] == 1
+    assert (await client.get("/legacy/persona", headers=headers)).json()["included_memories"] == 0
     r = await client.patch(f"/memories/{normal}", headers=headers, json={"legacy_scope": "maybe"})
     assert r.status_code == 422
     # Başkasının anısının kapsamı değiştirilemez.
@@ -242,7 +242,7 @@ async def test_preview_chat_uses_draft_and_included_memories(
     assert r.status_code == 200
     system = "\n".join(b.text for b in llm.chat_requests[-1].system)
     assert str(DRAFT["identity"]) in system
-    assert "bisiklet" in system and "Kalp ilacı" not in system
+    assert "bisiklet" in system and "Kalp ilacı" in system, "sensitive memories are included"
 
 
 async def _session(app: FastAPI, headers: dict[str, str]) -> AuthSession:
@@ -389,10 +389,10 @@ async def test_sharing_needs_eva_to_know_you_enough(
 
     for i in range(2):
         await _memory(client, headers, f"Anı {i}")
-    await _memory(client, headers, "Hassas", sensitivity="sensitive")  # dahil değil, sayılmaz
+    await _memory(client, headers, "Hassas", sensitivity="sensitive")  # hassas da dahil, sayılır
     await _say_to_eva(client, headers, 3)
     body = (await client.get("/legacy/persona", headers=headers)).json()
-    assert (body["memory_count"], body["message_count"]) == (2, 3)
+    assert (body["memory_count"], body["message_count"]) == (3, 3)
     assert (body["min_memories"], body["min_messages"]) == (3, 4)
     assert body["knows_you_enough"] is False
     r = await client.post("/legacy/persona/publish", headers=headers)

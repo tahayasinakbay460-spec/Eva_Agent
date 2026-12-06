@@ -76,8 +76,10 @@ def source_for(persona: Persona, user: User) -> str:
 
 
 def legacy_scope_for(sensitivity: str) -> str:
-    # Hassas anılar Miras'a varsayılan olarak girmez; sahibi isterse tek tek ekler (§8.1).
-    return "excluded" if sensitivity == "sensitive" else "included"
+    # Sahibin kararı (2026-12-06): hassas olanlar dahil bütün anılar Miras'a girer; sahibi isterse
+    # tek tek çıkarabilir (PATCH legacy_scope). Hassaslık etiketi yalnızca bilgi olarak kalır.
+    del sensitivity
+    return "included"
 
 
 async def resolve_persona(db: AsyncSession, user: User, persona_id: uuid.UUID | None) -> Persona:
