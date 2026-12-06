@@ -21,14 +21,7 @@ import {
 import { Sheet } from "@/components/ui";
 import { useSession } from "@/hooks/useSession";
 import { messages } from "@/i18n";
-import {
-  avatarImageUrl,
-  listCharacters,
-  mediaOptions,
-  setMediaPreference,
-  type Character,
-  type User,
-} from "@/lib/api/client";
+import { avatarImageUrl, mediaOptions, setMediaPreference, type User } from "@/lib/api/client";
 
 const t = messages();
 const th = t.evaHome;
@@ -64,14 +57,13 @@ type MediaState = Awaited<ReturnType<typeof mediaOptions>>;
 
 /**
  * Ana sayfa = EVA'nın kendisi. Üst yarıda çerçevesiz, hareket eden EVA (EvaLive); altında
- * selamlama, görüntülü / sesli / yazılı konuşma ve "Seninle konuşmak isteyenler" (karakterler).
+ * selamlama, görüntülü / sesli / yazılı konuşma ve EVA Avatarları sırası.
  * "EVA'yı değiştir" EVA karakterlerini listeler: her biri bir yüz + ona eşli ses (media.yaml).
  */
 function Home({ user }: { user: User }) {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [media, setMedia] = useState<MediaState | null>(null);
-  const [image, setImage] = useState<{ key: string; url: string } | null>(null);
-  const [characters, setCharacters] = useState<Character[]>([]);
+ * EVA Avatarları sırası EVA karakterlerini listeler: her biri bir yüz + ona eşli ses (media.yaml).
   const [saving, setSaving] = useState<string | null>(null);
   const [pickError, setPickError] = useState(false);
   const firstName = user.display_name.split(" ")[0];
@@ -84,9 +76,6 @@ function Home({ user }: { user: User }) {
 
   useEffect(() => {
     reloadMedia();
-    listCharacters("public")
-      .then((list) => setCharacters(list.slice(0, 10)))
-      .catch(() => undefined);
   }, [reloadMedia]);
 
   const avatarKey = media?.selected.avatar ?? "";
@@ -228,40 +217,6 @@ function Home({ user }: { user: User }) {
             })}
           </div>
           {pickError && <p className="px-6 pt-2 text-sm text-danger lg:px-10">{th.pickFailed}</p>}
-        </section>
-      )}
-
-      {characters.length > 0 && (
-        <section className="pt-6" aria-labelledby="others-title">
-          <div className="flex items-baseline justify-between px-6 lg:px-10">
-            <h2 id="others-title" className="text-[15px] font-semibold">
-              {th.others}
-            </h2>
-            <Link href="/kesfet" className="text-sm text-accent">
-              {th.othersAll}
-            </Link>
-          </div>
-          <ul className="no-scrollbar flex gap-4 overflow-x-auto px-6 pb-4 pt-3 lg:px-10">
-            {characters.map((c) => (
-              <li key={c.id} className="shrink-0">
-                <Link
-                  href={`/chat?karakter=${encodeURIComponent(c.id)}`}
-                  className="flex w-[68px] flex-col items-center gap-2"
-                >
-                  <CharacterFace
-                    id={c.id}
-                    name={c.name}
-                    hasFace={c.has_face}
-                    catalogAvatar={c.catalog_avatar}
-                    className="h-[64px] w-[64px] rounded-full object-top"
-                  />
-                  <span className="w-full truncate text-center text-xs text-muted">
-                    {c.name.split(" ")[0]}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
         </section>
       )}
 
