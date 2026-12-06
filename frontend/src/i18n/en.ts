@@ -271,6 +271,13 @@ export const en: Messages = {
     title: "Settings",
     sectionLegacy: "Digital Legacy",
   },
+  install: {
+    title: "Add EVA to your phone",
+    ios: 'Tap the Share icon below, then "Add to Home Screen".',
+    android: "Opens full screen, like an app.",
+    install: "Install",
+    close: "Close",
+  },
   evaHome: {
     menu: "Menu",
     history: "Past conversations",

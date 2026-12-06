@@ -272,6 +272,13 @@ export const tr = {
     title: "Ayarlar",
     sectionLegacy: "Dijital Miras",
   },
+  install: {
+    title: "EVA'yı telefonuna ekle",
+    ios: 'Alttaki Paylaş simgesine dokun, sonra "Ana Ekrana Ekle".',
+    android: "Uygulama gibi tam ekran açılır.",
+    install: "Yükle",
+    close: "Kapat",
+  },
   evaHome: {
     menu: "Menü",
     history: "Geçmiş sohbetler",

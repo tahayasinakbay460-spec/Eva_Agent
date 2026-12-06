@@ -6,6 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { AuthScreen } from "@/components/auth/AuthScreen";
 import { CharacterFace } from "@/components/characters/CharacterFace";
 import { EvaLive } from "@/components/EvaPortrait";
+import { InstallHint } from "@/components/InstallHint";
 import { MediaPicker } from "@/components/MediaPicker";
 import { SessionFallback } from "@/components/SessionFallback";
 import {
@@ -168,6 +169,8 @@ function Home({ user }: { user: User }) {
           <ChatIcon size={20} />
         </Link>
       </div>
+
+      <InstallHint />
 
       {evas.length > 0 && (
         <section className="pt-7" aria-labelledby="evas-title">
