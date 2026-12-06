@@ -58,12 +58,12 @@ type MediaState = Awaited<ReturnType<typeof mediaOptions>>;
 /**
  * Ana sayfa = EVA'nın kendisi. Üst yarıda çerçevesiz, hareket eden EVA (EvaLive); altında
  * selamlama, görüntülü / sesli / yazılı konuşma ve EVA Avatarları sırası.
- * "EVA'yı değiştir" EVA karakterlerini listeler: her biri bir yüz + ona eşli ses (media.yaml).
+ * EVA Avatarları sırası EVA karakterlerini listeler: her biri bir yüz + ona eşli ses (media.yaml).
  */
 function Home({ user }: { user: User }) {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [media, setMedia] = useState<MediaState | null>(null);
- * EVA Avatarları sırası EVA karakterlerini listeler: her biri bir yüz + ona eşli ses (media.yaml).
+  const [image, setImage] = useState<{ key: string; url: string } | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [pickError, setPickError] = useState(false);
   const firstName = user.display_name.split(" ")[0];
