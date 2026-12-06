@@ -16,7 +16,6 @@ import {
   MicIcon,
   ChatIcon,
   SparkIcon,
-  SwapIcon,
   VideoIcon,
 } from "@/components/icons";
 import { Sheet } from "@/components/ui";
@@ -51,7 +50,7 @@ export default function HomePage() {
   );
 }
 
-type Sheet = "menu" | "pick" | "looks" | "video" | "voice" | null;
+type Sheet = "menu" | "looks" | "video" | "voice" | null;
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -136,14 +135,7 @@ function Home({ user }: { user: User }) {
       <section className="relative h-[60svh] min-h-[400px] max-h-[640px] lg:rounded-b-[40px]">
         <EvaLive avatarKey={avatarKey} imageUrl={imageUrl} />
 
-        <header className="relative flex items-center justify-between px-4 pt-3 lg:px-8 lg:pt-6">
-          <button
-            type="button"
-            onClick={() => setSheet("pick")}
-            className="glass-pill flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium"
-          >
-            <SwapIcon size={16} /> {th.change}
-          </button>
+        <header className="relative flex items-center justify-end px-4 pt-3 lg:px-8 lg:pt-6">
           <button
             type="button"
             onClick={() => setSheet("menu")}
@@ -188,8 +180,59 @@ function Home({ user }: { user: User }) {
         </Link>
       </div>
 
+      {evas.length > 0 && (
+        <section className="pt-7" aria-labelledby="evas-title">
+          <div className="flex items-baseline justify-between px-6 lg:px-10">
+            <h2 id="evas-title" className="text-[15px] font-semibold">
+              {th.evas}
+            </h2>
+            <button type="button" onClick={() => setSheet("looks")} className="text-sm text-accent">
+              {th.pickMore}
+            </button>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label={th.evas}
+            className="no-scrollbar flex gap-4 overflow-x-auto px-6 pb-1 pt-3 lg:px-10"
+          >
+            {evas.map((a) => {
+              const active = a.key === avatarKey;
+              return (
+                <button
+                  key={a.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={saving !== null}
+                  onClick={() => void pick(a.key, a.voice as string)}
+                  className="flex w-[68px] shrink-0 flex-col items-center gap-2"
+                >
+                  <span
+                    className={`rounded-full p-[3px] transition-shadow ${active ? "shadow-[0_0_0_2px_var(--accent),0_0_18px_var(--accent)]" : ""}`}
+                  >
+                    <CharacterFace
+                      id={`eva-${a.key}`}
+                      name={a.name}
+                      hasFace={false}
+                      catalogAvatar={a.has_image ? a.key : null}
+                      className={`h-[60px] w-[60px] rounded-full object-top transition-opacity ${saving === a.key ? "opacity-50" : ""}`}
+                    />
+                  </span>
+                  <span
+                    className={`w-full truncate text-center text-xs ${active ? "font-semibold text-text" : "text-muted"}`}
+                  >
+                    {a.name}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {pickError && <p className="px-6 pt-2 text-sm text-danger lg:px-10">{th.pickFailed}</p>}
+        </section>
+      )}
+
       {characters.length > 0 && (
-        <section className="pt-7" aria-labelledby="others-title">
+        <section className="pt-6" aria-labelledby="others-title">
           <div className="flex items-baseline justify-between px-6 lg:px-10">
             <h2 id="others-title" className="text-[15px] font-semibold">
               {th.others}
@@ -242,39 +285,6 @@ function Home({ user }: { user: User }) {
         </Sheet>
       )}
 
-      {sheet === "pick" && (
-        <Sheet title={th.pickTitle} onClose={() => setSheet(null)}>
-          <p className="-mt-1 mb-4 text-sm text-muted">{th.pickBody}</p>
-          <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label={th.pickTitle}>
-            {evas.map((a) => {
-              const active = a.key === avatarKey;
-              return (
-                <button
-                  key={a.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  disabled={saving !== null}
-                  onClick={() => void pick(a.key, a.voice as string)}
-                  className={`flex flex-col items-center gap-2 rounded-[20px] p-2 pb-3 text-sm transition-colors ${active ? "bg-accent/15 text-text" : "bg-surface-strong text-muted hover:text-text"}`}
-                >
-                  <AvatarThumb avatarKey={a.key} hasImage={a.has_image} name={a.name} />
-                  <span className="font-medium">{saving === a.key ? th.pickSaving : a.name}</span>
-                </button>
-              );
-            })}
-          </div>
-          {pickError && <p className="mt-3 text-sm text-danger">{th.pickFailed}</p>}
-          <button
-            type="button"
-            onClick={() => setSheet("looks")}
-            className="mt-5 w-full rounded-full border border-border py-3 text-sm text-muted hover:text-text"
-          >
-            {th.pickMore}
-          </button>
-        </Sheet>
-      )}
-
       {sheet === "looks" && (
         <Sheet
           title={th.looks}
@@ -306,28 +316,6 @@ function Home({ user }: { user: User }) {
         </Sheet>
       )}
     </main>
-  );
-}
-
-/** Seçim listesindeki küçük dikey yüz (fotoğraf yoksa adın baş harfi). */
-function AvatarThumb({
-  avatarKey,
-  hasImage,
-  name,
-}: {
-  avatarKey: string;
-  hasImage: boolean;
-  name: string;
-}) {
-  return (
-    <CharacterFace
-      id={`eva-${avatarKey}`}
-      name={name}
-      hasFace={false}
-      catalogAvatar={hasImage ? avatarKey : null}
-      variant="portrait"
-      className="aspect-[3/4] w-full rounded-[14px] text-3xl"
-    />
   );
 }
 
