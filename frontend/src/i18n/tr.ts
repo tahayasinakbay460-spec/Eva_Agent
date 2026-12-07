@@ -726,6 +726,18 @@ export const tr = {
     saving: "Kaydediliyor…",
     saveError: "Kaydedilemedi. Alanları kontrol edip tekrar dene.",
     faceError: "Görsel yüklenemedi (JPEG, PNG ya da WebP, en çok 10 MB).",
+    voiceUpload: "Ses kaydı yükle",
+    voiceUploadBody:
+      "Karakter bu kaydın sesiyle konuşur. 10-30 saniyelik, net, tek kişinin konuştuğu bir kayıt seç.",
+    voiceChange: "Başka kayıt seç",
+    voiceRemove: "Kaydı kaldır",
+    voiceUploaded: "Yüklü ses kaydı kullanılıyor",
+    voiceRights:
+      "Bu sesi kullanma hakkım var (benim sesim ya da sahibinin izni var); sesteki kişi 18 yaşından büyük.",
+    voiceOrPick: "ya da hazır bir ses seç",
+    voiceError: "Ses yüklenemedi (MP3, M4A, WAV, OGG ya da WebM, en çok 15 MB).",
+    voiceTooShort: "Ses kaydı çok kısa; en az 3 saniye olmalı.",
+    voiceServerOff: "Ses sunucusu şu an kapalı; GPU açıkken tekrar dene. Karakter kaydedildi.",
     limitError: "Karakter sınırına ulaştın.",
     back: "Geri",
   },

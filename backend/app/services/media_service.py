@@ -135,6 +135,19 @@ def _persona_face_usable(persona: Persona, providers: _Providers) -> bool:
     return persona.face_blob_key is not None and providers.avatar_accepts_image
 
 
+def persona_voice_id(persona: Persona, tts_provider: str) -> str | None:
+    """Karaktere yüklenen sesin ses sunucusundaki id'si (şu anki TTS sağlayıcısındaysa)."""
+    value = (persona.policy or {}).get("voice_asset")
+    if not isinstance(value, dict) or value.get("provider") != tts_provider:
+        return None
+    asset_id = value.get("asset_id")
+    return asset_id if isinstance(asset_id, str) and asset_id else None
+
+
+def _persona_voice_usable(persona: Persona, providers: _Providers) -> bool:
+    return persona_voice_id(persona, providers.tts) is not None
+
+
 def voice_key_valid(settings: Settings, registry: ProviderRegistry, key: str) -> bool:
     """Karakterin varsayılan sesi olarak seçilebilir bir hazır ses mi?"""
     return key in _available_keys(catalog(settings), _providers(registry), "voice")
@@ -157,7 +170,9 @@ def _defaults(cat: MediaCatalog, persona: Persona, providers: _Providers) -> Cho
         base = Choice(voice=cat.default("eva", "voice"), avatar=cat.default("eva", "avatar"))
     # Karakter: kendi sesi ve yüzü varsa varsayılan onlardır.
     voice = base.voice
-    if persona.voice_key and persona.voice_key in _available_keys(cat, providers, "voice"):
+    if _persona_voice_usable(persona, providers):
+        voice = PERSONA_FACE
+    elif persona.voice_key and persona.voice_key in _available_keys(cat, providers, "voice"):
         voice = persona.voice_key
     avatar = PERSONA_FACE if _persona_face_usable(persona, providers) else base.avatar
     return Choice(voice=voice, avatar=avatar)
@@ -184,8 +199,14 @@ async def chosen(
             return value
         return default
 
+    # Karaktere ses kaydı yüklendiyse o karakter hep kendi sesiyle konuşur.
+    voice = (
+        PERSONA_FACE
+        if _persona_voice_usable(persona, providers)
+        else pick(pref.voice_key if pref else None, "voice", defaults.voice)
+    )
     return Choice(
-        voice=pick(pref.voice_key if pref else None, "voice", defaults.voice),
+        voice=voice,
         avatar=pick(pref.avatar_key if pref else None, "avatar", defaults.avatar),
     )
 
@@ -245,6 +266,9 @@ async def set_preference(
         elif kind == "avatar" and value == PERSONA_FACE:
             if not _persona_face_usable(persona, providers):
                 raise MediaChoiceError("no_persona_face")
+        elif kind == "voice" and value == PERSONA_FACE:
+            if not _persona_voice_usable(persona, providers):
+                raise MediaChoiceError("no_persona_voice")
         elif value not in _choosable(cat, providers, kind):
             raise MediaChoiceError(f"unknown_{kind}", status=422)
 

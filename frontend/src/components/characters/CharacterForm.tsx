@@ -19,8 +19,10 @@ import {
   errorCode,
   mediaOptions,
   removeCharacterFace,
+  removeCharacterVoice,
   updateCharacter,
   uploadCharacterFace,
+  uploadCharacterVoice,
   type Character,
   type CharacterIn,
   type MediaOption,
@@ -60,6 +62,9 @@ export function CharacterForm({
   const [preview, setPreview] = useState<string | null>(null);
   const [removeFace, setRemoveFace] = useState(false);
   const [rights, setRights] = useState(false);
+  const [voiceFile, setVoiceFile] = useState<File | null>(null);
+  const [removeVoice, setRemoveVoice] = useState(false);
+  const [voiceRights, setVoiceRights] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Düzenlemede doğrudan kişilik adımından başlanır; fotoğraf adımına geri dönülebilir.
@@ -98,7 +103,7 @@ export function CharacterForm({
   }
 
   const required = name.trim() && identity.trim() && personality.trim();
-  const canSave = Boolean(required) && !busy && (!photo || rights);
+  const canSave = Boolean(required) && !busy && (!photo || rights) && (!voiceFile || voiceRights);
   // Her adımın "devam edilebilir mi" koşulu.
   const stepOk = [!photo || rights, Boolean(required), canSave];
 
@@ -145,6 +150,22 @@ export function CharacterForm({
     } catch {
       // Karakter kaydedildi; yalnızca görsel olmadı. Düzenleme ekranında tekrar denenebilir.
       setError(t.faceError);
+      setBusy(false);
+      return;
+    }
+    try {
+      if (voiceFile) saved = await uploadCharacterVoice(saved.id, voiceFile);
+      else if (removeVoice && saved.has_voice) saved = await removeCharacterVoice(saved.id);
+    } catch (err) {
+      // Karakter kaydedildi; yalnızca ses olmadı. Düzenleme ekranında tekrar denenebilir.
+      const code = errorCode(err);
+      setError(
+        code === "sample_too_short"
+          ? t.voiceTooShort
+          : code === "voice_server_unavailable"
+            ? t.voiceServerOff
+            : t.voiceError,
+      );
       setBusy(false);
       return;
     }
@@ -379,6 +400,48 @@ export function CharacterForm({
       {step === 2 && (
         <section className="space-y-4">
           <StepTitle title={w.voiceTitle} body={w.voiceBody} />
+          <div className="card space-y-3 p-4">
+            <p className="font-semibold">{t.voiceUpload}</p>
+            <p className="text-xs text-muted">{t.voiceUploadBody}</p>
+            {voiceFile ? (
+              <p className="truncate text-sm text-accent">{voiceFile.name}</p>
+            ) : initial?.has_voice && !removeVoice ? (
+              <p className="text-sm text-accent">{t.voiceUploaded}</p>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <label className="btn-primary cursor-pointer rounded-full px-4 py-2 font-semibold">
+                {voiceFile || (initial?.has_voice && !removeVoice) ? t.voiceChange : t.voiceUpload}
+                <input
+                  type="file"
+                  accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm"
+                  className="sr-only"
+                  onChange={(e) => {
+                    setVoiceFile(e.target.files?.[0] ?? null);
+                    setRemoveVoice(false);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {(voiceFile || (initial?.has_voice && !removeVoice)) && (
+                <button
+                  type="button"
+                  className="text-muted underline"
+                  onClick={() => {
+                    setVoiceFile(null);
+                    setRemoveVoice(true);
+                  }}
+                >
+                  {t.voiceRemove}
+                </button>
+              )}
+            </div>
+            {voiceFile && (
+              <Checkbox checked={voiceRights} onChange={setVoiceRights}>
+                {t.voiceRights}
+              </Checkbox>
+            )}
+          </div>
+          <p className="text-center text-xs text-muted">{t.voiceOrPick}</p>
           <ul
             className="card divide-y divide-border overflow-hidden"
             role="radiogroup"

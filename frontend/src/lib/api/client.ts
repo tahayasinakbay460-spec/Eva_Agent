@@ -362,6 +362,20 @@ export async function uploadCharacterFace(id: string, file: Blob): Promise<Chara
   return (await res.json()) as Character;
 }
 
+/** Karakterin sesini ham ses dosyasından oluşturur; kullanıcı hak / 18+ beyanını onaylamış olmalı. */
+export async function uploadCharacterVoice(id: string, file: Blob): Promise<Character> {
+  const headers = new Headers({ "Content-Type": file.type || "application/octet-stream" });
+  const res = await apiFetch(`/characters/${encodeURIComponent(id)}/voice?rights_confirmed=true`, {
+    method: "PUT",
+    headers,
+    body: file,
+  });
+  if (!res.ok) throw new ApiError(res.status, await res.text());
+  return (await res.json()) as Character;
+}
+export const removeCharacterVoice = (id: string) =>
+  request<Character>(`/characters/${encodeURIComponent(id)}/voice`, { method: "DELETE" });
+
 /* Miras (Faz 5, ADR 0010): sahibin kişilik taslağı, yayın, anahtarlar; alıcının anahtar ekranı. */
 
 export type LegacyPersona = Schemas["LegacyPersonaOut"];

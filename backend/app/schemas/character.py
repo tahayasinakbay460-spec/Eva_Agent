@@ -34,6 +34,8 @@ class CharacterOut(BaseModel):
     visibility: Visibility
     voice_key: str | None
     has_face: bool
+    # Karaktere ses kaydı yüklendi mi (yüklendiyse görüşmede o sesle konuşur).
+    has_voice: bool = False
     is_mine: bool
     # Bizim yazdığımız hazır karakter (kimsenin malı değil, düzenlenemez).
     builtin: bool

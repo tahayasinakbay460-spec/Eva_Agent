@@ -554,6 +554,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/{character_id}/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Upload Voice */
+        put: operations["upload_voice_characters__character_id__voice_put"];
+        post?: never;
+        /** Delete Voice */
+        delete: operations["delete_voice_characters__character_id__voice_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/legacy/persona": {
         parameters: {
             query?: never;
@@ -1927,6 +1945,11 @@ export interface components {
             voice_key: string | null;
             /** Has Face */
             has_face: boolean;
+            /**
+             * Has Voice
+             * @default false
+             */
+            has_voice: boolean;
             /** Is Mine */
             is_mine: boolean;
             /** Builtin */
@@ -4208,6 +4231,78 @@ export interface operations {
         };
     };
     delete_face_characters__character_id__face_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_voice_characters__character_id__voice_put: {
+        parameters: {
+            query?: {
+                rights_confirmed?: boolean;
+            };
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "audio/mp4": string;
+                "audio/mpeg": string;
+                "audio/ogg": string;
+                "audio/wav": string;
+                "audio/webm": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_voice_characters__character_id__voice_delete: {
         parameters: {
             query?: never;
             header?: never;

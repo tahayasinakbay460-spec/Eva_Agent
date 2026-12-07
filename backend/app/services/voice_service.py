@@ -407,6 +407,12 @@ class CallTurns:
             if voice_asset.provider != tts_provider:
                 raise MediaNotReadyError("voice_provider_mismatch")
             voice_id = voice_asset.asset_id
+        elif call.voice_key == PERSONA_FACE:
+            # Karaktere yüklenen ses (sahibinin hak + 18+ beyanıyla; ADR 0009 demo istisnası).
+            persona_voice = media_service.persona_voice_id(persona, tts_provider)
+            if persona_voice is None:
+                raise MediaNotReadyError("no_persona_voice")
+            voice_id = persona_voice
         else:
             try:
                 voice_id = catalog.provider_id("voice", call.voice_key, tts_provider)

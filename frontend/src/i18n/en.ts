@@ -727,6 +727,19 @@ export const en: Messages = {
     saving: "Saving…",
     saveError: "Couldn't save. Check the fields and try again.",
     faceError: "Couldn't upload the image (JPEG, PNG or WebP, up to 10 MB).",
+    voiceUpload: "Upload a voice recording",
+    voiceUploadBody:
+      "The character speaks with this recording's voice. Pick a clear 10-30 second clip of one person speaking.",
+    voiceChange: "Pick another recording",
+    voiceRemove: "Remove recording",
+    voiceUploaded: "Using the uploaded voice",
+    voiceRights:
+      "I have the right to use this voice (it's mine or its owner agreed); the person is over 18.",
+    voiceOrPick: "or pick a ready-made voice",
+    voiceError: "Couldn't upload the voice (MP3, M4A, WAV, OGG or WebM, up to 15 MB).",
+    voiceTooShort: "The recording is too short; it must be at least 3 seconds.",
+    voiceServerOff:
+      "The voice server is off right now; try again while the GPU is on. The character was saved.",
     limitError: "You've reached the character limit.",
     back: "Back",
   },

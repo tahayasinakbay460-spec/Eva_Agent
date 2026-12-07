@@ -116,7 +116,7 @@ async def delete_character(
     request: Request, character_id: uuid.UUID, user: CurrentUser, db: DB
 ) -> Response:
     persona = await _owned(db, user, character_id)
-    await character_service.delete(db, _store(request), persona)
+    await character_service.delete(db, _store(request), persona, request.app.state.registry)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -157,6 +157,48 @@ async def upload_face(
         )
     except character_service.CharacterError as exc:
         raise _raise(exc) from exc
+    return character_service.to_out(persona, user, request.app.state.settings)
+
+
+@router.put(
+    "/{character_id}/voice",
+    response_model=CharacterOut,
+    dependencies=[upload_limit],
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                t: {"schema": {"type": "string", "format": "binary"}}
+                for t in sorted(biometric_service.AUDIO_TYPES)
+            },
+        }
+    },
+)
+async def upload_voice(
+    request: Request,
+    character_id: uuid.UUID,
+    user: CurrentUser,
+    db: DB,
+    # Kullanıcının beyanı: sesi kullanma hakkı var, sesteki kişi 18 yaşından büyük.
+    rights_confirmed: Annotated[bool, Query()] = False,
+) -> CharacterOut:
+    persona = await _owned(db, user, character_id)
+    if not rights_confirmed:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "rights_not_confirmed")
+    data = await read_body_limited(request, character_service.VOICE_SIZE_LIMIT)
+    try:
+        await character_service.set_voice(db, request.app.state.registry, user, persona, data=data)
+    except character_service.CharacterError as exc:
+        raise _raise(exc) from exc
+    return character_service.to_out(persona, user, request.app.state.settings)
+
+
+@router.delete("/{character_id}/voice", response_model=CharacterOut, dependencies=[default_limit])
+async def delete_voice(
+    request: Request, character_id: uuid.UUID, user: CurrentUser, db: DB
+) -> CharacterOut:
+    persona = await _owned(db, user, character_id)
+    await character_service.remove_voice(db, request.app.state.registry, persona)
     return character_service.to_out(persona, user, request.app.state.settings)
 
 

@@ -401,3 +401,57 @@ async def test_builtin_catalog_avatar_comes_from_media_yaml(
     assert fatih["catalog_avatar"] == "fatih"
     options = (await client.get(f"/media/options?persona_id={fatih['id']}", headers=headers)).json()
     assert options["defaults"] == {"voice": "deep", "avatar": "fatih"}
+
+
+def _wav() -> bytes:
+    """Kısa, geçerli bir WAV başlığı + sessizlik (sihirli baytlar yeter)."""
+    import struct
+
+    data = b"\x00\x00" * 16000
+    header = b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt "
+    header += struct.pack("<IHHIIHH", 16, 1, 1, 16000, 32000, 2, 16)
+    return header + b"data" + struct.pack("<I", len(data)) + data
+
+
+async def test_character_voice_upload_is_used_in_calls(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    ayse, mehmet = await login(client, "ayse"), await login(client, "mehmet")
+    cid = await _create(client, ayse, voice_key="deep")
+
+    def upload(
+        headers: dict[str, str], *, confirmed: bool = True, body: bytes | None = None
+    ) -> Any:
+        return client.put(
+            f"/characters/{cid}/voice",
+            params={"rights_confirmed": str(confirmed).lower()},
+            headers={**headers, "Content-Type": "audio/x-m4a"},
+            content=_wav() if body is None else body,
+        )
+
+    assert (await upload(ayse, confirmed=False)).status_code == 422
+    assert (await upload(ayse, body=b"not audio at all")).status_code == 415
+    # Başkasının karakterine ses yüklenemez.
+    assert (await upload(mehmet)).status_code == 404
+    # Oturum/CSRF başlığı olmadan reddedilir.
+    assert (await client.put(f"/characters/{cid}/voice", content=_wav())).status_code in (401, 403)
+
+    r = await upload(ayse)
+    assert r.status_code == 200, r.text
+    assert r.json()["has_voice"] is True
+
+    options = (await client.get(f"/media/options?persona_id={cid}", headers=ayse)).json()
+    assert options["selected"]["voice"] == PERSONA_FACE
+
+    r = await client.post("/voice/calls", headers=ayse, json={"mode": "voice", "persona_id": cid})
+    assert r.status_code == 201, r.text
+    media = await _media(app, r.json()["call_id"], accepts_image=False)
+    voices = app.state.registry.voice_enrollment().assets
+    assert media.voice_id in voices
+
+    # Ses silinince karakter yine katalog sesine döner, sunucudaki kayıt da silinir.
+    r = await client.delete(f"/characters/{cid}/voice", headers=ayse)
+    assert r.status_code == 200 and r.json()["has_voice"] is False
+    assert media.voice_id not in app.state.registry.voice_enrollment().assets
+    options = (await client.get(f"/media/options?persona_id={cid}", headers=ayse)).json()
+    assert options["selected"]["voice"] == "deep"

@@ -9,6 +9,7 @@ görseli sahibinin veri anahtarıyla şifreli saklanır ve fotoğraftan
 """
 
 import asyncio
+import contextlib
 import uuid
 from dataclasses import dataclass
 
@@ -21,6 +22,7 @@ from app.models.user import User
 from app.persona.blocklist import blocklist_for
 from app.persona.media import FILE_PREFIX, MediaNotConfiguredError
 from app.persona.types import PersonaDefinition
+from app.providers.base import EnrollmentSample, ProviderError
 from app.providers.registry import ProviderRegistry
 from app.schemas.character import CharacterIn, CharacterOut, Visibility
 from app.services import audit, media_service
@@ -35,6 +37,16 @@ from app.storage.encrypted import EncryptedStore
 
 MAX_CHARACTERS_PER_USER = 50
 FACE_SIZE_LIMIT = IMAGE_SIZE_LIMIT
+VOICE_SIZE_LIMIT = 15 * 1024 * 1024
+# Ses dosyasının gerçek türü (sihirli baytlar) → ses sunucusuna verilen tür. Telefonlar
+# m4a/mp3/wav için farklı Content-Type yazıyor; başlığa değil içeriğe bakılır.
+_AUDIO_BY_CONTAINER = {
+    "webm": "audio/webm",
+    "ogg": "audio/ogg",
+    "wav": "audio/wav",
+    "mp4": "audio/mp4",
+    "mpeg": "audio/mpeg",
+}
 
 
 class CharacterNotFoundError(LookupError):
@@ -95,6 +107,7 @@ def to_out(persona: Persona, user: User, settings: Settings | None = None) -> Ch
         visibility=visibility,
         voice_key=persona.voice_key,
         has_face=persona.face_blob_key is not None,
+        has_voice=voice_asset(persona) is not None,
         is_mine=persona.owner_id == user.id,
         builtin=persona.owner_id is None,
         catalog_avatar=_catalog_avatar(settings, persona),
@@ -208,10 +221,17 @@ async def get_owned(db: AsyncSession, user: User, character_id: uuid.UUID) -> Pe
     return persona
 
 
-async def delete(db: AsyncSession, store: EncryptedStore, persona: Persona) -> None:
-    """Karakteri, yüz görselini ve (veritabanında zincirleme) ona ait sohbetleri siler."""
+async def delete(
+    db: AsyncSession,
+    store: EncryptedStore,
+    persona: Persona,
+    registry: ProviderRegistry | None = None,
+) -> None:
+    """Karakteri, yüz görselini, yüklenen sesini ve (veritabanında zincirleme) ona ait
+    sohbetleri siler."""
     if persona.face_blob_key:
         await store.delete("media", persona.face_blob_key)
+    old_voice = voice_asset(persona)
     audit.record(
         db,
         action="character.deleted",
@@ -222,6 +242,8 @@ async def delete(db: AsyncSession, store: EncryptedStore, persona: Persona) -> N
     )
     await db.delete(persona)
     await db.commit()
+    if old_voice and registry is not None:
+        await _drop_voice(registry, old_voice)
 
 
 async def set_face(
@@ -290,3 +312,91 @@ async def face(db: AsyncSession, store: EncryptedStore, persona: Persona) -> Cha
         return None
     data = await store.get(db, persona.owner_id, "media", persona.face_blob_key)
     return CharacterFace(data, persona.face_media_type or "image/png")
+
+
+def voice_asset(persona: Persona) -> tuple[str, str] | None:
+    """Karaktere yüklenen sesin ses sunucusundaki kaydı: (sağlayıcı, kayıt id'si)."""
+    value = (persona.policy or {}).get("voice_asset")
+    if not isinstance(value, dict):
+        return None
+    provider, asset_id = value.get("provider"), value.get("asset_id")
+    if isinstance(provider, str) and isinstance(asset_id, str) and provider and asset_id:
+        return provider, asset_id
+    return None
+
+
+async def _drop_voice(registry: ProviderRegistry, asset: tuple[str, str]) -> None:
+    """Eski ses kaydını ses sunucusundan siler; sunucu kapalıysa sessizce geçer."""
+    provider = registry.voice_enrollment()
+    if provider.name != asset[0]:
+        return
+    with contextlib.suppress(ProviderError):
+        await provider.delete_voice(asset[1])
+
+
+async def set_voice(
+    db: AsyncSession,
+    registry: ProviderRegistry,
+    user: User,
+    persona: Persona,
+    *,
+    data: bytes,
+) -> None:
+    """Karakterin sesini yüklenen kayıttan oluşturur (kullanıcının hak + 18+ beyanıyla, yüz
+    görseliyle aynı kural; ADR 0009 demo istisnası). Kayıt ses sunucusuna gider; sunucu onu
+    her cümlede örnek olarak kullanır. Yenisi eskisinin yerine geçer."""
+    if not data:
+        raise CharacterError("file_empty", status=422)
+    if len(data) > VOICE_SIZE_LIMIT:
+        raise CharacterError("file_too_large", status=413)
+    container = sniff_container(data)
+    media_type = _AUDIO_BY_CONTAINER.get(container or "")
+    if media_type is None:
+        raise CharacterError("unsupported_media_type", status=415)
+    provider = registry.voice_enrollment()
+    try:
+        ref = await provider.create_voice(
+            [EnrollmentSample(data, media_type)], label=f"character:{persona.id}"
+        )
+    except ProviderError as exc:
+        if "sample_too_short" in str(exc):
+            raise CharacterError("sample_too_short", status=422) from exc
+        if exc.retryable:
+            raise CharacterError("voice_server_unavailable", status=503) from exc
+        raise CharacterError("voice_rejected", status=422) from exc
+
+    old = voice_asset(persona)
+    persona.policy = {
+        **(persona.policy or {}),
+        "voice_asset": {"provider": ref.provider, "asset_id": ref.asset_id},
+    }
+    audit.record(
+        db,
+        action="character.voice_set",
+        target_type="persona",
+        target_id=persona.id,
+        user_id=user.id,
+        actor_id=user.id,
+        meta={"rights_confirmed": True},
+    )
+    await db.commit()
+    if old:
+        await _drop_voice(registry, old)
+
+
+async def remove_voice(db: AsyncSession, registry: ProviderRegistry, persona: Persona) -> None:
+    old = voice_asset(persona)
+    policy = dict(persona.policy or {})
+    policy.pop("voice_asset", None)
+    persona.policy = policy
+    audit.record(
+        db,
+        action="character.voice_removed",
+        target_type="persona",
+        target_id=persona.id,
+        user_id=persona.owner_id,
+        actor_id=persona.owner_id,
+    )
+    await db.commit()
+    if old:
+        await _drop_voice(registry, old)
