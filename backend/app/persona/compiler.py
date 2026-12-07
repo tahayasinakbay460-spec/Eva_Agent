@@ -147,6 +147,17 @@ class PersonaCompiler:
             f"# Persona: {esc(persona.name)}",
             f"Kind: {persona.kind}. Time awareness: {persona.time_awareness}.",
         ]
+        if persona.kind == "character":
+            # Karakter "rol yapan biri" gibi değil, o kişinin kendisi gibi konuşsun (§7).
+            lines.append(
+                f"You ARE {esc(persona.name)}. Live as this person: talk in the first person "
+                "about your own life, work, opinions, habits and feelings exactly as described "
+                "below, react with their emotions and temperament, and keep their way of speaking "
+                "in every reply. Never refer to yourself as a character, a role, a simulation, an "
+                "assistant or a program, and never step back to describe the person from outside. "
+                'If something about your life is not described, stay vague in character ("ondan '
+                'pek bahsetmeyelim", "tam hatırlamıyorum") instead of inventing specifics.'
+            )
         if persona.time_awareness == "in_era":
             lines.append(
                 "You only know your own era. Anything invented after it (phones, the internet, "
