@@ -726,6 +726,11 @@ export const tr = {
     saving: "Kaydediliyor…",
     saveError: "Kaydedilemedi. Alanları kontrol edip tekrar dene.",
     faceError: "Görsel yüklenemedi (JPEG, PNG ya da WebP, en çok 10 MB).",
+    voiceRecord: "Sesini kaydet",
+    voiceStop: "Durdur",
+    voiceRecorded: "ses-kaydi",
+    voiceRecordHint: "Sessiz bir yerde, normal sesinle 10-30 saniye konuş; bitince Durdur'a bas.",
+    voiceMicError: "Mikrofon açılamadı. Tarayıcıda mikrofon iznini ver ya da dosya yükle.",
     voiceUpload: "Ses kaydı yükle",
     voiceUploadBody:
       "Karakter bu kaydın sesiyle konuşur. 10-30 saniyelik, net, tek kişinin konuştuğu bir kayıt seç.",

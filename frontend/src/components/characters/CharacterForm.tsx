@@ -28,6 +28,10 @@ import {
   type MediaOption,
 } from "@/lib/api/client";
 import { CharacterFace, forgetCharacterFace } from "./CharacterFace";
+import { useRecorder } from "@/hooks/useRecorder";
+
+// Uygulama içi ses kaydı en fazla bu kadar sürer (ses sunucusu 5-30 sn'lik örnek kullanıyor).
+const VOICE_RECORD_MAX_S = 30;
 
 const t = messages().characters;
 const w = t.wizard;
@@ -65,6 +69,23 @@ export function CharacterForm({
   const [voiceFile, setVoiceFile] = useState<File | null>(null);
   const [removeVoice, setRemoveVoice] = useState(false);
   const [voiceRights, setVoiceRights] = useState(false);
+  const recorder = useRecorder("audio", VOICE_RECORD_MAX_S);
+
+  async function recordVoice() {
+    if (recorder.recording) {
+      recorder.stop();
+      return;
+    }
+    const result = await recorder.start();
+    if (!result) return;
+    const ext = result.blob.type.includes("mp4")
+      ? "m4a"
+      : result.blob.type.includes("ogg")
+        ? "ogg"
+        : "webm";
+    setVoiceFile(new File([result.blob], `${t.voiceRecorded}.${ext}`, { type: result.blob.type }));
+    setRemoveVoice(false);
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Düzenlemede doğrudan kişilik adımından başlanır; fotoğraf adımına geri dönülebilir.
@@ -409,7 +430,16 @@ export function CharacterForm({
               <p className="text-sm text-accent">{t.voiceUploaded}</p>
             ) : null}
             <div className="flex flex-wrap items-center gap-3 text-sm">
-              <label className="btn-primary cursor-pointer rounded-full px-4 py-2 font-semibold">
+              <button
+                type="button"
+                onClick={() => void recordVoice()}
+                className={`rounded-full px-4 py-2 font-semibold ${recorder.recording ? "bg-danger text-white" : "btn-primary"}`}
+              >
+                {recorder.recording
+                  ? `${t.voiceStop} · ${recorder.elapsed}/${VOICE_RECORD_MAX_S} sn`
+                  : t.voiceRecord}
+              </button>
+              <label className="cursor-pointer rounded-full bg-surface-strong px-4 py-2 font-semibold">
                 {voiceFile || (initial?.has_voice && !removeVoice) ? t.voiceChange : t.voiceUpload}
                 <input
                   type="file"
@@ -435,6 +465,8 @@ export function CharacterForm({
                 </button>
               )}
             </div>
+            {recorder.recording && <p className="text-xs text-muted">{t.voiceRecordHint}</p>}
+            {recorder.error && <ErrorText>{t.voiceMicError}</ErrorText>}
             {voiceFile && (
               <Checkbox checked={voiceRights} onChange={setVoiceRights}>
                 {t.voiceRights}

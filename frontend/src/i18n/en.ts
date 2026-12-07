@@ -727,6 +727,11 @@ export const en: Messages = {
     saving: "Saving…",
     saveError: "Couldn't save. Check the fields and try again.",
     faceError: "Couldn't upload the image (JPEG, PNG or WebP, up to 10 MB).",
+    voiceRecord: "Record voice",
+    voiceStop: "Stop",
+    voiceRecorded: "voice-recording",
+    voiceRecordHint: "Somewhere quiet, speak normally for 10-30 seconds; tap Stop when done.",
+    voiceMicError: "Couldn't open the microphone. Allow microphone access or upload a file.",
     voiceUpload: "Upload a voice recording",
     voiceUploadBody:
       "The character speaks with this recording's voice. Pick a clear 10-30 second clip of one person speaking.",
