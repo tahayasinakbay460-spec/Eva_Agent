@@ -729,6 +729,7 @@ export const tr = {
     back: "Geri",
   },
   legacy: {
+    soon: "Yakında",
     checkTitle: "Sistem kontrolü",
     checkFace: "Yüzün",
     checkVoice: "Sesin",

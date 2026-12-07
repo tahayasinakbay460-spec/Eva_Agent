@@ -202,13 +202,18 @@ function Home({ user }: { user: User }) {
                   <span
                     className={`rounded-full p-[3px] transition-shadow ${active ? "shadow-[0_0_0_2px_var(--accent),0_0_18px_var(--accent)]" : ""}`}
                   >
-                    <CharacterFace
-                      id={`eva-${a.key}`}
-                      name={a.name}
-                      hasFace={false}
-                      catalogAvatar={a.has_image ? a.key : null}
-                      className={`h-[60px] w-[60px] rounded-full object-top transition-opacity ${saving === a.key ? "opacity-50" : ""}`}
-                    />
+                    <span
+                      className={`relative block h-[60px] w-[60px] overflow-hidden rounded-full transition-opacity ${saving === a.key ? "opacity-50" : ""}`}
+                    >
+                      <CharacterFace
+                        id={`eva-${a.key}`}
+                        name={a.name}
+                        hasFace={false}
+                        catalogAvatar={a.has_image ? a.key : null}
+                        className="h-full w-full rounded-full object-top"
+                      />
+                      <MiniLoop avatarKey={a.key} />
+                    </span>
                   </span>
                   <span
                     className={`w-full truncate text-center text-xs ${active ? "font-semibold text-text" : "text-muted"}`}
@@ -274,6 +279,28 @@ function Home({ user }: { user: User }) {
         </Sheet>
       )}
     </main>
+  );
+}
+
+/**
+ * Yuvarlak yüzün üstünde küçük döngü video (public/eva/<anahtar>-mini.mp4). Video yoksa ya da
+ * açılamazsa görünmez; altında fotoğraf kalır.
+ */
+function MiniLoop({ avatarKey }: { avatarKey: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <video
+      src={`/eva/${avatarKey}-mini.mp4`}
+      autoPlay
+      loop
+      muted
+      playsInline
+      preload="metadata"
+      aria-hidden="true"
+      onError={() => setFailed(true)}
+      className="absolute inset-0 h-full w-full object-cover object-top"
+    />
   );
 }
 

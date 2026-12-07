@@ -730,6 +730,7 @@ export const en: Messages = {
     back: "Back",
   },
   legacy: {
+    soon: "Soon",
     checkTitle: "System check",
     checkFace: "Your face",
     checkVoice: "Your voice",

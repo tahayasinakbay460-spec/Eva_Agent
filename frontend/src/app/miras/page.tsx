@@ -170,8 +170,8 @@ function Legacy() {
           hint={t.posthumousHint
             .replace("{days}", String(posthumous.inactivity_days))
             .replace("{warn}", String(posthumous.warning_days))}
-          status={posthumous.state === "off" ? t.tapToShare : t.posthumousState[posthumous.state]}
-          onOpen={() => openSheet("posthumous")}
+          // Sahibin kararı (2026-12-07): vefat sonrası şimdilik "Yakında"; arka uç hazır, ekran kapalı.
+          status=""
         />
       )}
 
@@ -305,26 +305,35 @@ function ModeCard({
   title: string;
   hint: string;
   status: string;
-  onOpen: () => void;
+  onOpen?: () => void;
 }) {
   const style = tone === "living" ? "border-accent/40 bg-accent/10" : "border-amber/40 bg-amber/5";
   return (
     <button
       type="button"
       onClick={onOpen}
-      className={`block w-full space-y-3 rounded-3xl border p-5 text-left transition-transform active:scale-[0.99] ${style}`}
+      disabled={!onOpen}
+      className={`block w-full space-y-3 rounded-3xl border p-5 text-left transition-transform active:scale-[0.99] disabled:opacity-60 disabled:active:scale-100 ${style}`}
     >
       <span className="flex items-center gap-2">
         <span className={tone === "living" ? "text-accent" : "text-amber"}>
           {tone === "living" ? <HeartIcon /> : <InfinityIcon />}
         </span>
         <span className="flex-1 text-lg font-semibold">{title}</span>
-        <ChevronRight size={18} className="text-muted" />
+        {onOpen ? (
+          <ChevronRight size={18} className="text-muted" />
+        ) : (
+          <span className="rounded-full bg-amber/15 px-2.5 py-0.5 text-xs font-semibold text-amber">
+            {t.soon}
+          </span>
+        )}
       </span>
       <span className="block text-xs text-muted">{hint}</span>
-      <span className={`block text-sm ${tone === "living" ? "text-accent" : "text-amber"}`}>
-        {status}
-      </span>
+      {status && (
+        <span className={`block text-sm ${tone === "living" ? "text-accent" : "text-amber"}`}>
+          {status}
+        </span>
+      )}
     </button>
   );
 }
