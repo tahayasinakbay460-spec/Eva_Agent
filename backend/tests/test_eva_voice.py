@@ -125,3 +125,22 @@ def test_registered_as_network_adapters() -> None:
         create_adapter("voice_enrollment", "eva_voice", api_url="http://gpu"),
         EvaVoiceEnrollmentProvider,
     )
+
+
+async def test_warm_voice_reads_one_sentence_with_the_new_voice() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def server(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/tts"
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, content=b"\x00\x00" * 100)
+
+    voices = EvaVoiceEnrollmentProvider(transport=httpx.MockTransport(server))
+    await voices.warm_voice("v_abc")
+    assert seen and seen[0]["voice_id"] == "v_abc" and seen[0]["text"]
+
+    def down(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503)
+
+    with pytest.raises(ProviderError):
+        await EvaVoiceEnrollmentProvider(transport=httpx.MockTransport(down)).warm_voice("v_abc")

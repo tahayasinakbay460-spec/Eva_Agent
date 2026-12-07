@@ -167,6 +167,21 @@ class EvaVoiceEnrollmentProvider:
             raise ProviderError("eva_voice returned no voice id", retryable=False)
         return ProviderAssetRef(provider=self.name, asset_id=voice_id)
 
+    async def warm_voice(self, asset_id: str, text: str = "Merhaba, nasılsın?") -> None:
+        """Yeni klon sesi hemen bir kez okutur. Ses sunucusu bir sesi ilk kullanışta hazırlar
+        (örnek önbelleği + derleme; ölçüm: ~40 sn); bu iş görüşmenin ilk cümlesine kalırsa
+        görüşme zaman aşımına düşer. Kayıt anında yapılınca ilk görüşme beklemez."""
+        body = {"text": text, "voice_id": asset_id, "sample_rate": 16_000}
+        try:
+            async with self._http.client() as client:
+                async with client.stream("POST", "/tts", json=body) as r:
+                    async for _ in r.aiter_bytes():
+                        pass
+        except httpx.HTTPError as exc:
+            raise ProviderError("eva_voice connection error", retryable=True) from exc
+        if r.status_code != 200:
+            raise ProviderError(f"eva_voice warm failed: {r.status_code}", retryable=True)
+
     async def delete_voice(self, asset_id: str) -> None:
         try:
             async with self._http.client() as client:

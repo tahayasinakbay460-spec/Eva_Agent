@@ -726,6 +726,7 @@ export const tr = {
     saving: "Kaydediliyor…",
     saveError: "Kaydedilemedi. Alanları kontrol edip tekrar dene.",
     faceError: "Görsel yüklenemedi (JPEG, PNG ya da WebP, en çok 10 MB).",
+    voicePreparing: "Ses hazırlanıyor, bu bir dakika kadar sürebilir; sayfadan çıkma.",
     voiceRecord: "Sesini kaydet",
     voiceStop: "Durdur",
     voiceRecorded: "ses-kaydi",

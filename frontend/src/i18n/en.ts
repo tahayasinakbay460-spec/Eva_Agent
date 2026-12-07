@@ -727,6 +727,7 @@ export const en: Messages = {
     saving: "Saving…",
     saveError: "Couldn't save. Check the fields and try again.",
     faceError: "Couldn't upload the image (JPEG, PNG or WebP, up to 10 MB).",
+    voicePreparing: "Preparing the voice, this can take about a minute; don't leave the page.",
     voiceRecord: "Record voice",
     voiceStop: "Stop",
     voiceRecorded: "voice-recording",

@@ -474,6 +474,7 @@ export function CharacterForm({
               )}
             </div>
             {recorder.recording && <p className="text-xs text-muted">{t.voiceRecordHint}</p>}
+            {busy && voiceFile && <p className="text-xs text-accent">{t.voicePreparing}</p>}
             {recorder.error && <ErrorText>{t.voiceMicError}</ErrorText>}
             {voiceFile && (
               <Checkbox checked={voiceRights} onChange={setVoiceRights}>

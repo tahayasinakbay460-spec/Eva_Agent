@@ -365,6 +365,12 @@ async def set_voice(
             raise CharacterError("voice_server_unavailable", status=503) from exc
         raise CharacterError("voice_rejected", status=422) from exc
 
+    # Ses sunucusu yeni sesi ilk kullanışta hazırlıyor (~40 sn); görüşmede değil şimdi olsun.
+    warm = getattr(provider, "warm_voice", None)
+    if warm is not None:
+        with contextlib.suppress(ProviderError):
+            await warm(ref.asset_id)
+
     old = voice_asset(persona)
     persona.policy = {
         **(persona.policy or {}),
