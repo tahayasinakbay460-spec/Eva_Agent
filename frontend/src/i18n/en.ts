@@ -740,7 +740,7 @@ export const en: Messages = {
     voiceUploaded: "Using the uploaded voice",
     voiceRights:
       "I have the right to use this voice (it's mine or its owner agreed); the person is over 18.",
-    voiceOrPick: "or pick a ready-made voice",
+    voiceOrPick: "or pick a ready-made voice (this replaces the uploaded recording)",
     voiceError: "Couldn't upload the voice (MP3, M4A, WAV, OGG or WebM, up to 15 MB).",
     voiceTooShort: "The recording is too short; it must be at least 3 seconds.",
     voiceServerOff:

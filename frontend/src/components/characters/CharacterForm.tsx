@@ -70,6 +70,14 @@ export function CharacterForm({
   const [removeVoice, setRemoveVoice] = useState(false);
   const [voiceRights, setVoiceRights] = useState(false);
   const recorder = useRecorder("audio", VOICE_RECORD_MAX_S);
+  // Ses kaydı yüklendiyse (ya da yeni seçildiyse) karakter onunla konuşur; hazır seslerden
+  // hiçbiri seçili görünmez. Hazır bir ses seçmek kaydı bırakır.
+  const usingUpload = Boolean(voiceFile || (initial?.has_voice && !removeVoice));
+  function pickCatalogVoice(key: string | null) {
+    setVoiceKey(key);
+    setVoiceFile(null);
+    if (initial?.has_voice) setRemoveVoice(true);
+  }
 
   async function recordVoice() {
     if (recorder.recording) {
@@ -481,15 +489,15 @@ export function CharacterForm({
           >
             <VoiceRow
               name={t.defaultVoice}
-              active={voiceKey === null}
-              onPick={() => setVoiceKey(null)}
+              active={!usingUpload && voiceKey === null}
+              onPick={() => pickCatalogVoice(null)}
             />
             {voices.map((v) => (
               <VoiceRow
                 key={v.key}
                 name={v.name}
-                active={voiceKey === v.key}
-                onPick={() => setVoiceKey(v.key)}
+                active={!usingUpload && voiceKey === v.key}
+                onPick={() => pickCatalogVoice(v.key)}
                 playing={playing === v.key}
                 onPlay={() => void playVoice(v.key)}
               />

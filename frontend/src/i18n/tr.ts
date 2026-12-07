@@ -739,7 +739,7 @@ export const tr = {
     voiceUploaded: "Yüklü ses kaydı kullanılıyor",
     voiceRights:
       "Bu sesi kullanma hakkım var (benim sesim ya da sahibinin izni var); sesteki kişi 18 yaşından büyük.",
-    voiceOrPick: "ya da hazır bir ses seç",
+    voiceOrPick: "ya da hazır bir ses seç (seçersen yüklenen kayıt kullanılmaz)",
     voiceError: "Ses yüklenemedi (MP3, M4A, WAV, OGG ya da WebM, en çok 15 MB).",
     voiceTooShort: "Ses kaydı çok kısa; en az 3 saniye olmalı.",
     voiceServerOff: "Ses sunucusu şu an kapalı; GPU açıkken tekrar dene. Karakter kaydedildi.",
