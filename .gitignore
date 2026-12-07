@@ -57,6 +57,11 @@ config/media/*
 !config/media/selahaddin-eyyubi.jpg
 !config/media/yavuz-sultan-selim.jpg
 !config/media/osman-gazi.jpg
+# EVA avatarları: yapay zekâyla üretilmiş, gerçek kimseye ait olmayan yüzler (lisans bizde)
+!config/media/eva.jpg
+!config/media/defne.jpg
+!config/media/kerem.jpg
+!config/media/emir.jpg
 
 # Sunucu yedekleri (deploy/backup.sh)
 deploy/backups/
@@ -64,3 +69,6 @@ deploy/backups/
 # Elle bırakılan anahtar dosyaları
 eva_runpod*.txt
 runpod-yonetim.txt
+
+# Hugging Face anahtarı (yalnızca bu bilgisayarda)
+hf-token.txt

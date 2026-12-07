@@ -57,10 +57,17 @@ avatars:
   # "voice" = bu yüzle birlikte seçilen ses. Sesi olan yüz bir EVA karakteridir: ana sayfadaki
   # "EVA'yı değiştir" listesinde çıkar (yüz + ses birlikte değişir). Bekleme videosu isteğe
   # bağlı: frontend/public/eva/<anahtar>.mp4 (sessiz, döngüye uygun kısa video).
+  # EVA avatarları (2026-12-07): yapay zekâyla üretilmiş, gerçek kimseye ait olmayan yüzler
+  # (FLUX.1-schnell, Apache-2.0; config/media/KAYNAKLAR.md). Bekleme videoları
+  # frontend/public/eva/<anahtar>.mp4 ve <anahtar>-mini.mp4 (Wan2.2-TI2V-5B, döngü).
   eva:
     name: EVA
     voice: eva
     mock: eva-mock
+    eva_face: "file:media/eva.jpg"
+  defne: { name: Defne, voice: sarah, eva_face: "file:media/defne.jpg", mock: "file:media/defne.jpg" }
+  kerem: { name: Kerem, voice: will, eva_face: "file:media/kerem.jpg", mock: "file:media/kerem.jpg" }
+  emir: { name: Emir, voice: daniel, eva_face: "file:media/emir.jpg", mock: "file:media/emir.jpg" }
   # Hazır karakterlerin yüzleri (config/media/ altında). Açık olanlar kamu malı tablolar
   # (Wikimedia Commons, PD-Art; kaynaklar config/media/KAYNAKLAR.md), 2x3 dikey kırpıldı:
   # nasreddin-hoca:         { name: Nasreddin Hoca,         eva_face:   "file:media/nasreddin-hoca.png" }

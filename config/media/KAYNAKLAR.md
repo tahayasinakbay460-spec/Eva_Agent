@@ -14,3 +14,9 @@ EVA için baş ve omuzlar görünecek şekilde 2x3 dikey kırpıldı (768x1152),
 Henüz görseli olmayanlar: Sherlock Holmes (Paget çizimi kamu malı ama Commons'taki kopya çok
 küçük), Nasreddin Hoca (Commons'taki minyatür CC BY-SA, kamu malı değil), Keloğlan (kamu malı
 çizim bulunamadı).
+
+## EVA avatarları (2026-12-07)
+
+`eva.jpg`, `defne.jpg`, `kerem.jpg`, `emir.jpg`: FLUX.1-schnell (Apache-2.0) ile metinden üretildi;
+gerçek bir kişiye ait değildir. Bekleme videoları (`frontend/public/eva/`) bu görsellerden
+Wan2.2-TI2V-5B (Apache-2.0) ile üretildi, başı ve sonu çapraz geçişle döngüye bağlandı.
