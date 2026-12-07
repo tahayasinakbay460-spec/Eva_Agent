@@ -119,19 +119,25 @@ function VoiceCall() {
   // GPU durumu: hazır olana kadar birkaç saniyede bir sorulur. Kapalı serverless GPU'nun açılması
   // 1-4 dk sürebilir; bu sırada "Ara" düğmesi bekler, kullanıcı neyi beklediğini görür.
   const [gpu, setGpu] = useState<GpuState | null>(null);
+  // GPU açık ama görüşmenin klon sesi (kendi sesi / karakterin yüklü sesi) hazırlanıyor.
+  const [voicePreparing, setVoicePreparing] = useState(false);
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const startedAt = Date.now();
     const poll = async () => {
       let state: GpuState = "unavailable";
+      let preparingVoice = false;
       try {
-        state = (await gpuStatus()).state;
+        const status = await gpuStatus(personaId ?? undefined);
+        state = status.state;
+        preparingVoice = Boolean(status.voice_preparing);
       } catch {
         /* sorgu başarısızsa görüşme yine denenebilir */
       }
       if (cancelled) return;
       setGpu(state);
+      setVoicePreparing(preparingVoice);
       if (state !== "ready") {
         const slow = Date.now() - startedAt > GPU_POLL_SLOW_AFTER_MS;
         timer = setTimeout(() => void poll(), slow ? GPU_POLL_SLOW_MS : GPU_POLL_MS);
@@ -142,7 +148,7 @@ function VoiceCall() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, []);
+  }, [personaId]);
   const gpuStarting = gpu === null || gpu === "starting";
 
   // Ayrı bir "Ara" ekranı yok: GPU hazır olunca görüşme kendiliğinden açılır.
@@ -340,7 +346,9 @@ function VoiceCall() {
         className={`absolute inset-0 h-full w-full object-contain ${showVideo ? "" : "hidden"}`}
       />
 
-      {preparing && <Preparing name={who} video={mode === "video"} />}
+      {preparing && (
+        <Preparing name={who} video={mode === "video"} voicePreparing={voicePreparing} />
+      )}
 
       {!preparing && !showVideo && phase === "in_call" && (
         // Sesli görüşme (ya da yüz gelmezse): yazı yok; ortada EVA'nın ışığı ya da karakterin
@@ -474,8 +482,18 @@ function VoiceCall() {
 
 /** Hazırlık ekranı: koyu lacivert, ortada yavaşça nabız atan ışık, altında sırayla değişen yazılar.
  * GPU soğuk açılışı dakikalar sürebilir; yazılar döngüde döner ki bir şey yapıldığı belli olsun. */
-function Preparing({ name, video }: { name: string; video: boolean }) {
-  const steps = (video ? t.call.prepVideo : t.call.prepVoice).map((s) => s.replace("{name}", name));
+function Preparing({
+  name,
+  video,
+  voicePreparing,
+}: {
+  name: string;
+  video: boolean;
+  voicePreparing: boolean;
+}) {
+  const steps = (
+    voicePreparing ? t.call.prepClonedVoice : video ? t.call.prepVideo : t.call.prepVoice
+  ).map((s) => s.replace("{name}", name));
   const [i, setI] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setI((n) => n + 1), 2800);

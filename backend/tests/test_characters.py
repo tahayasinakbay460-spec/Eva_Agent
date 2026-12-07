@@ -533,3 +533,34 @@ async def test_lost_character_voice_is_restored_from_our_encrypted_copy(
     async with app.state.session_factory() as db:
         persona = await db.get(Persona, uuid.UUID(cid))
         assert persona is not None and persona.policy["voice_asset"]["asset_id"] == warmed[0]
+
+
+async def test_gpu_status_waits_for_the_characters_voice(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    from app.routers import voice as voice_router
+
+    ayse = await login(client, "ayse")
+    cid = await _create(client, ayse)
+    r = await client.put(
+        f"/characters/{cid}/voice",
+        params={"rights_confirmed": "true"},
+        headers={**ayse, "Content-Type": "audio/wav"},
+        content=_wav(),
+    )
+    assert r.status_code == 200, r.text
+    voice_router._warm_voices.clear()
+    voice_router._warm_done.clear()
+    # Hazır sesli EVA bekletmez.
+    assert (await client.get("/voice/gpu", headers=ayse)).json()["state"] == "ready"
+    first = (await client.get(f"/voice/gpu?persona_id={cid}", headers=ayse)).json()
+    assert first == {"state": "starting", "voice_preparing": True}
+    from app.models.persona import Persona
+
+    async with app.state.session_factory() as db:
+        persona = await db.get(Persona, uuid.UUID(cid))
+        assert persona is not None
+        voice_id = persona.policy["voice_asset"]["asset_id"]
+    voice_router._warm_done.add(voice_id)
+    done = (await client.get(f"/voice/gpu?persona_id={cid}", headers=ayse)).json()
+    assert done == {"state": "ready", "voice_preparing": False}

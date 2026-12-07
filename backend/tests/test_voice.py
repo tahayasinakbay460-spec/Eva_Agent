@@ -325,7 +325,7 @@ async def test_gpu_status_reports_avatar_server_state(
     headers = await login(vclient)
     r = await vclient.get("/voice/gpu", headers=headers)
     assert r.status_code == 200
-    assert r.json() == {"state": "ready"}
+    assert r.json()["state"] == "ready"
     voice_app.state.registry.avatar("realtime").state = "starting"
     r = await vclient.get("/voice/gpu", headers=headers)
-    assert r.json() == {"state": "starting"}
+    assert r.json()["state"] == "starting"

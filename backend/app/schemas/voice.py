@@ -8,6 +8,9 @@ from pydantic import BaseModel, ConfigDict
 class GpuStatusOut(BaseModel):
     # ready: görüşme hemen açılır · starting: GPU açılıyor · unavailable: GPU sunucusu yok
     state: Literal["ready", "starting", "unavailable"]
+    # GPU açık ama görüşmenin klon sesi (kendi sesi / karakterin yüklü sesi) henüz hazırlanıyor;
+    # bu sırada state "starting" döner, görüşme açılmaz.
+    voice_preparing: bool = False
 
 
 class CallCreate(BaseModel):

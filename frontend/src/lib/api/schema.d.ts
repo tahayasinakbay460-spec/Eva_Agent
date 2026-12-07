@@ -1042,6 +1042,9 @@ export interface paths {
          * Gpu Status
          * @description Görüşme ekranı birkaç saniyede bir sorar: GPU hazır mı, açılıyor mu? Sorgu, kapalı
          *     serverless GPU'yu da uyandırır. GPU'suz kurulumda (mock vb.) hep ``ready``.
+         *
+         *     Görüşmenin sesi klon bir sesse, ses sunucusu o sesi hazırlayana kadar (~40-50 sn) "starting"
+         *     döner; yoksa görüşme hazırlık bitmeden açılır ve ilk cümleler sessiz kalır.
          */
         get: operations["gpu_status_voice_gpu_get"];
         put?: never;
@@ -2220,6 +2223,11 @@ export interface components {
              * @enum {string}
              */
             state: "ready" | "starting" | "unavailable";
+            /**
+             * Voice Preparing
+             * @default false
+             */
+            voice_preparing: boolean;
         };
         /** GuestSignInRequest */
         GuestSignInRequest: {
@@ -5362,7 +5370,9 @@ export interface operations {
     };
     gpu_status_voice_gpu_get: {
         parameters: {
-            query?: never;
+            query?: {
+                persona_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5376,6 +5386,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GpuStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

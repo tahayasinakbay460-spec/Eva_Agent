@@ -3079,8 +3079,32 @@
           "voice"
         ],
         "summary": "Gpu Status",
-        "description": "Görüşme ekranı birkaç saniyede bir sorar: GPU hazır mı, açılıyor mu? Sorgu, kapalı\nserverless GPU'yu da uyandırır. GPU'suz kurulumda (mock vb.) hep ``ready``.",
+        "description": "Görüşme ekranı birkaç saniyede bir sorar: GPU hazır mı, açılıyor mu? Sorgu, kapalı\nserverless GPU'yu da uyandırır. GPU'suz kurulumda (mock vb.) hep ``ready``.\n\nGörüşmenin sesi klon bir sesse, ses sunucusu o sesi hazırlayana kadar (~40-50 sn) \"starting\"\ndöner; yoksa görüşme hazırlık bitmeden açılır ve ilk cümleler sessiz kalır.",
         "operationId": "gpu_status_voice_gpu_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "persona_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Persona Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3091,13 +3115,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/voice/calls/{call_id}": {
@@ -5945,6 +5974,11 @@
               "unavailable"
             ],
             "title": "State"
+          },
+          "voice_preparing": {
+            "type": "boolean",
+            "title": "Voice Preparing",
+            "default": false
           }
         },
         "type": "object",

@@ -411,6 +411,11 @@ export const en: Messages = {
     startHint:
       "Your browser will ask for the microphone. EVA answers when you finish; talk over her and she stops.",
     connecting: "Connecting…",
+    prepClonedVoice: [
+      "Preparing {name}'s voice…",
+      "The first time takes about a minute",
+      "Almost there, the call starts by itself when the voice is ready",
+    ],
     gpuStarting: "EVA is getting ready…",
     gpuStartingHint:
       "Starting the server for EVA's voice and face; the first start can take 1-4 minutes. The button unlocks when ready.",

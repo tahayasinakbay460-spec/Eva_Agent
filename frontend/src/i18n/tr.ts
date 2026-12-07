@@ -411,6 +411,11 @@ export const tr = {
     startHint:
       "Mikrofon izni istenecek. Konuşmayı bitirince EVA cevap verir; araya girersen susar.",
     connecting: "Bağlanıyor…",
+    prepClonedVoice: [
+      "{name}'in sesi hazırlanıyor…",
+      "Bu ilk seferde bir dakika kadar sürüyor",
+      "Az kaldı, ses hazır olunca görüşme kendiliğinden başlayacak",
+    ],
     gpuStarting: "EVA hazırlanıyor…",
     gpuStartingHint:
       "EVA'nın sesi ve yüzü için sunucu açılıyor; ilk açılış 1-4 dakika sürebilir. Hazır olunca düğme açılır.",

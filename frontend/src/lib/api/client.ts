@@ -257,7 +257,11 @@ export const warmupCall = (personaId?: string) =>
   );
 // GPU hazır mı? Sorgu kapalı serverless GPU'yu da uyandırır.
 export type GpuState = Schemas["GpuStatusOut"]["state"];
-export const gpuStatus = () => request<Schemas["GpuStatusOut"]>("/voice/gpu");
+/** GPU durumu; ``personaId`` verilirse o görüşmenin klon sesi hazırlanırken de "starting" döner. */
+export const gpuStatus = (personaId?: string) =>
+  request<Schemas["GpuStatusOut"]>(
+    personaId ? `/voice/gpu?persona_id=${encodeURIComponent(personaId)}` : "/voice/gpu",
+  );
 export const callStatus = (callId: string) =>
   request<Schemas["CallStatusOut"]>(`/voice/calls/${callId}`);
 export const latencyReport = () => request<LatencyReport>("/voice/latency");
