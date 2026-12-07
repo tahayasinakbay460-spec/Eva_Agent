@@ -31,7 +31,10 @@ function CharacterEditor({ isAdmin }: { isAdmin: boolean }) {
   const router = useRouter();
   const id = useSearchParams().get("id");
   const [initial, setInitial] = useState<Character | null>(null);
-  const [loaded, setLoaded] = useState(!id);
+  // Hangi karakterin bilgisi yüklendi: sayfa açıkken ?id= değişirse (ör. "Oluştur"dan
+  // "Düzenle"ye geçince) form boş açılmasın, o karakterin bilgisi gelene kadar beklesin.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const loaded = !id || loadedFor === id;
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,7 +45,7 @@ function CharacterEditor({ isAdmin }: { isAdmin: boolean }) {
         if (cancelled) return;
         if (!c.is_mine) setError(t.loadError);
         else setInitial(c);
-        setLoaded(true);
+        setLoadedFor(id);
       })
       .catch(() => {
         if (!cancelled) setError(t.loadError);
@@ -59,7 +62,8 @@ function CharacterEditor({ isAdmin }: { isAdmin: boolean }) {
         {error && <ErrorText>{error}</ErrorText>}
         {loaded && !error && (
           <CharacterForm
-            initial={initial}
+            key={id ?? "new"}
+            initial={id ? initial : null}
             canPublish={isAdmin}
             onSaved={(c) => router.push(`/chat?karakter=${c.id}`)}
           />
