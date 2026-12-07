@@ -14,7 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.ratelimit import rate_limited
 from app.core.security import CurrentUser
 from app.database import get_db
+from app.models.persona import Persona
 from app.models.user import User
+from app.providers.base import ProviderError
 from app.schemas.voice import (
     CallCreate,
     CallOut,
@@ -26,6 +28,7 @@ from app.schemas.voice import (
 )
 from app.services import (
     billing_service,
+    character_service,
     legacy_service,
     media_service,
     persona_service,
@@ -128,7 +131,22 @@ async def _warm_clone_voice(app: FastAPI, user_id: uuid.UUID, persona_id: uuid.U
         return
     _warm_voices[voice_id] = time.monotonic()
     started = time.monotonic()
-    await warm(voice_id)
+    try:
+        await warm(voice_id)
+    except ProviderError as exc:
+        if "voice_not_found" not in str(exc) or persona_id is None:
+            raise
+        # Ses sunucusu karakterin sesini kaybetmiş: bizdeki şifreli kopyadan yeniden yükle.
+        async with state.session_factory() as db:
+            persona = await db.get(Persona, persona_id)
+            if persona is None or persona.type != "character":
+                raise
+            new_id = await character_service.restore_voice(db, state.store, state.registry, persona)
+        if new_id is None:
+            raise
+        _warm_voices[new_id] = time.monotonic()
+        await warm(new_id)
+        log.info("character voice restored from our copy")
     log.info("clone voice warmed in %d ms", int((time.monotonic() - started) * 1000))
 
 

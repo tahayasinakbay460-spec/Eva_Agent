@@ -491,3 +491,45 @@ async def test_call_screen_warms_the_characters_uploaded_voice(
     # Hazır sesli (klonsuz) personada ısıtılacak bir şey yok.
     await voice_router._warm_clone_voice(app, user.id, None)
     assert len(warmed) == 1
+
+
+async def test_lost_character_voice_is_restored_from_our_encrypted_copy(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    from app.models.persona import Persona
+    from app.models.user import User
+    from app.providers.base import ProviderError
+    from app.routers import voice as voice_router
+
+    ayse = await login(client, "ayse")
+    cid = await _create(client, ayse)
+    r = await client.put(
+        f"/characters/{cid}/voice",
+        params={"rights_confirmed": "true"},
+        headers={**ayse, "Content-Type": "audio/wav"},
+        content=_wav(),
+    )
+    assert r.status_code == 200, r.text
+    enrollment = app.state.registry.voice_enrollment()
+    async with app.state.session_factory() as db:
+        persona = await db.get(Persona, uuid.UUID(cid))
+        assert persona is not None
+        old_id = persona.policy["voice_asset"]["asset_id"]
+        assert persona.policy["voice_asset"]["blob_key"]
+        user = (await db.scalars(select(User).where(User.display_name == "Ayse"))).one()
+    # Ses sunucusu sesi kaybetti (disk değişti).
+    await enrollment.delete_voice(old_id)
+    warmed: list[str] = []
+
+    async def warm_voice(asset_id: str) -> None:
+        if asset_id not in enrollment.assets:
+            raise ProviderError("eva_voice warm failed: 404 (voice_not_found)", retryable=False)
+        warmed.append(asset_id)
+
+    enrollment.warm_voice = warm_voice
+    voice_router._warm_voices.clear()
+    await voice_router._warm_clone_voice(app, user.id, uuid.UUID(cid))
+    assert len(warmed) == 1 and warmed[0] != old_id
+    async with app.state.session_factory() as db:
+        persona = await db.get(Persona, uuid.UUID(cid))
+        assert persona is not None and persona.policy["voice_asset"]["asset_id"] == warmed[0]

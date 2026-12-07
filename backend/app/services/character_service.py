@@ -232,6 +232,9 @@ async def delete(
     if persona.face_blob_key:
         await store.delete("media", persona.face_blob_key)
     old_voice = voice_asset(persona)
+    voice_blob = _voice_blob(persona)
+    if voice_blob:
+        await store.delete("media", voice_blob)
     audit.record(
         db,
         action="character.deleted",
@@ -336,6 +339,7 @@ async def _drop_voice(registry: ProviderRegistry, asset: tuple[str, str]) -> Non
 
 async def set_voice(
     db: AsyncSession,
+    store: EncryptedStore,
     registry: ProviderRegistry,
     user: User,
     persona: Persona,
@@ -372,9 +376,19 @@ async def set_voice(
             await warm(ref.asset_id)
 
     old = voice_asset(persona)
+    old_blob = _voice_blob(persona)
+    # Kaydın asıl kopyası bizde, sahibinin anahtarıyla şifreli: ses sunucusundaki kopya
+    # kaybolursa (disk değişti, sunucu yenilendi) buradan yeniden oluşturulur.
+    blob_key = f"{user.id}/characters/{persona.id}/voice-{uuid.uuid4()}"
+    await store.put(db, user.id, "media", blob_key, data)
     persona.policy = {
         **(persona.policy or {}),
-        "voice_asset": {"provider": ref.provider, "asset_id": ref.asset_id},
+        "voice_asset": {
+            "provider": ref.provider,
+            "asset_id": ref.asset_id,
+            "blob_key": blob_key,
+            "media_type": media_type,
+        },
     }
     audit.record(
         db,
@@ -388,10 +402,55 @@ async def set_voice(
     await db.commit()
     if old:
         await _drop_voice(registry, old)
+    if old_blob:
+        await store.delete("media", old_blob)
 
 
-async def remove_voice(db: AsyncSession, registry: ProviderRegistry, persona: Persona) -> None:
+def _voice_blob(persona: Persona) -> str | None:
+    value = (persona.policy or {}).get("voice_asset")
+    key = value.get("blob_key") if isinstance(value, dict) else None
+    return key if isinstance(key, str) and key else None
+
+
+async def restore_voice(
+    db: AsyncSession, store: EncryptedStore, registry: ProviderRegistry, persona: Persona
+) -> str | None:
+    """Ses sunucusu karakterin sesini kaybettiyse bizdeki şifreli kopyadan yeniden oluşturur.
+    Yeni id'yi döner; kopya yoksa ya da sunucu kapalıysa ``None``."""
+    value = (persona.policy or {}).get("voice_asset")
+    blob_key = _voice_blob(persona)
+    if not isinstance(value, dict) or blob_key is None or persona.owner_id is None:
+        return None
+    data = await store.get(db, persona.owner_id, "media", blob_key)
+    provider = registry.voice_enrollment()
+    try:
+        ref = await provider.create_voice(
+            [EnrollmentSample(data, str(value.get("media_type") or "audio/wav"))],
+            label=f"character:{persona.id}",
+        )
+    except ProviderError:
+        return None
+    persona.policy = {
+        **(persona.policy or {}),
+        "voice_asset": {**value, "provider": ref.provider, "asset_id": ref.asset_id},
+    }
+    audit.record(
+        db,
+        action="character.voice_restored",
+        target_type="persona",
+        target_id=persona.id,
+        user_id=persona.owner_id,
+        actor_id=None,
+    )
+    await db.commit()
+    return ref.asset_id
+
+
+async def remove_voice(
+    db: AsyncSession, store: EncryptedStore, registry: ProviderRegistry, persona: Persona
+) -> None:
     old = voice_asset(persona)
+    old_blob = _voice_blob(persona)
     policy = dict(persona.policy or {})
     policy.pop("voice_asset", None)
     persona.policy = policy
@@ -406,3 +465,5 @@ async def remove_voice(db: AsyncSession, registry: ProviderRegistry, persona: Pe
     await db.commit()
     if old:
         await _drop_voice(registry, old)
+    if old_blob:
+        await store.delete("media", old_blob)

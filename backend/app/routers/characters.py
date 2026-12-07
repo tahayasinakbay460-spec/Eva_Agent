@@ -187,7 +187,9 @@ async def upload_voice(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "rights_not_confirmed")
     data = await read_body_limited(request, character_service.VOICE_SIZE_LIMIT)
     try:
-        await character_service.set_voice(db, request.app.state.registry, user, persona, data=data)
+        await character_service.set_voice(
+            db, _store(request), request.app.state.registry, user, persona, data=data
+        )
     except character_service.CharacterError as exc:
         raise _raise(exc) from exc
     return character_service.to_out(persona, user, request.app.state.settings)
@@ -198,7 +200,7 @@ async def delete_voice(
     request: Request, character_id: uuid.UUID, user: CurrentUser, db: DB
 ) -> CharacterOut:
     persona = await _owned(db, user, character_id)
-    await character_service.remove_voice(db, request.app.state.registry, persona)
+    await character_service.remove_voice(db, _store(request), request.app.state.registry, persona)
     return character_service.to_out(persona, user, request.app.state.settings)
 
 

@@ -175,12 +175,16 @@ class EvaVoiceEnrollmentProvider:
         try:
             async with self._http.client() as client:
                 async with client.stream("POST", "/tts", json=body) as r:
+                    if r.status_code != 200:
+                        await r.aread()
+                        raise ProviderError(
+                            f"eva_voice warm failed: {r.status_code}{_reason(r)}",
+                            retryable=r.status_code >= 500,
+                        )
                     async for _ in r.aiter_bytes():
                         pass
         except httpx.HTTPError as exc:
             raise ProviderError("eva_voice connection error", retryable=True) from exc
-        if r.status_code != 200:
-            raise ProviderError(f"eva_voice warm failed: {r.status_code}", retryable=True)
 
     async def delete_voice(self, asset_id: str) -> None:
         try:
