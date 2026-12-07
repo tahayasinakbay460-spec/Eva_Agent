@@ -7,9 +7,12 @@
 
 plans:
   free:
-    video_minutes: 0              # görüntülü görüşme en pahalısı: ücretsiz planda yok
-    voice_minutes: 10             # ayda
-    chat_messages_per_day: 30
+    # Demo dönemi (sahibin kararı, 2026-12-07): herkes sınırsız görüşür ve yazar. Dakika alanı
+    # null alamadığı için çok büyük sayı. Lansmandan önce gerçek kota yazılacak
+    # (eski değerler: görüntülü 0, sesli 10 dk/ay, 30 mesaj/gün).
+    video_minutes: 100000
+    voice_minutes: 100000
+    chat_messages_per_day: null
     prices: {}                    # satılmaz
   plus:
     video_minutes: 20

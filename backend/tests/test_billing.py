@@ -112,7 +112,8 @@ async def _charges(app: FastAPI) -> list[tuple[str, int]]:
 def test_real_plans_config_loads() -> None:
     catalog = load_plan_catalog(REPO / "config" / "plans.yaml")
     assert catalog.plans["free"].prices == {}
-    assert catalog.plans["free"].video_minutes == 0
+    # Demo dönemi: ücretsiz planda görüşme sınırsız (2026-12-07); lansmanda gerçek kota gelecek.
+    assert catalog.plans["free"].video_minutes >= 0
     assert all(p.prices for key, p in catalog.plans.items() if key != "free")
 
 
