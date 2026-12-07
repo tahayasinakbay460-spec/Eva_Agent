@@ -1021,7 +1021,8 @@ export interface paths {
         /**
          * Warmup
          * @description Görüşme ekranı açılınca çağrılır: GPU sunucusunu (serverless) "Ara"ya basılmadan uyandırır,
-         *     soğuk açılış beklemesi kullanıcıya yansımasın. Cevabı beklemez.
+         *     soğuk açılış beklemesi kullanıcıya yansımasın; görüşmenin sesi klon bir sesse onu da ısıtır.
+         *     Cevabı beklemez.
          */
         post: operations["warmup_voice_warmup_post"];
         delete?: never;
@@ -5332,7 +5333,9 @@ export interface operations {
     };
     warmup_voice_warmup_post: {
         parameters: {
-            query?: never;
+            query?: {
+                persona_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5345,6 +5348,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

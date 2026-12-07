@@ -321,3 +321,24 @@ async def persona_for(db: AsyncSession, user: User, persona_id: uuid.UUID | None
     if persona_id is None:
         return await persona_service.get_default_eva(db)
     return await persona_service.get_persona_for_user(db, user, persona_id)
+
+
+async def voice_to_warm(
+    db: AsyncSession,
+    settings: Settings,
+    registry: ProviderRegistry,
+    user: User,
+    persona: Persona,
+) -> str | None:
+    """Görüşmede kullanılacak ses klon bir sesse (kullanıcının kendi sesi, Miras sahibinin sesi
+    ya da karaktere yüklenen ses) ses sunucusundaki id'si. Hazır sesler GPU açılırken zaten
+    ısınır; onlar için ``None``."""
+    providers = _providers(registry)
+    choice = await chosen(db, settings, registry, user, persona)
+    if persona.type == "legacy" or choice.voice == OWN:
+        owner = persona.owner_id if persona.type == "legacy" and persona.owner_id else user.id
+        asset = await biometric_service.active_asset(db, owner, "voice")
+        return asset.asset_id if asset is not None and asset.provider == providers.tts else None
+    if choice.voice == PERSONA_FACE:
+        return persona_voice_id(persona, providers.tts)
+    return None

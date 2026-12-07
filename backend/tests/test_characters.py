@@ -455,3 +455,39 @@ async def test_character_voice_upload_is_used_in_calls(
     assert media.voice_id not in app.state.registry.voice_enrollment().assets
     options = (await client.get(f"/media/options?persona_id={cid}", headers=ayse)).json()
     assert options["selected"]["voice"] == "deep"
+
+
+async def test_call_screen_warms_the_characters_uploaded_voice(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    from app.routers import voice as voice_router
+
+    ayse = await login(client, "ayse")
+    cid = await _create(client, ayse)
+    r = await client.put(
+        f"/characters/{cid}/voice",
+        params={"rights_confirmed": "true"},
+        headers={**ayse, "Content-Type": "audio/wav"},
+        content=_wav(),
+    )
+    assert r.status_code == 200, r.text
+    enrollment = app.state.registry.voice_enrollment()
+    warmed: list[str] = []
+
+    async def warm_voice(asset_id: str) -> None:
+        warmed.append(asset_id)
+
+    enrollment.warm_voice = warm_voice
+    voice_router._warm_voices.clear()
+    async with app.state.session_factory() as db:
+        from app.models.user import User
+
+        user = (await db.scalars(select(User).where(User.display_name == "Ayse"))).one()
+    await voice_router._warm_clone_voice(app, user.id, uuid.UUID(cid))
+    assert warmed and warmed[0] in enrollment.assets
+    # Aynı ses kısa sürede tekrar okutulmaz.
+    await voice_router._warm_clone_voice(app, user.id, uuid.UUID(cid))
+    assert len(warmed) == 1
+    # Hazır sesli (klonsuz) personada ısıtılacak bir şey yok.
+    await voice_router._warm_clone_voice(app, user.id, None)
+    assert len(warmed) == 1

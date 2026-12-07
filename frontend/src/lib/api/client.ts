@@ -249,7 +249,12 @@ export const startCall = (mode: CallMode = "voice", personaId?: string) =>
   post<Call>("/voice/calls", personaId ? { mode, persona_id: personaId } : { mode });
 export const endCall = (callId: string) => post<void>(`/voice/calls/${callId}/end`, {});
 // Görüşme ekranı açılınca GPU sunucusunu uyandırır (serverless soğuk açılışı gizlenir).
-export const warmupCall = () => post<void>("/voice/warmup", {});
+/** GPU'yu uyandırır; görüşmenin sesi klon sesse (kendi sesi, karakterin yüklü sesi) onu da ısıtır. */
+export const warmupCall = (personaId?: string) =>
+  post<void>(
+    personaId ? `/voice/warmup?persona_id=${encodeURIComponent(personaId)}` : "/voice/warmup",
+    {},
+  );
 // GPU hazır mı? Sorgu kapalı serverless GPU'yu da uyandırır.
 export type GpuState = Schemas["GpuStatusOut"]["state"];
 export const gpuStatus = () => request<Schemas["GpuStatusOut"]>("/voice/gpu");

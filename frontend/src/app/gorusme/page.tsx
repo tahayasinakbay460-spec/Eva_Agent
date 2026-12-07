@@ -111,10 +111,10 @@ function VoiceCall() {
 
   // Ekran açılır açılmaz GPU'yu uyandır: "Ara"ya basılana kadar sunucu ısınmış olsun.
   useEffect(() => {
-    warmupCall().catch(() => {
+    warmupCall(personaId ?? undefined).catch(() => {
       /* uyandırma başarısızsa görüşme yine açılır, yalnızca biraz bekler */
     });
-  }, []);
+  }, [personaId]);
 
   // GPU durumu: hazır olana kadar birkaç saniyede bir sorulur. Kapalı serverless GPU'nun açılması
   // 1-4 dk sürebilir; bu sırada "Ara" düğmesi bekler, kullanıcı neyi beklediğini görür.

@@ -3030,18 +3030,47 @@
           "voice"
         ],
         "summary": "Warmup",
-        "description": "Görüşme ekranı açılınca çağrılır: GPU sunucusunu (serverless) \"Ara\"ya basılmadan uyandırır,\nsoğuk açılış beklemesi kullanıcıya yansımasın. Cevabı beklemez.",
+        "description": "Görüşme ekranı açılınca çağrılır: GPU sunucusunu (serverless) \"Ara\"ya basılmadan uyandırır,\nsoğuk açılış beklemesi kullanıcıya yansımasın; görüşmenin sesi klon bir sesse onu da ısıtır.\nCevabı beklemez.",
         "operationId": "warmup_voice_warmup_post",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          }
-        },
         "security": [
           {
             "HTTPBearer": []
           }
-        ]
+        ],
+        "parameters": [
+          {
+            "name": "persona_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Persona Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/voice/gpu": {

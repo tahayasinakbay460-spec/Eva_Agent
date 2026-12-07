@@ -2,15 +2,19 @@
 LiveKit odasına bağlanır, EVA'nın ajanı (``realtime/``) aynı odaya katılır."""
 
 import asyncio
+import contextlib
+import logging
+import time
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ratelimit import rate_limited
 from app.core.security import CurrentUser
 from app.database import get_db
+from app.models.user import User
 from app.schemas.voice import (
     CallCreate,
     CallOut,
@@ -20,7 +24,13 @@ from app.schemas.voice import (
     StageSummaryOut,
     TurnLatencyOut,
 )
-from app.services import billing_service, legacy_service, persona_service, voice_service
+from app.services import (
+    billing_service,
+    legacy_service,
+    media_service,
+    persona_service,
+    voice_service,
+)
 
 router = APIRouter(prefix="/voice", tags=["voice"])
 
@@ -30,6 +40,12 @@ call_limit = Depends(rate_limited("call", "rate_limit_call_per_minute"))
 warmup_limit = Depends(rate_limited("warmup", "rate_limit_call_per_minute"))
 # Arkada çalışan uyandırma görevleri (çöp toplayıcı yarıda silmesin diye tutulur).
 _warmups: set[asyncio.Task[None]] = set()
+# Son ısıtılan klon sesler (id → zaman): sayfa her açıldığında aynı sesi tekrar okutmasın.
+_warm_voices: dict[str, float] = {}
+WARM_VOICE_EVERY_S = 300.0
+# GPU soğuk açılışta ~9 dk sürüyor; ses ısıtma en fazla bu kadar bekler.
+WARM_VOICE_WAIT_S = 900.0
+log = logging.getLogger("eva.voice")
 
 # CLAUDE.md §4.4 başlangıç hedefleri (milisaniye).
 LATENCY_TARGETS = {
@@ -86,13 +102,57 @@ async def start_call(request: Request, body: CallCreate, user: CurrentUser, db: 
     )
 
 
+async def _warm_clone_voice(app: FastAPI, user_id: uuid.UUID, persona_id: uuid.UUID | None) -> None:
+    """GPU hazır olunca görüşmenin klon sesini (kendi sesi / karaktere yüklenen ses) bir kez
+    okutur. Ses sunucusu bir sesi ilk kullanışta ~40 sn hazırlıyor ve bu hazırlık GPU
+    kapanınca gidiyor; görüşmenin ilk cümlesine kalırsa görüşme sessiz kalır."""
+    state = app.state
+    async with state.session_factory() as db:
+        user = await db.get(User, user_id)
+        if user is None:
+            return
+        persona = await media_service.persona_for(db, user, persona_id)
+        voice_id = await media_service.voice_to_warm(
+            db, state.settings, state.registry, user, persona
+        )
+    if voice_id is None or time.monotonic() - _warm_voices.get(voice_id, -1e9) < WARM_VOICE_EVERY_S:
+        return
+    avatar = state.registry.avatar("realtime")
+    deadline = time.monotonic() + WARM_VOICE_WAIT_S
+    while await avatar.gpu_state() != "ready":
+        if time.monotonic() > deadline:
+            return
+        await asyncio.sleep(10)
+    warm = getattr(state.registry.voice_enrollment(), "warm_voice", None)
+    if warm is None:
+        return
+    _warm_voices[voice_id] = time.monotonic()
+    started = time.monotonic()
+    await warm(voice_id)
+    log.info("clone voice warmed in %d ms", int((time.monotonic() - started) * 1000))
+
+
+async def _quietly(coro: Any) -> None:
+    with contextlib.suppress(Exception):
+        await coro
+
+
 @router.post("/warmup", status_code=status.HTTP_204_NO_CONTENT, dependencies=[warmup_limit])
-async def warmup(request: Request, _user: CurrentUser) -> None:
+async def warmup(
+    request: Request,
+    user: CurrentUser,
+    persona_id: Annotated[uuid.UUID | None, Query()] = None,
+) -> None:
     """Görüşme ekranı açılınca çağrılır: GPU sunucusunu (serverless) "Ara"ya basılmadan uyandırır,
-    soğuk açılış beklemesi kullanıcıya yansımasın. Cevabı beklemez."""
-    task = asyncio.create_task(request.app.state.registry.avatar("realtime").warmup())
-    _warmups.add(task)
-    task.add_done_callback(_warmups.discard)
+    soğuk açılış beklemesi kullanıcıya yansımasın; görüşmenin sesi klon bir sesse onu da ısıtır.
+    Cevabı beklemez."""
+    for job in (
+        request.app.state.registry.avatar("realtime").warmup(),
+        _quietly(_warm_clone_voice(request.app, user.id, persona_id)),
+    ):
+        task = asyncio.create_task(job)
+        _warmups.add(task)
+        task.add_done_callback(_warmups.discard)
 
 
 @router.get("/gpu", response_model=GpuStatusOut, dependencies=[default_limit])
