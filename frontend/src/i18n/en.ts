@@ -279,6 +279,7 @@ export const en: Messages = {
     close: "Close",
   },
   evaHome: {
+    whoTitle: "Who would you like to talk to?",
     menu: "Menu",
     history: "Past conversations",
     historyBody: "Your chats with EVA and characters",

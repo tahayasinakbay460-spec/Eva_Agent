@@ -280,6 +280,7 @@ export const tr = {
     close: "Kapat",
   },
   evaHome: {
+    whoTitle: "Kiminle konuşmak istersin?",
     menu: "Menü",
     history: "Geçmiş sohbetler",
     historyBody: "EVA ve karakterlerle konuştukların",

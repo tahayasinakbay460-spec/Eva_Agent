@@ -112,13 +112,58 @@ function Home({ user }: { user: User }) {
     setPickError(false);
     try {
       setMedia(await setMediaPreference({ voice, avatar }));
-      setSheet(null);
     } catch {
       setPickError(true);
     } finally {
       setSaving(null);
     }
   }
+
+  // EVA Avatarları: ana sayfada ve görüşme penceresinde aynı sıra. Yüz seçilince eşli sesi de gelir.
+  const evaRow = (
+    <div
+      role="radiogroup"
+      aria-label={th.evas}
+      className="no-scrollbar flex gap-4 overflow-x-auto px-6 pb-1 pt-3 lg:px-10"
+    >
+      {evas.map((a) => {
+        const active = a.key === avatarKey;
+        return (
+          <button
+            key={a.key}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            disabled={saving !== null}
+            onClick={() => void pick(a.key, a.voice as string)}
+            className="flex w-[68px] shrink-0 flex-col items-center gap-2"
+          >
+            <span
+              className={`rounded-full p-[3px] transition-shadow ${active ? "shadow-[0_0_0_2px_var(--accent),0_0_18px_var(--accent)]" : ""}`}
+            >
+              <span
+                className={`relative block h-[60px] w-[60px] overflow-hidden rounded-full transition-opacity ${saving === a.key ? "opacity-50" : ""}`}
+              >
+                <CharacterFace
+                  id={`eva-${a.key}`}
+                  name={a.name}
+                  hasFace={false}
+                  catalogAvatar={a.has_image ? a.key : null}
+                  className="h-full w-full rounded-full object-top"
+                />
+                <MiniLoop avatarKey={a.key} />
+              </span>
+            </span>
+            <span
+              className={`w-full truncate text-center text-xs ${active ? "font-semibold text-text" : "text-muted"}`}
+            >
+              {a.name}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
     <main className="relative flex flex-1 flex-col">
@@ -182,48 +227,7 @@ function Home({ user }: { user: User }) {
               {th.pickMore}
             </button>
           </div>
-          <div
-            role="radiogroup"
-            aria-label={th.evas}
-            className="no-scrollbar flex gap-4 overflow-x-auto px-6 pb-1 pt-3 lg:px-10"
-          >
-            {evas.map((a) => {
-              const active = a.key === avatarKey;
-              return (
-                <button
-                  key={a.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  disabled={saving !== null}
-                  onClick={() => void pick(a.key, a.voice as string)}
-                  className="flex w-[68px] shrink-0 flex-col items-center gap-2"
-                >
-                  <span
-                    className={`rounded-full p-[3px] transition-shadow ${active ? "shadow-[0_0_0_2px_var(--accent),0_0_18px_var(--accent)]" : ""}`}
-                  >
-                    <span
-                      className={`relative block h-[60px] w-[60px] overflow-hidden rounded-full transition-opacity ${saving === a.key ? "opacity-50" : ""}`}
-                    >
-                      <CharacterFace
-                        id={`eva-${a.key}`}
-                        name={a.name}
-                        hasFace={false}
-                        catalogAvatar={a.has_image ? a.key : null}
-                        className="h-full w-full rounded-full object-top"
-                      />
-                      <MiniLoop avatarKey={a.key} />
-                    </span>
-                  </span>
-                  <span
-                    className={`w-full truncate text-center text-xs ${active ? "font-semibold text-text" : "text-muted"}`}
-                  >
-                    {a.name}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {evaRow}
           {pickError && <p className="px-6 pt-2 text-sm text-danger lg:px-10">{th.pickFailed}</p>}
         </section>
       )}
@@ -260,7 +264,7 @@ function Home({ user }: { user: User }) {
         </Sheet>
       )}
 
-      {/* Görüşmeden önce hafif bir pencere: yüzü/sesi seç, "Başla" de, doğrudan görüşmeye geç. */}
+      {/* Görüşmeden önce hafif bir pencere: kiminle konuşacağını seç (yüz + kendi sesi), "Başla". */}
       {(sheet === "video" || sheet === "voice") && (
         <Sheet
           title={sheet === "video" ? th.video : th.voiceCall}
@@ -269,7 +273,9 @@ function Home({ user }: { user: User }) {
             reloadMedia();
           }}
         >
-          <MediaPicker mode={sheet} />
+          <p className="-mt-1 mb-1 text-sm text-muted">{th.whoTitle}</p>
+          <div className="-mx-6">{evaRow}</div>
+          {pickError && <p className="pt-2 text-sm text-danger">{th.pickFailed}</p>}
           <Link
             href={sheet === "video" ? "/gorusme?mod=video" : "/gorusme"}
             className="btn-primary mt-5 flex h-14 w-full items-center justify-center gap-2.5 rounded-[18px] text-[15px] font-semibold"
