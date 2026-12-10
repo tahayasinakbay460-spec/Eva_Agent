@@ -11,7 +11,7 @@ import {
   PortraitCard,
 } from "@/components/characters/CharacterCard";
 import { CharacterInfoSheet } from "@/components/characters/CharacterInfoSheet";
-import { BookmarkIcon, FilterIcon, SearchIcon } from "@/components/icons";
+import { BookmarkIcon, CoinIcon, FilterIcon, SearchIcon } from "@/components/icons";
 import { Checkbox, ErrorText, IconButton, Sheet, UnderlineTabs } from "@/components/ui";
 import { useSession } from "@/hooks/useSession";
 import { messages } from "@/i18n";
@@ -36,7 +36,7 @@ export default function ExplorePage() {
   );
 }
 
-type Tab = "saved" | "forYou" | "rising" | "newest";
+type Tab = "saved" | "forYou" | "rising" | "newest" | "market";
 type TimeFilter = "all" | "aware_of_present" | "in_era";
 
 const TABS: readonly { key: Tab; label: string }[] = [
@@ -44,6 +44,7 @@ const TABS: readonly { key: Tab; label: string }[] = [
   { key: "forYou", label: te.tabs.forYou },
   { key: "rising", label: te.tabs.rising },
   { key: "newest", label: te.tabs.newest },
+  { key: "market", label: te.tabs.market },
 ];
 
 /**
@@ -53,6 +54,7 @@ const TABS: readonly { key: Tab; label: string }[] = [
  * - Yükselen: hazır (öne çıkan) karakterler
  * - En yeni: hazır olmayan herkese açık karakterler (API zaten en yeniden eskiye sıralar)
  * - Kaydedilenler: kaydetme özelliği gelene kadar boş durum
+ * - Pazar: Karakter Pazarı (kullanıcıların ve onaylı ünlülerin karakterleri), yakında; şimdilik tanıtım
  */
 function Explore() {
   const [tab, setTab] = useState<Tab>("forYou");
@@ -97,7 +99,7 @@ function Explore() {
   const visible = useMemo(() => {
     if (!publicList) return null;
     let list: Character[];
-    if (tab === "saved") list = [];
+    if (tab === "saved" || tab === "market") list = [];
     else if (tab === "rising") list = publicList.filter((c) => c.builtin);
     else if (tab === "newest") list = publicList.filter((c) => !c.builtin);
     else {
@@ -171,7 +173,9 @@ function Explore() {
         </div>
       )}
 
-      {tab === "saved" ? (
+      {tab === "market" ? (
+        <MarketSoon />
+      ) : tab === "saved" ? (
         <div className="flex flex-col items-center px-6 pt-16 text-center">
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-surface-strong text-accent">
             <BookmarkIcon size={24} />
@@ -211,7 +215,7 @@ function Explore() {
         </ul>
       )}
 
-      {tab !== "saved" && visible !== null && visible.length === 0 && (
+      {tab !== "saved" && tab !== "market" && visible !== null && visible.length === 0 && (
         <p className="pt-8 text-center text-sm text-muted">
           {query.trim() || filtersOn
             ? te.noMatch
@@ -281,5 +285,31 @@ function Explore() {
         <CharacterInfoSheet character={info} onClose={() => setInfo(null)} onDeleted={removed} />
       )}
     </main>
+  );
+}
+
+/** Karakter Pazarı henüz yok: ne geleceğini anlatan tanıtım (buton yok, sahte işlem yok). */
+function MarketSoon() {
+  return (
+    <section className="mx-auto flex max-w-md flex-col items-center px-4 pt-12 text-center">
+      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-surface-strong text-accent">
+        <CoinIcon size={26} />
+      </span>
+      <span className="mt-4 rounded-full bg-accent/15 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-accent">
+        {te.marketBadge}
+      </span>
+      <h2 className="mt-3 font-serif text-2xl font-semibold">{te.marketTitle}</h2>
+      <p className="mt-2 text-[15px] text-muted">{te.marketBody}</p>
+      <ul className="mt-6 w-full space-y-2.5 text-left">
+        {te.marketPoints.map((point) => (
+          <li
+            key={point}
+            className="rounded-2xl border border-border bg-surface px-4 py-3 text-sm leading-snug"
+          >
+            {point}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
