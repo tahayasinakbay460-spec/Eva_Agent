@@ -785,9 +785,9 @@ export const tr = {
     livingTitle: "Yaşarken paylaş",
     livingHint:
       "Seçtiğin kişinin Karakterler bölümünde görünürsün; seninle yazışır, seni görüntülü arar. İstediğin an kapatabilirsin, o da kaldırabilir; sonra yeniden anahtar gönderebilirsin.",
-    posthumousTitle: "Vefat sonrası",
+    posthumousTitle: "Geleceğe bırak",
     posthumousHint:
-      "Alıcılarını şimdi belirle; anahtarlar şimdi gitmez. {days} gün giriş yapmazsan ya da bir alıcın vefatını belgeyle bildirir ve onaylanırsa, sana {warn} gün boyunca uyarı gönderilir. Giriş yapmazsan anahtarlar otomatik gider.",
+      "Karakterini, sevdiklerine yarın da ulaşacak bir hatıra olarak sakla. Kime ve ne zaman ulaşacağına yalnızca sen karar verirsin; fikrini istediğin an değiştirebilirsin.",
     posthumousState: {
       off: "Kapalı",
       armed: "Kurulu, bekliyor",

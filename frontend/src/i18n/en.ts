@@ -787,9 +787,9 @@ export const en: Messages = {
     livingTitle: "Share while alive",
     livingHint:
       "You appear in the chosen person's Characters; they can chat with you and video call you. You can close it any time, they can remove it; you can send a new key later.",
-    posthumousTitle: "After death",
+    posthumousTitle: "Leave it for the future",
     posthumousHint:
-      "Choose your recipients now; no keys are sent now. If you don't sign in for {days} days, or a recipient reports your death with a document and it is approved, you will be warned for {warn} days. If you don't sign in, the keys are sent automatically.",
+      "Keep your character as a keepsake that will reach your loved ones tomorrow too. Only you decide who receives it and when; you can change your mind at any time.",
     posthumousState: {
       off: "Off",
       armed: "Set up, waiting",
