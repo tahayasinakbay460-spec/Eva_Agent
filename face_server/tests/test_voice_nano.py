@@ -167,3 +167,8 @@ def test_backend_choice(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("VOXCPM_BACKEND")
     load_engine("voxcpm2", **loaders)
     assert picked == ["nano", "torch", "torch"]
+
+
+def test_chatterbox_choice() -> None:
+    engine = load_engine("chatterbox", chatterbox=_mock)
+    assert engine.name == "mock"

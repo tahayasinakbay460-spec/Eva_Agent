@@ -141,6 +141,10 @@ eva/
 │                            # Dockerfile + gpu/serverless_start.sh: RunPod serverless (yük dengeleyici,
 │                            # /ping, ağ diski; VPS'te derlenir) — gpu/SERVERLESS.md. Backend sayfa açılınca
 │                            # POST /voice/warmup ile GPU'yu uyandırır, görüşmede keepalive atar
+│                            # voice_chatterbox + chatterbox_graph (FACE_VOICE=chatterbox): akışlı Chatterbox,
+│                            # CUDA graph (derleme yok). deneyler/: Modal kurulumu (2026-12-13) —
+│                            # modal_ses_sunucusu.py (Chatterbox + AVTR-1 aynı L40S'te, yonlendirici.py ile
+│                            # tek adres), tarif_sesleri.py (hazır seslerin örnek kaydı), olc.py, yuz_olc.py
 ├── mobile/                  # (§15 kararı sonrası) Expo
 ├── config/                  # providers.yaml, media.yaml (ses/yüz kataloğu + persona varsayılanları), plans.yaml
 │                            # (planlar, fiyatlar, ek dakika paketleri; ADR 0013), sensitive_figures.yaml,

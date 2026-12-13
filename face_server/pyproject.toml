@@ -56,6 +56,8 @@ module = [
     "eva_face.generators.ditto",
     "eva_face.voice_engine",
     "eva_face.voice_nano",
+    "eva_face.voice_chatterbox",
+    "eva_face.chatterbox_graph",
 ]
 disable_error_code = ["import-not-found", "import-untyped"]
 

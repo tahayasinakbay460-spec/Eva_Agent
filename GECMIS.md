@@ -4,6 +4,24 @@ Ne yaptık, nerede kaldık, nasıl çalıştırılır. Her oturum sonunda günce
 
 ---
 
+## 13 Aralık 2026 — Ses + yüz Modal'da, Chatterbox hızlandırıldı
+
+**Ne yapıldı:**
+- **Chatterbox akışlı hale getirildi** (`voice_chatterbox.py`): cümle bitmeden ses gelir.
+- **CUDA graph** (`chatterbox_graph.py`): yavaşlık GPU'dan değil, Python'un GPU'ya tek tek komut
+  göndermesindendi. Komutlar açılışta bir kez kaydediliyor. `torch.compile` yok, derleme yok.
+- **Modal** (`deneyler/modal_ses_sunucusu.py`): Chatterbox + AVTR-1 aynı L40S'te. AVTR-1'in
+  derlemesi imajın içinde, bir kez yapıldı. VPS bu adrese bağlandı (eski ayar: `*.bak-runpod-20261213`).
+- Chatterbox tariften ses üretemiyor: hazır seslerin örneği VoxCPM2 ile bir kez üretildi, klonlanıyor.
+
+**Ölçüm:** ilk ses ~0,42 sn (VPS'ten, yalnız ses), ~0,68 sn (yüz açıkken, bilgisayardan); yüz 25
+kare/sn; açılış ~1 dk, Avrupa'da boş L40S yoksa daha uzun. Açıkken ~3 $/saat.
+
+**Bekleyenler:** telefondan gerçek görüşme testi · sunumdan (15 Aralık) önce makineyi erken açmak ·
+Hugging Face anahtarını yenilemek · ileride: videodan el-kol hareketleri (şu an yalnız yüz oynuyor).
+
+---
+
 ## 4 Aralık 2026 (akşam) — Hızlı ses motoru (Nano-vLLM), ElevenLabs silindi, karakter resimleri
 
 **Ne yapıldı (hepsi bilgisayarda; commit/push yok, GPU açılmadı):**

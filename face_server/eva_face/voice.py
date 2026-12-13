@@ -64,6 +64,11 @@ def _style_prefix(design: str, style: str) -> str:
     return f"({', '.join(parts)})" if parts else ""
 
 
+def design_file(design: str) -> str:
+    """Tarifin örnek kaydının dosya adı (tariften ses üretemeyen motorlar bunu klonlar)."""
+    return hashlib.sha256(design.strip().encode()).hexdigest()[:24] + ".wav"
+
+
 class VoiceEngine(Protocol):
     name: str
     sample_rate: int
@@ -118,17 +123,27 @@ def _load_voxcpm_nano() -> VoiceEngine:
     return NanoVoxCPMEngine()
 
 
+def _load_chatterbox() -> VoiceEngine:
+    from eva_face.voice_chatterbox import ChatterboxEngine
+
+    return ChatterboxEngine()
+
+
 def load_engine(
     name: str,
     *,
     nano: Callable[[], VoiceEngine] = _load_voxcpm_nano,
     standard: Callable[[], VoiceEngine] = _load_voxcpm,
+    chatterbox: Callable[[], VoiceEngine] = _load_chatterbox,
 ) -> VoiceEngine:
     """``voxcpm2`` için çalıştırıcı ``VOXCPM_BACKEND`` ile seçilir: ``nano`` (Nano-vLLM, hızlı)
     ya da ``torch`` (VoxCPM'in kendi paketi). Nano açılamazsa (paket yok, bellek yetmedi...)
-    sunucu sessiz kalmasın diye kendi paketine düşülür ve loga yazılır."""
+    sunucu sessiz kalmasın diye kendi paketine düşülür ve loga yazılır. ``chatterbox``:
+    Chatterbox Multilingual (deneme, ``eva_face.voice_chatterbox``)."""
     if name == "mock":
         return MockVoiceEngine()
+    if name == "chatterbox":
+        return chatterbox()
     if name == "voxcpm2":
         if os.environ.get("VOXCPM_BACKEND", "torch") == "nano":
             try:
@@ -198,6 +213,10 @@ class VoiceStore:
         if not VOICE_ID.match(voice_id):
             return None
         p = self.root / f"{voice_id}.wav"
+        return p if p.is_file() else None
+
+    def design(self, design: str) -> Path | None:
+        p = self.root / "tarif" / design_file(design)
         return p if p.is_file() else None
 
     def add(self, data: bytes) -> str:
@@ -274,7 +293,15 @@ def voice_router(
             reference = str(path)
         if not text:
             raise HTTPException(422, "empty_text")
-        text = _style_prefix(design, style) + text
+        if getattr(engine(), "reads_style", True):
+            text = _style_prefix(design, style) + text
+        elif design:
+            # Chatterbox metnin başındaki tarifi sesli okurdu: tarifin hazır kaydı klonlanır
+            # (``deneyler/tarif_sesleri.py``); kayıt yoksa modelin varsayılan sesi.
+            sample = await asyncio.to_thread(store.design, design)
+            if sample is None:
+                log.warning("design voice has no sample, using model default")
+            reference = str(sample) if sample else None
         return StreamingResponse(
             _stream_pcm(engine(), text, reference, body.sample_rate, speed),
             media_type="application/octet-stream",

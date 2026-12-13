@@ -3,7 +3,7 @@
 import io
 import os
 import wave
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 
 import httpx
@@ -14,7 +14,7 @@ from fastapi import HTTPException
 from eva_face.api import create_app
 from eva_face.config import Settings
 from eva_face.generators.mock import MockFaceModel
-from eva_face.voice import MockVoiceEngine, VoiceStore
+from eva_face.voice import MockVoiceEngine, VoiceStore, design_file
 from tests.test_api import KEY, FakeConnector
 
 AUTH = {"Authorization": f"Bearer {KEY}"}
@@ -197,3 +197,26 @@ async def test_deleting_a_voice_drops_the_engine_cache(store: VoiceStore) -> Non
         path = str(store.path(voice_id))
         assert (await c.delete(f"/voices/{voice_id}", headers=AUTH)).status_code == 204
     assert engine.forgotten == [path]
+
+
+async def test_engine_without_style_clones_the_design_sample(store: VoiceStore) -> None:
+    """Tarifi anlamayan motor (Chatterbox) tarifi okumaz; hazır kaydı klonlar."""
+    calls: list[tuple[str, str | None]] = []
+
+    class Engine(MockVoiceEngine):
+        reads_style = False
+
+        def stream(
+            self, text: str, reference_path: str | None, cancelled: Callable[[], bool]
+        ) -> Iterator[np.ndarray]:
+            calls.append((text, reference_path))
+            return super().stream(text, reference_path, cancelled)
+
+    sample = store.root / "tarif" / design_file("genç kadın")
+    sample.parent.mkdir()
+    sample.write_bytes(_wav(5))
+    async for c in _app_client(store, Engine()):
+        for design in ("genç kadın", "bilinmeyen"):
+            body = {"text": "Selam", "voice_id": f"design:{design}"}
+            assert (await c.post("/tts", headers=AUTH, json=body)).status_code == 200
+    assert calls == [("Selam", str(sample)), ("Selam", None)]

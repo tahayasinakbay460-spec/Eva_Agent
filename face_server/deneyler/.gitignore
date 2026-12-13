@@ -1,0 +1,7 @@
+# deney çıktıları ve ses kayıtları git'e girmez
+yarisma/
+*.wav
+*.m4a
+*.mp3
+*.ogg
+.modal_anahtar
