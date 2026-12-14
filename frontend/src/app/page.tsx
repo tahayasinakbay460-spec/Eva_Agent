@@ -278,7 +278,7 @@ function Home({ user }: { user: User }) {
           <div className="-mx-6">{evaRow}</div>
           {pickError && <p className="pt-2 text-sm text-danger">{th.pickFailed}</p>}
           <Link
-            href={sheet === "video" ? "/gorusme?mod=video" : "/gorusme"}
+            href={sheet === "video" ? "/gorusme?mod=video" : "/gorusme?mod=ses"}
             className="btn-primary mt-5 flex h-14 w-full items-center justify-center gap-2.5 rounded-[18px] text-[15px] font-semibold"
           >
             {sheet === "video" ? <VideoIcon size={20} /> : <MicIcon size={20} />} {th.startCall}

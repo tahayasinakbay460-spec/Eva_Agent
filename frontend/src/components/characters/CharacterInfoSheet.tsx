@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { MicIcon, SendIcon } from "@/components/icons";
+import { MicIcon, SendIcon, VideoIcon } from "@/components/icons";
 import { ErrorText, Sheet } from "@/components/ui";
 import { messages } from "@/i18n";
 import { deleteCharacter, type Character } from "@/lib/api/client";
@@ -69,7 +69,7 @@ export function CharacterInfoSheet({
         <Detail label={t.characters.personality} text={c.personality} />
         <Detail label={t.characters.speakingStyle} text={c.speaking_style} />
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           <Link
             href={`/chat?karakter=${c.id}`}
             className="flex items-center justify-center gap-2 rounded-2xl bg-surface-strong py-3 text-sm font-semibold"
@@ -77,10 +77,16 @@ export function CharacterInfoSheet({
             <SendIcon size={16} /> {t.characters.chat}
           </Link>
           <Link
-            href={`/gorusme?karakter=${c.id}`}
+            href={`/gorusme?karakter=${c.id}&mod=ses`}
+            className="flex items-center justify-center gap-2 rounded-2xl bg-surface-strong py-3 text-sm font-semibold"
+          >
+            <MicIcon size={16} /> {t.characters.callVoice}
+          </Link>
+          <Link
+            href={`/gorusme?karakter=${c.id}&mod=video`}
             className="btn-primary flex items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold"
           >
-            <MicIcon size={16} /> {t.characters.call}
+            <VideoIcon size={16} /> {t.characters.callVideo}
           </Link>
         </div>
 

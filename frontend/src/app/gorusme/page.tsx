@@ -78,7 +78,7 @@ export default function CallPage() {
 function VoiceCall() {
   const { personaId, kind, name, character } = usePersonaParam();
   const params = useSearchParams();
-  const wantsVideo = params.get("mod") === "video";
+  const wanted = params.get("mod"); // "ses" | "video" | yok
   const autoStarted = useRef(false);
   const router = useRouter();
 
@@ -101,8 +101,9 @@ function VoiceCall() {
   const callRef = useRef<Call | null>(null);
   const audioHost = useRef<HTMLDivElement>(null);
 
-  // Yüzü olan karakterle ve Miras'la görüntülü görüşme daha doğal: varsayılan o olsun.
-  const prefersVideo = wantsVideo || kind === "legacy" || Boolean(character?.has_face);
+  // Basılan düğme ne dediyse o: "ses" yalnızca sesli, "video" hem sesli hem görüntülü. Bağlantı
+  // bir şey söylemiyorsa Miras görüntülü, diğerleri sesli açılır.
+  const prefersVideo = wanted ? wanted === "video" : kind === "legacy";
   const [videoDefaulted, setVideoDefaulted] = useState(false);
   if (prefersVideo && !videoDefaulted) {
     setVideoDefaulted(true);

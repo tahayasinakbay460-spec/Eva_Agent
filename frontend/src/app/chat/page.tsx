@@ -242,7 +242,7 @@ function Chat({ firstName }: { firstName: string }) {
 
   const title = name || (kind === "legacy" ? t.legacy.genericName : "");
   const base = kind === "legacy" ? `miras=${personaId}` : `karakter=${personaId}`;
-  const callHref = personaId ? `/gorusme?${base}` : "/gorusme";
+  const callHref = personaId ? `/gorusme?${base}&mod=ses` : "/gorusme?mod=ses";
   const videoHref = personaId ? `/gorusme?${base}&mod=video` : "/gorusme?mod=video";
 
   return (
