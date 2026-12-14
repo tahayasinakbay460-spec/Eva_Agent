@@ -9,7 +9,7 @@ Ne yaptık, nerede kaldık, nasıl çalıştırılır. Her oturum sonunda günce
 **Yapılanlar (bilgisayarda hazır, bu not yazılırken henüz yayında değil):**
 - **Yönetim paneli** (`admin.<alan adı>`): özet, karakterler (ekle / düzenle / gizle / sil, ses ve yüz
   yükle; EVA'nınki de), kullanıcılar, mesajlar, görüşmeler, duyurular, onaylar.
-- **Mesaj okuma** yalnızca test için: kullanıcıya uygulamada söylenir, açılan her sohbet denetim
+- **Mesaj okuma** yalnızca test için: ekrandaki uyarı sahibin isteğiyle kaldırıldı, açılan her sohbet denetim
   kaydına yazılır. Lansmandan önce `EVA_ADMIN_READ_MESSAGES` kapatılacak.
 - **Duyuru şeridi:** panelden yayınlanan duyuru herkesin ekranında çıkar, kapatılabilir.
 - **Bordo tema** varsayılan oldu; eski lacivert "Gece" adıyla Sen → Görünüm'de duruyor.

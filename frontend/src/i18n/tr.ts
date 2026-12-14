@@ -665,9 +665,6 @@ export const tr = {
   },
   announcements: {
     close: "Kapat",
-    testTitle: "Test sürümü:",
-    testBody:
-      "EVA'yı geliştirmek için ekibimiz bu aşamada mesajları okuyabilir. Özel bilgilerini paylaşma.",
   },
   panel: {
     title: "Yönetim",

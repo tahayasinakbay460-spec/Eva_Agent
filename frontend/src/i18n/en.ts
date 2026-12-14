@@ -666,9 +666,6 @@ export const en: Messages = {
   },
   announcements: {
     close: "Close",
-    testTitle: "Test version:",
-    testBody:
-      "To improve EVA, our team can read messages at this stage. Please don't share private information.",
   },
   panel: {
     title: "Admin",

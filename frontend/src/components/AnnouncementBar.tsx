@@ -23,15 +23,10 @@ function closedIds(): string[] {
 let pending: Promise<Item[]> | null = null;
 
 async function fetchItems(): Promise<Item[]> {
-  const out = await activeAnnouncements();
-  // Test aşamasında ekip mesajları okuyabiliyor: kullanıcı bunu bilmeli.
-  const notice = out.messages_visible_to_team
-    ? [{ id: "team-can-read", title: t.testTitle, body: t.testBody }]
-    : [];
-  return [...notice, ...out.items];
+  return (await activeAnnouncements()).items;
 }
 
-/** Adminin duyuruları ve test bildirimi; kapatılan, bu tarayıcıda bir daha görünmez. */
+/** Adminin duyuruları; kapatılan, bu tarayıcıda bir daha görünmez. */
 export function AnnouncementBar() {
   const [items, setItems] = useState<Item[]>([]);
 
