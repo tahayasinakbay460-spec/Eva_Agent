@@ -119,6 +119,11 @@ class Settings(BaseSettings):
     # etkilidir; lansmandan önce kaldırılacak (ADR 0006: her kaydı bir admin onaylar).
     skip_biometric_review: bool = False
 
+    # GEÇİCİ (test aşaması): admin panelinde bütün kullanıcıların mesajları okunabilir. Açıkken
+    # kullanıcılara uygulamada bildirilir, her açılan sohbet denetim kaydına yazılır. Staging/prod
+    # bu ayarla açılmaz.
+    admin_read_messages: bool = False
+
     rate_limit_auth_per_minute: int = 10
     rate_limit_chat_per_minute: int = 30
     rate_limit_default_per_minute: int = 120

@@ -85,10 +85,12 @@ eva/
 │   │   │                    # call_sessions, turn_latencies, user_data_keys, biometric_enrollments,
 │   │   │                    # enrollment_samples, provider_assets, consents, consent_records, audit_log,
 │   │   │                    # media_preferences (kullanıcının seçtiği ses/yüz),
-│   │   │                    # subscriptions, minute_packs, usage_charges (planlar ve dakika, ADR 0013)
+│   │   │                    # subscriptions, minute_packs, usage_charges (planlar ve dakika, ADR 0013),
+│   │   │                    # announcements (duyurular)
 │   │   ├── schemas/         # Pydantic istek/cevap şemaları (SSE payload'ları dahil)
 │   │   ├── routers/         # health, auth (passkey + şifre + adım-yukarı), personas, characters, chat, memories,
-│   │   │                    # voice (görüşme + gecikme panosu), biometrics (ses/yüz kaydı), admin (inceleme),
+│   │   │                    # voice (görüşme + gecikme panosu), biometrics (ses/yüz kaydı), admin (inceleme), admin_panel (yönetim paneli: özet, kullanıcılar,
+│   │   │                    # mesajlar, görüşmeler, karakter listesi, duyurular), announcements,
 │   │   │                    # media (ses/yüz kataloğu, seçim, hazır ses önizlemesi), account (sil + dışa aktar),
 │   │   │                    # billing (planlar + bakiyem)
 │   │   ├── services/        # iş mantığı: auth, password_auth, persona, character (Karakter Stüdyosu), chat (akışlı tur),
@@ -116,7 +118,7 @@ eva/
 │   └── src/
 │       ├── app/             # sayfalar: / (ana sayfa), /chat, /anilar, /gorusme (sesli/görüntülü; ?mod=video),
 │       │                    # /profil ("Sen": krediler, görevler, davet, karakterlerim), /profil/ayarlar
-│       │                    # (tema, cihazlar, hesap, çıkış), /profil/ses-yuz (rızalı kayıt), /yonetim (admin inceleme),
+│       │                    # (tema, cihazlar, hesap, çıkış), /profil/ses-yuz (rızalı kayıt), /yonetim (yönetim paneli; canlıda yalnızca admin.<alan adı>),
 │       │                    # /chat/gecmis (geçmiş sohbetler + arama), /kesfet (karakterler; Karakterlerim'de
 │       │                    # 'Seninle paylaşılanlar'), /kesfet/yeni,
 │       │                    # /miras (sahip: temel + 'Yaşarken paylaş' + 'Vefat sonrası'), /miras/anahtar (alıcı);
@@ -126,8 +128,8 @@ eva/
 │       │                    # EVA / Keşfet / Oluştur / Geçmiş / Sen), EvaPortrait
 │       │                    # (EvaAura: EVA'nın nefes alan ışık küresi; public/eva.jpg yoksa portre yerine o),
 │       │                    # auth/, memories/, StepUpSheet, ui.tsx, icons
-│       │                    # Tema (2026-11-25, "gece sohbeti"): globals.css'te sıcak koyu + açık (kâğıt) değişkenler,
-│       │                    # mercan vurgu, başlıklar Fraunces; lib/theme.ts (data-theme)
+│       │                    # Tema: varsayılan bordo gece (2026-12-14); gece, mavi, sıcak, açık seçilebilir;
+│       │                    # değişkenler globals.css'te, başlıklar Fraunces; lib/theme.ts (data-theme)
 │       ├── hooks/           # useSession, useRecorder (mikrofon/kamera kaydı)
 │       ├── i18n/            # tr.ts (varsayılan), en.ts – UI metinleri koda gömülmez
 │       └── lib/             # api/ (openapi.json + üretilen schema.d.ts + client.ts), webauthn.ts, sse.ts
@@ -198,6 +200,7 @@ Lokal geliştirmede veritabanı varsayılan olarak SQLite'tır (`backend/eva_dev
 `EVA_LLM_PROVIDER_OVERRIDE=mock` ağsız çalıştırır; gerçek cevap için `OPENAI_API_KEY` gerekir (ADR 0004).
 Arka plan işleri veritabanındaki `jobs` tablosunda (ADR 0003); Redis gelince `app/worker/queue.py` değişir. E-posta sağlayıcısı Brevo (`providers/brevo.py`, `BREVO_API_KEY` + doğrulanmış gönderen adresi); anahtar girilene kadar mailler `backend/dev_mailbox/` klasörüne yazılır (staging/prod bu adaptörle açılmaz). Testler `EVA_TEST_DATABASE_URL` verilirse Postgres'te koşar (CI'da `backend-postgres` işi).
 Sesli görüşme LiveKit ister (`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`; GPU'daki yüz sunucumuz odaya kendisi katıldığı için `LIVEKIT_URL` internetten erişilebilir olmalı, ör. LiveKit Cloud); yoksa `POST /voice/calls` 503 `voice_not_configured` döner. Ajan `backend/.env`'i okur; göreli yollar (SQLite, config) her zaman `backend/`'e göre çözülür. Biyometrik dosyalar `backend/storage/` altında şifreli; dev ana anahtarı `backend/.dev_master_key` (git'e girmez; staging/prod'da KMS zorunlu, yoksa uygulama açılmaz). Hassas uçlar `require_step_up` ister (10 dk geçerli).
+Yönetim paneli (2026-12-14): admin, `/characters` uçlarıyla hazır ve herkese açık karakterleri (EVA'da yalnızca ses/yüz) düzenler; panelden değişen hazır karakterin üstüne açılışta koddaki metin yazılmaz (`policy.admin_edited`), silinen hazır karakter gizlenir. Mesaj okuma geçicidir: `EVA_ADMIN_READ_MESSAGES` (staging/prod bununla açılmaz), kullanıcıya uygulamada bildirilir, açılan her sohbet `audit_log`'a yazılır. Kayıp klon ses bizdeki şifreli kayıttan yeniden oluşturulur (`restore_voice`).
 Planlar ADR 0013: görüşme dakikaları ve günlük mesaj sınırı `config/plans.yaml`'dan; planı olmayan `free`'dir, admin sınırsızdır. Biten görüşmeler sonradan faturalanır (`billing_service.settle`). Satın alma: `POST /billing/checkout` sağlayıcının ödeme sayfasını açar; plan/paket yalnızca imzalı webhook (`/billing/webhooks/{sağlayıcı}`) ile açılır; sağlayıcı seçilene kadar `payment: mock` (dev'de `/odeme/deneme` sayfası, staging/prod açılmaz). Dakika biterse `POST /voice/calls` 402 `minutes_exhausted`, mesaj sınırı dolarsa 402 `chat_limit_reached`. `EVA_VIDEO_TOTAL_BUDGET_S` herkesin toplam görüntülü süresini sınırlar (sağlayıcı bakiyesi korunur; dolunca 503 `video_unavailable`).
 Giriş ekranı (ADR 0016): Google (`POST /auth/google`, `EVA_GOOGLE_CLIENT_ID` yoksa kapalı), misafir (`POST /auth/guest`, IP başına saatte 5, görüntülü görüşme yok), Apple ve telefon "yakında"; `GET /auth/providers` hangilerinin açık olduğunu söyler. Ayrıca passkey (`/auth/passkey/{register,login}/{options,verify}`) veya e-posta + şifre + e-postaya gelen kod (`/auth/password/...`), ADR 0002 ve eki. Oturumlar ADR 0012: web'de httpOnly çerezler (`eva_at` 15 dk, `eva_rt` dönen yenileme token'ı, yalnızca `/auth/refresh`), çerezli yazma istekleri `X-EVA-CSRF` başlığı ister; mobil/testler `Authorization: Bearer`. Cihazlarım: `/auth/sessions`. Frontend ve API aynı sitede olmalı (SameSite=Strict). WebAuthn RP ayarları `EVA_WEBAUTHN_RP_ID` ve `EVA_WEBAUTHN_ORIGINS`; frontend başka porttan açılırsa origin listesine eklenmeli. `POST /auth/dev-login` yalnızca `EVA_ENV=dev|test` için ve testlerde kalır; frontend kullanmaz. Testlerde passkey için `backend/tests/soft_authenticator.py` kullanılır.
 

@@ -615,3 +615,36 @@ export const mockPay = (paymentId: string) =>
     method: "POST",
     body: JSON.stringify({ payment_id: paymentId }),
   });
+
+/* Duyurular ve yönetim paneli (admin.<alan adı>). */
+
+export type Announcement = Schemas["AnnouncementOut"];
+export type AnnouncementIn = Schemas["AnnouncementIn"];
+export type PanelUser = Schemas["PanelUserOut"];
+export type PanelConversation = Schemas["PanelConversationOut"];
+export type PanelMessage = Schemas["PanelMessageOut"];
+
+export const activeAnnouncements = () => request<Schemas["AnnouncementsOut"]>("/announcements");
+
+const PANEL = "/admin/panel";
+export const panel = {
+  overview: () => request<Schemas["OverviewOut"]>(`${PANEL}/overview`),
+  characters: () => request<Character[]>(`${PANEL}/characters`),
+  users: (q: string, offset: number) =>
+    request<PanelUser[]>(`${PANEL}/users?offset=${offset}&q=${encodeURIComponent(q)}`),
+  calls: (offset: number) => request<Schemas["PanelCallOut"][]>(`${PANEL}/calls?offset=${offset}`),
+  conversations: (offset: number, userId?: string) =>
+    request<PanelConversation[]>(
+      `${PANEL}/conversations?offset=${offset}${userId ? `&user_id=${userId}` : ""}`,
+    ),
+  messages: (id: string) => request<PanelMessage[]>(`${PANEL}/conversations/${id}/messages`),
+  announcements: () => request<Announcement[]>(`${PANEL}/announcements`),
+  createAnnouncement: (body: AnnouncementIn) => post<Announcement>(`${PANEL}/announcements`, body),
+  updateAnnouncement: (id: string, body: AnnouncementIn) =>
+    request<Announcement>(`${PANEL}/announcements/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  deleteAnnouncement: (id: string) =>
+    request<void>(`${PANEL}/announcements/${id}`, { method: "DELETE" }),
+};

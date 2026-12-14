@@ -37,6 +37,9 @@ class CharacterOut(BaseModel):
     # Karaktere ses kaydı yüklendi mi (yüklendiyse görüşmede o sesle konuşur).
     has_voice: bool = False
     is_mine: bool
+    # Sahibi ya da (hazır / herkese açık karakterlerde) admin.
+    can_edit: bool = False
+    is_eva: bool = False
     # Bizim yazdığımız hazır karakter (kimsenin malı değil, düzenlenemez).
     builtin: bool
     # config/media.yaml'da bu karakter için yerel görselli bir yüz varsa anahtarı

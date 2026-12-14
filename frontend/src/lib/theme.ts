@@ -1,15 +1,17 @@
 /**
- * Tema seçimi: "system" cihazın ayarını izler, "dark" / "light" / "blue" sabitler. Seçim yalnızca bu
- * tarayıcıda (localStorage) tutulur; okunamazsa sessizce cihaz ayarına düşer.
+ * Tema seçimi: "system" = uygulamanın varsayılanı (bordo); diğerleri seçilen temayı sabitler. Seçim yalnızca bu
+ * tarayıcıda (localStorage) tutulur; okunamazsa sessizce varsayılana düşer.
  */
-export type Theme = "system" | "dark" | "light" | "blue";
+export type Theme = "system" | "night" | "dark" | "light" | "blue";
 
 const KEY = "eva.theme";
 
 export function getTheme(): Theme {
   try {
     const value = localStorage.getItem(KEY);
-    return value === "dark" || value === "light" || value === "blue" ? value : "system";
+    return value === "night" || value === "dark" || value === "light" || value === "blue"
+      ? value
+      : "system";
   } catch {
     return "system";
   }
@@ -32,4 +34,4 @@ export function applyTheme(theme: Theme): void {
 }
 
 /** Sayfa çizilmeden önce çalışan küçük betik: yanlış temanın bir an görünmesini önler. */
-export const THEME_BOOT_SCRIPT = `try{var t=localStorage.getItem("${KEY}");if(t==="dark"||t==="light"||t==="blue")document.documentElement.setAttribute("data-theme",t)}catch(e){}`;
+export const THEME_BOOT_SCRIPT = `try{var t=localStorage.getItem("${KEY}");if(t==="night"||t==="dark"||t==="light"||t==="blue")document.documentElement.setAttribute("data-theme",t)}catch(e){}`;

@@ -4,6 +4,7 @@
  * Karakter oluşturma / düzenleme akışı, telefon uygulaması gibi üç adımda:
  * 1) fotoğraf: tek fotoğraf ya da çizim karakterin yüzü olur (isteğe bağlı; yüklemeden önce
  *    hak ve 18+ beyanı), 2) ad / kim / kişilik (+ isteğe bağlı ayrıntılar), 3) ses ve kayıt.
+ * Düzenlemede adım yoktur: yüz, kişilik ve ses tek sayfada, altta tek Kaydet.
  * Kullanıcının karakteri yalnızca kendisine görünür; "Herkes"e açma seçeneği yalnızca adminde.
  */
 
@@ -42,10 +43,15 @@ const STEPS = [w.steps.photo, w.steps.about, w.steps.voice] as const;
 export function CharacterForm({
   initial,
   canPublish,
+  mediaOnly = false,
+  defaultVisibility = "private",
   onSaved,
 }: {
   initial: Character | null;
   canPublish: boolean;
+  // Yalnızca yüz ve ses (yönetim panelinde EVA).
+  mediaOnly?: boolean;
+  defaultVisibility?: CharacterIn["visibility"];
   onSaved: (character: Character) => void;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
@@ -58,7 +64,7 @@ export function CharacterForm({
     initial?.time_awareness ?? "aware_of_present",
   );
   const [visibility, setVisibility] = useState<CharacterIn["visibility"]>(
-    initial?.visibility ?? "private",
+    initial?.visibility ?? defaultVisibility,
   );
   const [voiceKey, setVoiceKey] = useState<string | null>(initial?.voice_key ?? null);
   const [voices, setVoices] = useState<MediaOption[]>([]);
@@ -96,8 +102,8 @@ export function CharacterForm({
   }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Düzenlemede doğrudan kişilik adımından başlanır; fotoğraf adımına geri dönülebilir.
-  const [step, setStep] = useState(initial ? 1 : 0);
+  const [step, setStep] = useState(0);
+  const single = initial !== null;
   const [moreOpen, setMoreOpen] = useState(
     Boolean(initial?.speaking_style || initial?.example_dialogs.length),
   );
@@ -152,7 +158,11 @@ export function CharacterForm({
       speaking_style: speakingStyle.trim(),
       example_dialogs:
         exampleUser.trim() && examplePersona.trim()
-          ? [{ user: exampleUser.trim(), persona: examplePersona.trim() }]
+          ? [
+              { user: exampleUser.trim(), persona: examplePersona.trim() },
+              // Formda yalnızca ilk örnek görünür; hazır karakterlerin diğerleri kaybolmasın.
+              ...(initial?.example_dialogs.slice(1) ?? []),
+            ]
           : [],
       time_awareness: timeAwareness,
       visibility,
@@ -160,7 +170,8 @@ export function CharacterForm({
     };
     let saved: Character;
     try {
-      saved = initial ? await updateCharacter(initial.id, body) : await createCharacter(body);
+      if (!initial) saved = await createCharacter(body);
+      else saved = mediaOnly ? initial : await updateCharacter(initial.id, body);
     } catch (err) {
       const code = errorCode(err);
       if (code?.startsWith("blocked_")) {
@@ -205,7 +216,7 @@ export function CharacterForm({
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     // Son adımdan önce Enter tuşu kaydetmez, bir sonraki adıma geçer.
-    if (step < STEPS.length - 1) {
+    if (!single && step < STEPS.length - 1) {
       if (stepOk[step]) go(step + 1);
       return;
     }
@@ -228,23 +239,29 @@ export function CharacterForm({
     }
   }
 
-  const showExistingFace = Boolean(initial?.has_face && !photo && !removeFace);
+  const showExistingFace = Boolean(
+    !photo && ((initial?.has_face && !removeFace) || initial?.catalog_avatar),
+  );
   const hasImage = Boolean(preview) || showExistingFace;
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
-      <Stepper
-        step={step}
-        // İleri bir adıma ancak aradaki adımlar tamamsa atlanır.
-        onPick={(i) => {
-          if (i <= step || stepOk.slice(0, i).every(Boolean)) go(i);
-        }}
-      />
+      {!single && (
+        <Stepper
+          step={step}
+          // İleri bir adıma ancak aradaki adımlar tamamsa atlanır.
+          onPick={(i) => {
+            if (i <= step || stepOk.slice(0, i).every(Boolean)) go(i);
+          }}
+        />
+      )}
 
-      {step === 0 && (
+      {(single || step === 0) && (
         <section className="space-y-4">
-          <StepTitle title={w.photoTitle} body={w.photoBody} />
-          <label className="relative mx-auto block aspect-[3/4] w-full max-w-[260px] cursor-pointer overflow-hidden rounded-[26px] border-2 border-dashed border-border bg-surface transition-colors hover:border-accent">
+          {!single && <StepTitle title={w.photoTitle} body={w.photoBody} />}
+          <label
+            className={`relative mx-auto block aspect-[3/4] w-full ${single ? "max-w-[150px]" : "max-w-[260px]"} cursor-pointer overflow-hidden rounded-[26px] border-2 border-dashed border-border bg-surface transition-colors hover:border-accent`}
+          >
             {preview ? (
               // eslint-disable-next-line @next/next/no-img-element -- yerel önizleme (blob adresi)
               <img src={preview} alt="" className="h-full w-full object-cover" />
@@ -252,7 +269,8 @@ export function CharacterForm({
               <CharacterFace
                 id={initial.id}
                 name={initial.name}
-                hasFace
+                hasFace={initial.has_face && !removeFace}
+                catalogAvatar={initial.catalog_avatar}
                 className="h-full w-full"
               />
             ) : (
@@ -280,7 +298,7 @@ export function CharacterForm({
               }}
             />
           </label>
-          {hasImage && (
+          {(photo || (initial?.has_face && !removeFace)) && (
             <button
               type="button"
               onClick={() => {
@@ -297,9 +315,11 @@ export function CharacterForm({
               {t.rights}
             </Checkbox>
           )}
-          <PrimaryButton type="submit" disabled={!stepOk[0]}>
-            {hasImage ? w.next : w.skipPhoto}
-          </PrimaryButton>
+          {!single && (
+            <PrimaryButton type="submit" disabled={!stepOk[0]}>
+              {hasImage ? w.next : w.skipPhoto}
+            </PrimaryButton>
+          )}
 
           {!initial && (
             <>
@@ -326,9 +346,9 @@ export function CharacterForm({
         </section>
       )}
 
-      {step === 1 && (
+      {(single ? !mediaOnly : step === 1) && (
         <section className="space-y-4">
-          <StepTitle title={w.aboutTitle} body={w.aboutBody} />
+          {!single && <StepTitle title={w.aboutTitle} body={w.aboutBody} />}
           <TextField
             label={t.name}
             placeholder={t.namePlaceholder}
@@ -420,15 +440,18 @@ export function CharacterForm({
             )}
           </div>
 
-          {error && <ErrorText>{error}</ErrorText>}
+          {error && !single && <ErrorText>{error}</ErrorText>}
           {!required && <p className="text-xs text-muted">{w.required}</p>}
-          <NavButtons onBack={() => go(0)} next={w.next} nextDisabled={!stepOk[1]} />
+          {!single && <NavButtons onBack={() => go(0)} next={w.next} nextDisabled={!stepOk[1]} />}
         </section>
       )}
 
-      {step === 2 && (
+      {(single || step === 2) && (
         <section className="space-y-4">
-          <StepTitle title={w.voiceTitle} body={w.voiceBody} />
+          <StepTitle
+            title={single ? t.voice : w.voiceTitle}
+            body={single ? w.voiceEditBody : w.voiceBody}
+          />
           <div className="card space-y-3 p-4">
             <p className="font-semibold">{t.voiceUpload}</p>
             <p className="text-xs text-muted">{t.voiceUploadBody}</p>
@@ -482,8 +505,9 @@ export function CharacterForm({
               </Checkbox>
             )}
           </div>
-          <p className="text-center text-xs text-muted">{t.voiceOrPick}</p>
+          {!mediaOnly && <p className="text-center text-xs text-muted">{t.voiceOrPick}</p>}
           <ul
+            hidden={mediaOnly}
             className="card divide-y divide-border overflow-hidden"
             role="radiogroup"
             aria-label={t.voice}
@@ -505,11 +529,17 @@ export function CharacterForm({
             ))}
           </ul>
           {error && <ErrorText>{error}</ErrorText>}
-          <NavButtons
-            onBack={() => go(1)}
-            next={busy ? t.saving : t.save}
-            nextDisabled={!canSave}
-          />
+          {single ? (
+            <PrimaryButton type="submit" disabled={!canSave}>
+              {busy ? t.saving : t.save}
+            </PrimaryButton>
+          ) : (
+            <NavButtons
+              onBack={() => go(1)}
+              next={busy ? t.saving : t.save}
+              nextDisabled={!canSave}
+            />
+          )}
         </section>
       )}
     </form>

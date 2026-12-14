@@ -81,7 +81,8 @@ function Home({ user }: { user: User }) {
 
   const avatarKey = media?.selected.avatar ?? "";
   const current = media?.avatars.find((a) => a.key === avatarKey) ?? null;
-  const hasImage = current?.has_image ?? false;
+  // "persona": adminin EVA için yüklediği yüz (yönetim paneli).
+  const hasImage = avatarKey === "persona" || (current?.has_image ?? false);
 
   // Seçili yüzün fotoğrafı (video yoksa ya da yüklenirken görünür).
   useEffect(() => {
@@ -167,7 +168,7 @@ function Home({ user }: { user: User }) {
 
   return (
     <main className="relative flex flex-1 flex-col">
-      <section className="relative h-[60svh] min-h-[400px] max-h-[640px] lg:rounded-b-[40px]">
+      <section className="relative h-[60svh] min-h-[400px] max-h-[640px] lg:h-[68svh] lg:max-h-[760px]">
         <EvaLive avatarKey={avatarKey} imageUrl={imageUrl} />
 
         <header className="relative flex items-center justify-end px-4 pt-3 lg:px-8 lg:pt-6">

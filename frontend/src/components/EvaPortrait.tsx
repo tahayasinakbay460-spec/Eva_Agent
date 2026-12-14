@@ -70,7 +70,7 @@ export function EvaFace({
     mediaOptions()
       .then(async (o) => {
         const key = o.selected.avatar;
-        if (!key || !o.avatars.some((a) => a.key === key && a.has_image)) {
+        if (!key || (key !== "persona" && !o.avatars.some((a) => a.key === key && a.has_image))) {
           if (!cancelled) setUrl(null);
           return;
         }
@@ -107,7 +107,11 @@ export function EvaLive({ avatarKey, imageUrl }: { avatarKey: string; imageUrl: 
   const showVideo = avatarKey !== "" && videoFailed !== avatarKey;
 
   return (
-    <div aria-hidden="true" className="absolute inset-0 overflow-hidden">
+    // Geniş ekranda dikey fotoğraf enine kırpılırsa yüzün yarısı kalır: ortada dikey bir pencere.
+    <div
+      aria-hidden="true"
+      className="eva-live absolute inset-0 overflow-hidden lg:inset-x-auto lg:left-1/2 lg:aspect-[3/4] lg:-translate-x-1/2"
+    >
       {imageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- korumalı uçtan gelen blob adresi
         <img

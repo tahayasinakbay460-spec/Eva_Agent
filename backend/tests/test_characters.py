@@ -342,8 +342,9 @@ async def test_builtin_characters_are_listed_first_and_read_only(
     fatih = next(c for c in builtin if c["name"] == "Fatih Sultan Mehmet")
     assert fatih["time_awareness"] == "in_era" and fatih["is_mine"] is False
 
-    # Kimse düzenleyemez, silemez, yüzünü değiştiremez.
+    # Admin olmayan düzenleyemez, silemez, yüzünü değiştiremez (admin: test_admin_panel.py).
     fid = fatih["id"]
+    headers = await login(client, "mehmet")
     assert (
         await client.put(f"/characters/{fid}", headers=headers, json=CHARACTER)
     ).status_code == 404

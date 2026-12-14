@@ -5,6 +5,17 @@
 # Kullanıcının gördüğü site (Next.js)
 {$DOMAIN} {
 	encode zstd gzip
+	# Yönetim paneli bu adreste KAPALI: panelin tek kapısı admin.{$DOMAIN}.
+	@panel path /yonetim /yonetim/*
+	respond @panel 404
+	reverse_proxy web:3000
+}
+
+# Yönetim paneli: aynı site kutusu, ayrı adres. Asıl koruma API'de: panel uçları admin olmayana
+# 404 döner. DNS'te "admin" için A kaydı sunucunun IP'sini göstermeli.
+admin.{$DOMAIN} {
+	encode zstd gzip
+	redir / /yonetim
 	reverse_proxy web:3000
 }
 

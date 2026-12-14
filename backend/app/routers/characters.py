@@ -45,9 +45,11 @@ async def _visible(db: AsyncSession, user: User, character_id: uuid.UUID) -> Per
         raise _not_found() from exc
 
 
-async def _owned(db: AsyncSession, user: User, character_id: uuid.UUID) -> Persona:
+async def _editable(
+    db: AsyncSession, user: User, character_id: uuid.UUID, *, media: bool = False
+) -> Persona:
     try:
-        return await character_service.get_owned(db, user, character_id)
+        return await character_service.get_editable(db, user, character_id, media=media)
     except character_service.CharacterNotFoundError as exc:
         raise _not_found() from exc
 
@@ -98,7 +100,7 @@ async def get_character(
 async def update_character(
     request: Request, character_id: uuid.UUID, body: CharacterIn, user: CurrentUser, db: DB
 ) -> CharacterOut:
-    persona = await _owned(db, user, character_id)
+    persona = await _editable(db, user, character_id)
     state = request.app.state
     try:
         persona = await character_service.update(
@@ -115,8 +117,10 @@ async def update_character(
 async def delete_character(
     request: Request, character_id: uuid.UUID, user: CurrentUser, db: DB
 ) -> Response:
-    persona = await _owned(db, user, character_id)
-    await character_service.delete(db, _store(request), persona, request.app.state.registry)
+    persona = await _editable(db, user, character_id)
+    await character_service.delete(
+        db, _store(request), persona, request.app.state.registry, actor=user
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -142,7 +146,7 @@ async def upload_face(
     # Kullanıcının beyanı: görseli kullanma hakkı var, görseldeki kişi 18 yaşından büyük.
     rights_confirmed: Annotated[bool, Query()] = False,
 ) -> CharacterOut:
-    persona = await _owned(db, user, character_id)
+    persona = await _editable(db, user, character_id, media=True)
     if not rights_confirmed:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "rights_not_confirmed")
     data = await read_body_limited(request, character_service.FACE_SIZE_LIMIT)
@@ -182,7 +186,7 @@ async def upload_voice(
     # Kullanıcının beyanı: sesi kullanma hakkı var, sesteki kişi 18 yaşından büyük.
     rights_confirmed: Annotated[bool, Query()] = False,
 ) -> CharacterOut:
-    persona = await _owned(db, user, character_id)
+    persona = await _editable(db, user, character_id, media=True)
     if not rights_confirmed:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "rights_not_confirmed")
     data = await read_body_limited(request, character_service.VOICE_SIZE_LIMIT)
@@ -199,7 +203,7 @@ async def upload_voice(
 async def delete_voice(
     request: Request, character_id: uuid.UUID, user: CurrentUser, db: DB
 ) -> CharacterOut:
-    persona = await _owned(db, user, character_id)
+    persona = await _editable(db, user, character_id, media=True)
     await character_service.remove_voice(db, _store(request), request.app.state.registry, persona)
     return character_service.to_out(persona, user, request.app.state.settings)
 
@@ -208,7 +212,7 @@ async def delete_voice(
 async def delete_face(
     request: Request, character_id: uuid.UUID, user: CurrentUser, db: DB
 ) -> CharacterOut:
-    persona = await _owned(db, user, character_id)
+    persona = await _editable(db, user, character_id, media=True)
     await character_service.remove_face(db, _store(request), persona)
     return character_service.to_out(persona, user, request.app.state.settings)
 

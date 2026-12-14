@@ -13,7 +13,7 @@ import contextlib
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -109,6 +109,8 @@ def to_out(persona: Persona, user: User, settings: Settings | None = None) -> Ch
         has_face=persona.face_blob_key is not None,
         has_voice=voice_asset(persona) is not None,
         is_mine=persona.owner_id == user.id,
+        can_edit=can_edit(user, persona),
+        is_eva=persona.type == "eva",
         builtin=persona.owner_id is None,
         catalog_avatar=_catalog_avatar(settings, persona),
     )
@@ -171,10 +173,22 @@ async def update(
     persona: Persona,
     data: CharacterIn,
 ) -> Persona:
-    _check_name(settings, data.name)
+    if data.name != persona.name:
+        _check_name(settings, data.name)
     _check_voice(settings, registry, data.voice_key)
+    definition = _definition(data)
+    if persona.owner_id is None:
+        # Hazır karakter: kanon anıları ve kaynağı korunur; işaret, uygulama açılırken koddaki
+        # metnin adminin yazdığının üstüne yazılmasını önler.
+        old = PersonaDefinition.model_validate(persona.definition)
+        definition = definition.model_copy(
+            update={"source": old.source, "canon_memories": old.canon_memories}
+        )
+        persona.policy = {**(persona.policy or {}), "admin_edited": True}
+    if persona.owner_id != user.id:
+        _audit_admin(db, "character.updated_by_admin", user, persona)
     persona.name = data.name
-    persona.definition = _definition(data).model_dump()
+    persona.definition = definition.model_dump()
     persona.visibility = _visibility_for(user, data.visibility)
     persona.voice_key = data.voice_key
     await db.commit()
@@ -214,11 +228,53 @@ async def get_visible(db: AsyncSession, user: User, character_id: uuid.UUID) -> 
     return persona
 
 
-async def get_owned(db: AsyncSession, user: User, character_id: uuid.UUID) -> Persona:
+def can_edit(user: User, persona: Persona) -> bool:
+    """Sahibi; admin ayrıca hazır ve herkese açık karakterleri düzenler (yönetim paneli).
+    Başkasının gizli karakterine admin de dokunamaz."""
+    if persona.owner_id == user.id:
+        return True
+    return user.role == "admin" and (persona.owner_id is None or persona.visibility == "public")
+
+
+async def get_editable(
+    db: AsyncSession, user: User, character_id: uuid.UUID, *, media: bool = False
+) -> Persona:
+    """``media``: yalnızca ses/yüz değişecek; admin bunu EVA için de yapabilir."""
     persona = await db.get(Persona, character_id)
-    if persona is None or persona.type != "character" or persona.owner_id != user.id:
+    types = ("character", "eva") if media else ("character",)
+    if persona is None or persona.type not in types or not can_edit(user, persona):
         raise CharacterNotFoundError(str(character_id))
     return persona
+
+
+def _audit_admin(db: AsyncSession, action: str, admin: User, persona: Persona) -> None:
+    audit.record(
+        db,
+        action=action,
+        target_type="persona",
+        target_id=persona.id,
+        user_id=persona.owner_id,
+        actor_id=admin.id,
+    )
+
+
+async def list_managed(db: AsyncSession) -> list[Persona]:
+    """Yönetim paneli: EVA, hazır karakterler (gizlenenler dahil) ve herkese açık karakterler."""
+    result = await db.scalars(
+        select(Persona)
+        .where(
+            Persona.type.in_(("eva", "character")),
+            or_(Persona.owner_id.is_(None), Persona.visibility == "public"),
+        )
+        .order_by((Persona.type == "eva").desc(), Persona.owner_id.is_(None).desc(), Persona.name)
+    )
+    return list(result.all())
+
+
+def _blob_owner(blob_key: str) -> uuid.UUID:
+    """Dosyayı yükleyen kullanıcı (dosya onun anahtarıyla şifreli). Hazır karakterin sahibi yok;
+    dosyasını admin yükler, anahtar yolun başındaki kullanıcı id'sinden bulunur."""
+    return uuid.UUID(blob_key.split("/", 1)[0])
 
 
 async def delete(
@@ -226,9 +282,19 @@ async def delete(
     store: EncryptedStore,
     persona: Persona,
     registry: ProviderRegistry | None = None,
+    *,
+    actor: User | None = None,
 ) -> None:
     """Karakteri, yüz görselini, yüklenen sesini ve (veritabanında zincirleme) ona ait
-    sohbetleri siler."""
+    sohbetleri siler. Hazır karakter silinmez, gizlenir: silinse açılışta yeniden yazılırdı;
+    panelden tekrar açılabilir."""
+    if persona.owner_id is None:
+        persona.visibility = "private"
+        persona.policy = {**(persona.policy or {}), "admin_edited": True}
+        if actor is not None:
+            _audit_admin(db, "character.hidden_by_admin", actor, persona)
+        await db.commit()
+        return
     if persona.face_blob_key:
         await store.delete("media", persona.face_blob_key)
     old_voice = voice_asset(persona)
@@ -241,7 +307,7 @@ async def delete(
         target_type="persona",
         target_id=persona.id,
         user_id=persona.owner_id,
-        actor_id=persona.owner_id,
+        actor_id=actor.id if actor is not None else persona.owner_id,
     )
     await db.delete(persona)
     await db.commit()
@@ -311,9 +377,9 @@ async def remove_face(db: AsyncSession, store: EncryptedStore, persona: Persona)
 
 async def face(db: AsyncSession, store: EncryptedStore, persona: Persona) -> CharacterFace | None:
     """Karakterin yüz görseli (sahibinin anahtarıyla çözülür)."""
-    if persona.face_blob_key is None or persona.owner_id is None:
+    if persona.face_blob_key is None:
         return None
-    data = await store.get(db, persona.owner_id, "media", persona.face_blob_key)
+    data = await store.get(db, _blob_owner(persona.face_blob_key), "media", persona.face_blob_key)
     return CharacterFace(data, persona.face_media_type or "image/png")
 
 
@@ -419,9 +485,9 @@ async def restore_voice(
     Yeni id'yi döner; kopya yoksa ya da sunucu kapalıysa ``None``."""
     value = (persona.policy or {}).get("voice_asset")
     blob_key = _voice_blob(persona)
-    if not isinstance(value, dict) or blob_key is None or persona.owner_id is None:
+    if not isinstance(value, dict) or blob_key is None:
         return None
-    data = await store.get(db, persona.owner_id, "media", blob_key)
+    data = await store.get(db, _blob_owner(blob_key), "media", blob_key)
     provider = registry.voice_enrollment()
     try:
         ref = await provider.create_voice(

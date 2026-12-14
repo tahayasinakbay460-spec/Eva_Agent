@@ -43,7 +43,7 @@ function CharacterEditor({ isAdmin }: { isAdmin: boolean }) {
     getCharacter(id)
       .then((c) => {
         if (cancelled) return;
-        if (!c.is_mine) setError(t.loadError);
+        if (!c.can_edit) setError(t.loadError);
         else setInitial(c);
         setLoadedFor(id);
       })

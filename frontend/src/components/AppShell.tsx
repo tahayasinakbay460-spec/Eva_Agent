@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { messages } from "@/i18n";
 import type { User } from "@/lib/api/client";
+import { AnnouncementBar } from "./AnnouncementBar";
 import { EvaAura } from "./EvaPortrait";
 import {
   ArrowLeft,
@@ -30,6 +31,13 @@ const SECTIONS: readonly NavItem[] = [
   { href: "/miras", label: t.nav.legacyShort, Icon: InfinityIcon },
   { href: "/profil", label: t.nav.you, Icon: UserIcon },
 ];
+
+/** Yönetim paneli canlıda yalnızca admin.<alan adı> adresinde açılır; lokalde /yonetim. */
+function adminUrl(): string {
+  if (typeof window === "undefined") return "/yonetim";
+  const { hostname, protocol } = window.location;
+  return protocol === "https:" ? `https://admin.${hostname}` : "/yonetim";
+}
 
 function matches(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
@@ -79,6 +87,7 @@ export function AppShell({
     <div className="flex min-h-dvh">
       <Sidebar pathname={pathname} isAdmin={user.role === "admin"} />
       <div className="flex min-w-0 flex-1 flex-col">
+        <AnnouncementBar />
         <TopBar user={user} />
         <div
           className={`mx-auto flex w-full flex-1 flex-col ${width === "wide" ? "max-w-6xl" : "max-w-3xl"}`}
@@ -93,7 +102,7 @@ export function AppShell({
 
 function Sidebar({ pathname, isAdmin }: { pathname: string; isAdmin: boolean }) {
   const items: readonly NavItem[] = isAdmin
-    ? [...SECTIONS, { href: "/yonetim", label: t.nav.admin, Icon: ShieldIcon }]
+    ? [...SECTIONS, { href: adminUrl(), label: t.nav.admin, Icon: ShieldIcon }]
     : SECTIONS;
   const current = activeHref(pathname, items);
   return (

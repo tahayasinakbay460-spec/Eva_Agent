@@ -4,6 +4,23 @@ Ne yaptık, nerede kaldık, nasıl çalıştırılır. Her oturum sonunda günce
 
 ---
 
+## 14 Aralık 2026 — Yönetim paneli, bordo tema, kolay karakter düzenleme
+
+**Yapılanlar (bilgisayarda hazır, bu not yazılırken henüz yayında değil):**
+- **Yönetim paneli** (`admin.<alan adı>`): özet, karakterler (ekle / düzenle / gizle / sil, ses ve yüz
+  yükle; EVA'nınki de), kullanıcılar, mesajlar, görüşmeler, duyurular, onaylar.
+- **Mesaj okuma** yalnızca test için: kullanıcıya uygulamada söylenir, açılan her sohbet denetim
+  kaydına yazılır. Lansmandan önce `EVA_ADMIN_READ_MESSAGES` kapatılacak.
+- **Duyuru şeridi:** panelden yayınlanan duyuru herkesin ekranında çıkar, kapatılabilir.
+- **Bordo tema** varsayılan oldu; eski lacivert "Gece" adıyla Sen → Görünüm'de duruyor.
+- **Karakter düzenleme** tek sayfa, tek Kaydet. Geniş ekranda EVA'nın yüzü artık kesilmiyor.
+- **Klon ses** (7270bb3, yayında): GPU'da kaybolursa VPS'teki şifreli kayıttan yeniden oluşturulur.
+  Gerçek görüşmede henüz denenmedi.
+
+**Bekleyenler:** yayına alma + DNS'te `admin` kaydı · hangi seslerin silineceği · gerçek görüşme testi.
+
+---
+
 ## 13 Aralık 2026 — Ses + yüz Modal'da, Chatterbox hızlandırıldı
 
 **Ne yapıldı:**
@@ -19,6 +36,13 @@ kare/sn; açılış ~1 dk, Avrupa'da boş L40S yoksa daha uzun. Açıkken ~3 $/s
 
 **Bekleyenler:** telefondan gerçek görüşme testi · sunumdan (15 Aralık) önce makineyi erken açmak ·
 Hugging Face anahtarını yenilemek · ileride: videodan el-kol hareketleri (şu an yalnız yüz oynuyor).
+
+**Kaldığımız yer:** kod GitHub'da ve VPS'te (5b9fbc8), arayüz değişmedi, Modal kapalı. Sırada senin
+görüşme testin var: görüşme ekranını aç (GPU'yu bu ekran uyandırır), ~1 dk bekle, konuş. Bak: Türkçesi
+doğal mı, söz kesince susuyor mu, dudak sese uyuyor mu. Ses kalitesini henüz kimse kulakla onaylamadı.
+
+**Satıştan önce:** AVTR-1'in görüntü üreten kodu ve yüz bulma parçası (InsightFace) ticari kullanıma
+kapalı; lisans alınmalı ya da değiştirilmeli. Chatterbox (MIT) serbest.
 
 ---
 

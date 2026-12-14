@@ -24,6 +24,8 @@ from app.providers.registry import ProviderKind, ProviderRegistry, build_registr
 from app.routers import (
     account,
     admin,
+    admin_panel,
+    announcements,
     auth,
     billing,
     biometrics,
@@ -90,6 +92,8 @@ def production_problems(settings: Settings, registry: ProviderRegistry) -> list[
     for kind, feature in _REAL_REQUIRED:
         if registry.provider_name(kind, feature) == "mock":
             problems.append(f"{kind}.{feature} must not be mock")
+    if settings.admin_read_messages:
+        problems.append("EVA_ADMIN_READ_MESSAGES must be off")
     if settings.webauthn_rp_id in _LOCAL_HOSTS:
         problems.append("EVA_WEBAUTHN_RP_ID must be the real domain")
     for origin in [*settings.cors_origins, *settings.webauthn_origins]:
@@ -192,6 +196,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(media.router)
     app.include_router(biometrics.router)
     app.include_router(admin.router)
+    app.include_router(admin_panel.router)
+    app.include_router(announcements.router)
     app.include_router(account.router)
     app.include_router(billing.router)
     return app

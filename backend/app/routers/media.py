@@ -11,8 +11,9 @@ from app.core.security import CurrentUser
 from app.database import get_db
 from app.models.persona import Persona
 from app.models.user import User
+from app.persona.media import PERSONA_FACE
 from app.schemas.media import MediaChoiceOut, MediaOptionOut, MediaOptionsOut, MediaPreferenceIn
-from app.services import media_service, persona_service
+from app.services import character_service, media_service, persona_service
 
 router = APIRouter(prefix="/media", tags=["media"])
 
@@ -100,7 +101,13 @@ async def voice_preview(
     response_class=Response,
     responses={200: {"content": {"image/png": {}, "image/jpeg": {}, "image/webp": {}}}},
 )
-async def avatar_image(request: Request, key: str, user: CurrentUser) -> Response:
+async def avatar_image(request: Request, key: str, user: CurrentUser, db: DB) -> Response:
+    if key == PERSONA_FACE:  # adminin EVA için yüklediği yüz
+        eva = await persona_service.get_default_eva(db)
+        face = await character_service.face(db, request.app.state.store, eva)
+        if face is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no_image")
+        return Response(content=face.data, media_type=face.media_type)
     try:
         image = media_service.avatar_image(request.app.state.settings, key)
     except media_service.MediaChoiceError as exc:

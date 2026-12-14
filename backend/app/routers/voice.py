@@ -124,6 +124,7 @@ async def _warm_clone_voice(app: FastAPI, user_id: uuid.UUID, persona_id: uuid.U
         voice_id = await media_service.voice_to_warm(
             db, state.settings, state.registry, user, persona
         )
+        spoken_by = persona.id
         clone_owner = await media_service.clone_owner(
             db, state.settings, state.registry, user, persona
         )
@@ -152,8 +153,8 @@ async def _warm_clone_voice(app: FastAPI, user_id: uuid.UUID, persona_id: uuid.U
                     db, state.store, state.registry, clone_owner, voice_id
                 )
             else:
-                character = await db.get(Persona, persona_id) if persona_id else None
-                if character is None or character.type != "character":
+                character = await db.get(Persona, spoken_by)
+                if character is None or character.type not in ("character", "eva"):
                     raise
                 new_id = await character_service.restore_voice(
                     db, state.store, state.registry, character

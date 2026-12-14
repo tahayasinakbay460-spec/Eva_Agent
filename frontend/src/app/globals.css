@@ -1,11 +1,44 @@
 @import "tailwindcss";
 
 /*
- * EVA tasarım değişkenleri (renkler tek yerde). Yön (2026-12-06, sahibin örnek ekranı): gece
- * mavisi. Varsayılan her cihazda koyu lacivert zemin + camgöbeği vurgu; "açık" ve "sıcak koyu"
- * ayarlardan seçilir. Sayfalar renk adı değil, bu değişkenleri kullanır (ör. text-muted, bg-surface).
+ * EVA tasarım değişkenleri (renkler tek yerde). Varsayılan (2026-12-14, sahibin isteği):
+ * bordo gece; siyaha yakın zemin, gül kurusu vurgu. "Gece" (lacivert), "mavi", "sıcak koyu" ve
+ * "açık" ayarlardan seçilir. Sayfalar renk adı değil, bu değişkenleri kullanır (ör. text-muted, bg-surface).
  */
 :root {
+  /* Bordo gece: siyaha yakın şarap rengi zemin, gül kurusu vurgu. */
+  --bg-0: #0b0507;
+  --bg-1: #12070b;
+  --bg-2: #1c0b12;
+  --surface: #180a10;
+  --surface-strong: #27111a;
+  --border: rgba(255, 178, 200, 0.1);
+  --text: #fbeef1;
+  --text-muted: #b5949e;
+  --accent: #f0628c;
+  --accent-2: #a3163f;
+  --on-accent: #ffffff;
+  --btn-from: #d13a6a;
+  --cyan: #f5a3bd;
+  --mint: #6fcf9f;
+  --amber: #f0b36a;
+  --danger: #ff7361;
+  --bubble: #220e17;
+  --aura-1: #ff7a9f;
+  --aura-2: #b01c4a;
+  --aura-3: #5c0f33;
+  --hero-glow: radial-gradient(
+    80% 60% at 50% 35%,
+    rgba(214, 48, 98, 0.24) 0%,
+    rgba(120, 16, 52, 0.16) 42%,
+    transparent 75%
+  );
+  --shadow: 0 24px 70px rgba(0, 0, 0, 0.62);
+  color-scheme: dark;
+}
+
+:root[data-theme="night"] {
+  --btn-from: initial;
   --bg-0: #050a18;
   --bg-1: #081024;
   --bg-2: #0d1830;
@@ -36,6 +69,7 @@
 }
 
 :root[data-theme="dark"] {
+  --btn-from: initial;
   /* Sıcak koyu (eski varsayılan): kor/mercan vurgu. */
   --bg-0: #0c090b;
   --bg-1: #120e11;
@@ -64,6 +98,7 @@
 }
 
 :root[data-theme="light"] {
+  --btn-from: initial;
   --bg-0: #f7f1ea;
   --bg-1: #fbf7f2;
   --bg-2: #efe6dc;
@@ -94,6 +129,7 @@
 }
 
 :root[data-theme="blue"] {
+  --btn-from: initial;
   /* Gece mavisi: koyu lacivert zemin, mavi vurgu. */
   --bg-0: #070b14;
   --bg-1: #0b111d;
@@ -179,7 +215,7 @@ body {
 }
 
 .btn-primary {
-  background: linear-gradient(120deg, var(--accent) 0%, var(--accent-2) 100%);
+  background: linear-gradient(120deg, var(--btn-from, var(--accent)) 0%, var(--accent-2) 100%);
   color: var(--on-accent);
 }
 
@@ -399,6 +435,11 @@ body {
 .eva-breathe {
   animation: eva-breathe 9s ease-in-out infinite;
   transform-origin: 50% 30%;
+}
+@media (min-width: 64rem) {
+  .eva-live {
+    mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
+  }
 }
 .eva-live-fade {
   background:

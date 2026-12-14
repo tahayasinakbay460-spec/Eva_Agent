@@ -4,7 +4,7 @@ erişimi açılmış Miras personalarını görür."""
 
 import uuid
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.legacy import LegacyAccess
@@ -59,6 +59,8 @@ async def ensure_builtin_characters(db: AsyncSession) -> None:
                     visibility="public",
                 )
             )
+        elif (persona.policy or {}).get("admin_edited"):
+            continue  # admin panelden düzenledi ya da gizledi: koddaki metin üstüne yazılmaz
         elif persona.definition != definition.model_dump() or persona.name != definition.name:
             persona.name = definition.name
             persona.definition = definition.model_dump()
@@ -75,7 +77,11 @@ async def get_default_eva(db: AsyncSession) -> Persona:
 
 def _visible_to(user: User):  # type: ignore[no-untyped-def]  # SQLAlchemy ifadesi
     return or_(
-        Persona.owner_id.is_(None),
+        # Sistem personaları; adminin gizlediği hazır karakterler hariç.
+        and_(
+            Persona.owner_id.is_(None),
+            or_(Persona.type != "character", Persona.visibility == "public"),
+        ),
         Persona.owner_id == user.id,
         Persona.visibility == "public",
         Persona.id.in_(

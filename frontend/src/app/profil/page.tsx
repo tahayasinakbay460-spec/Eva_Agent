@@ -200,7 +200,8 @@ function ThemePicker() {
   );
 
   const options: { value: Theme; label: string; Icon: Icon; swatch?: string }[] = [
-    { value: "system", label: t.profile.themeSystem, Icon: UserIcon },
+    { value: "system", label: t.profile.themeBordo, Icon: MoonIcon, swatch: "#d13a6a" },
+    { value: "night", label: t.profile.themeSystem, Icon: MoonIcon, swatch: "#3cd3ff" },
     { value: "dark", label: t.profile.themeDark, Icon: MoonIcon },
     { value: "light", label: t.profile.themeLight, Icon: SunIcon },
     { value: "blue", label: t.profile.themeBlue, Icon: MoonIcon, swatch: "#5b9dff" },

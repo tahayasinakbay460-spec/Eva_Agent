@@ -244,12 +244,11 @@ async def test_runpod_gate_gets_its_own_key_and_ours_moves_to_x_face_key(
 
 
 async def test_waits_while_the_server_warms_up(monkeypatch: pytest.MonkeyPatch) -> None:
-    import app.providers.eva_face as mod
 
     async def no_sleep(_: float) -> None:
         return None
 
-    monkeypatch.setattr(mod.asyncio, "sleep", no_sleep)
+    monkeypatch.setattr("app.providers.eva_face.asyncio.sleep", no_sleep)
     answers = [503, 503, 201]
 
     def handler(request: httpx.Request) -> httpx.Response:

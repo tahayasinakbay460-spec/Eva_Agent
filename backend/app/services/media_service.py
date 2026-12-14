@@ -199,10 +199,11 @@ async def chosen(
             return value
         return default
 
-    # Karaktere ses kaydı yüklendiyse o karakter hep kendi sesiyle konuşur.
+    # Karaktere ses kaydı yüklendiyse o karakter hep kendi sesiyle konuşur. EVA'da yüklenen ses
+    # yalnızca varsayılandır; kullanıcı başka ses seçebilir.
     voice = (
         PERSONA_FACE
-        if _persona_voice_usable(persona, providers)
+        if persona.type == "character" and _persona_voice_usable(persona, providers)
         else pick(pref.voice_key if pref else None, "voice", defaults.voice)
     )
     return Choice(
