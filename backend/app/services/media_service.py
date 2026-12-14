@@ -323,6 +323,21 @@ async def persona_for(db: AsyncSession, user: User, persona_id: uuid.UUID | None
     return await persona_service.get_persona_for_user(db, user, persona_id)
 
 
+async def clone_owner(
+    db: AsyncSession,
+    settings: Settings,
+    registry: ProviderRegistry,
+    user: User,
+    persona: Persona,
+) -> uuid.UUID | None:
+    """Görüşmenin sesi rızalı bir ses kaydından geliyorsa o kaydın sahibi: Miras'ta personanın
+    sahibi, "own" seçiminde kullanıcının kendisi. Diğer seslerde ``None``."""
+    if persona.type == "legacy":
+        return persona.owner_id or user.id
+    choice = await chosen(db, settings, registry, user, persona)
+    return user.id if choice.voice == OWN else None
+
+
 async def voice_to_warm(
     db: AsyncSession,
     settings: Settings,
@@ -334,11 +349,11 @@ async def voice_to_warm(
     ya da karaktere yüklenen ses) ses sunucusundaki id'si. Hazır sesler GPU açılırken zaten
     ısınır; onlar için ``None``."""
     providers = _providers(registry)
-    choice = await chosen(db, settings, registry, user, persona)
-    if persona.type == "legacy" or choice.voice == OWN:
-        owner = persona.owner_id if persona.type == "legacy" and persona.owner_id else user.id
+    owner = await clone_owner(db, settings, registry, user, persona)
+    if owner is not None:
         asset = await biometric_service.active_asset(db, owner, "voice")
         return asset.asset_id if asset is not None and asset.provider == providers.tts else None
+    choice = await chosen(db, settings, registry, user, persona)
     if choice.voice == PERSONA_FACE:
         return persona_voice_id(persona, providers.tts)
     return None

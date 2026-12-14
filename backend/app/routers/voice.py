@@ -28,6 +28,7 @@ from app.schemas.voice import (
 )
 from app.services import (
     billing_service,
+    biometric_service,
     character_service,
     legacy_service,
     media_service,
@@ -123,6 +124,9 @@ async def _warm_clone_voice(app: FastAPI, user_id: uuid.UUID, persona_id: uuid.U
         voice_id = await media_service.voice_to_warm(
             db, state.settings, state.registry, user, persona
         )
+        clone_owner = await media_service.clone_owner(
+            db, state.settings, state.registry, user, persona
+        )
     if voice_id is None or time.monotonic() - _warm_voices.get(voice_id, -1e9) < WARM_VOICE_EVERY_S:
         return
     avatar = state.registry.avatar("realtime")
@@ -139,20 +143,27 @@ async def _warm_clone_voice(app: FastAPI, user_id: uuid.UUID, persona_id: uuid.U
     try:
         await warm(voice_id)
     except ProviderError as exc:
-        if "voice_not_found" not in str(exc) or persona_id is None:
+        if "voice_not_found" not in str(exc):
             raise
-        # Ses sunucusu karakterin sesini kaybetmiş: bizdeki şifreli kopyadan yeniden yükle.
+        # Ses sunucusu sesi kaybetmiş: bizdeki şifreli kopyadan yeniden yükle.
         async with state.session_factory() as db:
-            persona = await db.get(Persona, persona_id)
-            if persona is None or persona.type != "character":
-                raise
-            new_id = await character_service.restore_voice(db, state.store, state.registry, persona)
+            if clone_owner is not None:  # kullanıcının (Miras'ta sahibin) kendi ses kaydı
+                new_id = await biometric_service.restore_voice(
+                    db, state.store, state.registry, clone_owner, voice_id
+                )
+            else:
+                character = await db.get(Persona, persona_id) if persona_id else None
+                if character is None or character.type != "character":
+                    raise
+                new_id = await character_service.restore_voice(
+                    db, state.store, state.registry, character
+                )
         if new_id is None:
             raise
         _warm_voices[new_id] = time.monotonic()
         await warm(new_id)
         _warm_done.add(new_id)
-        log.info("character voice restored from our copy")
+        log.info("clone voice restored from our copy")
     else:
         _warm_done.add(voice_id)
     log.info("clone voice warmed in %d ms", int((time.monotonic() - started) * 1000))

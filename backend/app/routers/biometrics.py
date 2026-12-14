@@ -242,7 +242,7 @@ async def voice_preview(
     """Kendi klon sesinle sabit bir cümle (serbest metin yok, §11.3)."""
     try:
         audio = await biometric_service.voice_preview(
-            db, request.app.state.registry, user, body.sentence
+            db, request.app.state.store, request.app.state.registry, user, body.sentence
         )
     except biometric_service.BiometricError as exc:
         raise _raise(exc) from exc

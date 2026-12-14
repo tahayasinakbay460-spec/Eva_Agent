@@ -475,6 +475,102 @@ async def test_preview_only_fixed_sentences(app: FastAPI, client: httpx.AsyncCli
     assert sentences == list(consent_texts.PREVIEW_SENTENCES["tr"])
 
 
+async def _lost_voice(
+    app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> tuple[dict[str, str], str, str, list[str]]:
+    """Aktif klonu ses sunucusunda kaybolmuş bir kullanıcı (GPU diski değişti)."""
+    from app.providers.base import ProviderError
+
+    user = await _user(client, app, "ayse")
+    enrollment = await _ready(client, user)
+    await _approve(client, await _admin(client, app), enrollment["id"])
+    await drain(app.state.worker_context)
+    voices = _voices(app)
+    old_id = next(iter(voices.assets))
+    await voices.delete_voice(old_id)
+    spoken: list[str] = []
+    tts = app.state.registry.tts("preview")
+    original = tts.synthesize
+
+    def check(voice_id: str) -> None:
+        if voice_id not in voices.assets:
+            raise ProviderError("eva_voice tts failed: 404 (voice_not_found)", retryable=False)
+        spoken.append(voice_id)
+
+    async def synthesize(text: Any, request: Any) -> Any:
+        check(request.voice_id)
+        async for chunk in original(text, request):
+            yield chunk
+
+    async def warm_voice(asset_id: str) -> None:
+        check(asset_id)
+
+    monkeypatch.setattr(tts, "synthesize", synthesize)
+    monkeypatch.setattr(voices, "warm_voice", warm_voice, raising=False)
+    return user, enrollment["id"], old_id, spoken
+
+
+async def test_preview_restores_a_lost_voice_from_our_samples(
+    app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user, _, old_id, spoken = await _lost_voice(app, client, monkeypatch)
+    assert (await _preview(client, user)).status_code == 200
+    assert len(spoken) == 1 and spoken[0] != old_id
+    # İkinci dinlemede yeniden klonlanmaz.
+    assert (await _preview(client, user)).status_code == 200
+    assert spoken == [spoken[0]] * 2 and list(_voices(app).assets) == [spoken[0]]
+
+
+async def test_call_screen_restores_my_own_lost_voice_for_my_character(
+    app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.models.media import MediaPreference
+    from app.models.persona import Persona
+    from app.routers import voice as voice_router
+
+    _, enrollment_id, old_id, spoken = await _lost_voice(app, client, monkeypatch)
+    async with app.state.session_factory() as db:
+        row = await db.get(BiometricEnrollment, uuid.UUID(enrollment_id))
+        assert row is not None
+        user_id = row.user_id
+        persona = Persona(type="character", owner_id=user_id, name="Ben", definition={})
+        db.add(persona)
+        await db.flush()
+        db.add(MediaPreference(user_id=user_id, persona_id=persona.id, voice_key="own"))
+        await db.commit()
+        persona_id = persona.id
+    voice_router._warm_voices.clear()
+    await voice_router._warm_clone_voice(app, user_id, persona_id)
+    assert len(spoken) == 1 and spoken[0] != old_id
+    assert spoken[0] in voice_router._warm_done
+
+
+async def test_lost_voice_is_not_restored_if_consent_is_revoked_meanwhile(
+    app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import biometric_service
+
+    user, enrollment_id, old_id, _ = await _lost_voice(app, client, monkeypatch)
+    voices = _voices(app)
+    original = voices.create_voice
+
+    async def create_then_revoke(samples: Any, *, label: str) -> Any:
+        ref = await original(samples, label=label)
+        r = await client.post(f"/biometrics/enrollments/{enrollment_id}/revoke", headers=user)
+        assert r.status_code == 200
+        return ref
+
+    monkeypatch.setattr(voices, "create_voice", create_then_revoke)
+    async with app.state.session_factory() as db:
+        row = await db.get(BiometricEnrollment, uuid.UUID(enrollment_id))
+        assert row is not None
+        restored = await biometric_service.restore_voice(
+            db, app.state.store, app.state.registry, row.user_id, old_id
+        )
+    assert restored is None
+    assert not voices.assets, "the fresh clone is deleted"
+
+
 async def test_revoke_stops_use_immediately(app: FastAPI, client: httpx.AsyncClient) -> None:
     user = await _user(client, app, "ayse")
     enrollment = await _ready(client, user)

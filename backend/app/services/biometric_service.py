@@ -30,7 +30,8 @@ from app.models.biometric import (
     ProviderAsset,
 )
 from app.models.user import User
-from app.providers.base import AudioFormat, TTSRequest
+from app.providers.base import AudioFormat, ProviderError, TTSRequest
+from app.providers.base import EnrollmentSample as ProviderSample
 from app.providers.registry import ProviderKind, ProviderRegistry
 from app.services import audit, consent_texts
 from app.storage.encrypted import EncryptedStore
@@ -67,6 +68,8 @@ ACCEPTED_TYPES: dict[tuple[Kind, FileRole], frozenset[str]] = {
     ("face", "consent_recording"): VIDEO_TYPES,
 }
 _ASSET_KIND: dict[Kind, str] = {"voice": "voice", "face": "avatar"}
+# Aynı kayıp sesi görüşme ekranı ve önizleme aynı anda iki kez klonlamasın.
+_restore_lock = asyncio.Lock()
 
 
 class BiometricError(Exception):
@@ -454,6 +457,61 @@ async def active_asset(db: AsyncSession, user_id: uuid.UUID, kind: Kind) -> Prov
     return result.scalars().first()
 
 
+async def restore_voice(
+    db: AsyncSession,
+    store: EncryptedStore,
+    registry: ProviderRegistry,
+    owner_id: uuid.UUID,
+    lost_id: str,
+) -> str | None:
+    """Ses sunucusu kullanıcının klonunu kaybettiyse (GPU sağlayıcısı ya da diski değişti) bizdeki
+    şifreli örneklerden yeniden oluşturur. Yeni id'yi döner; aktif rıza ya da örnek yoksa
+    ``None``."""
+    async with _restore_lock:
+        asset = await active_asset(db, owner_id, "voice")
+        if asset is None:
+            return None
+        await db.refresh(asset)
+        if asset.asset_id != lost_id:
+            return asset.asset_id  # beklerken başka bir istek geri yüklemiş
+        provider = registry.voice_enrollment()
+        if asset.provider != provider.name:
+            return None
+        rows = await db.scalars(
+            select(EnrollmentSample).where(
+                EnrollmentSample.enrollment_id == asset.enrollment_id,
+                EnrollmentSample.user_id == owner_id,
+                EnrollmentSample.role == "sample",
+            )
+        )
+        samples = [
+            ProviderSample(await store.get(db, owner_id, "biometric", row.blob_key), row.media_type)
+            for row in rows.all()
+        ]
+        if not samples:
+            return None
+        enrollment_id, asset_pk = asset.enrollment_id, asset.id
+        # Klonlama sürerken veritabanı işlemi açık kalmasın; rıza da sonra taze okunsun.
+        await db.commit()
+        ref = await provider.create_voice(samples, label=f"eva-{enrollment_id}")
+        current = await active_asset(db, owner_id, "voice")
+        if current is None or current.id != asset_pk:
+            # Klonlanırken rıza geri alındı: yeni klon kullanılmadan silinir.
+            await provider.delete_voice(ref.asset_id)
+            return None
+        current.asset_id = ref.asset_id
+        audit.record(
+            db,
+            action="biometric.voice_restored",
+            target_type="biometric_enrollment",
+            target_id=enrollment_id,
+            user_id=owner_id,
+            actor_id=None,
+        )
+        await db.commit()
+        return ref.asset_id
+
+
 @dataclass(frozen=True, slots=True)
 class FacePhoto:
     data: bytes
@@ -638,7 +696,11 @@ def pcm_to_wav(pcm: bytes, sample_rate: int) -> bytes:
 
 
 async def voice_preview(
-    db: AsyncSession, registry: ProviderRegistry, user: User, sentence_index: int
+    db: AsyncSession,
+    store: EncryptedStore,
+    registry: ProviderRegistry,
+    user: User,
+    sentence_index: int,
 ) -> bytes:
     """Kullanıcının kendi klon sesiyle, yalnızca sabit cümlelerden birini seslendirir."""
     sentences = consent_texts.PREVIEW_SENTENCES["en" if user.locale == "en" else "tr"]
@@ -655,8 +717,20 @@ async def voice_preview(
     async def text() -> AsyncIterator[str]:
         yield sentences[sentence_index]
 
-    request = TTSRequest(voice_id=asset.asset_id, language=user.locale, output=fmt)
-    pcm = b"".join([chunk.data async for chunk in tts.synthesize(text(), request)])
+    async def speak(voice_id: str) -> bytes:
+        request = TTSRequest(voice_id=voice_id, language=user.locale, output=fmt)
+        return b"".join([chunk.data async for chunk in tts.synthesize(text(), request)])
+
+    voice_id = asset.asset_id
+    try:
+        pcm = await speak(voice_id)
+    except ProviderError as exc:
+        if "voice_not_found" not in str(exc):
+            raise
+        restored = await restore_voice(db, store, registry, user.id, voice_id)
+        if restored is None:
+            raise
+        pcm = await speak(restored)
     audit.record(
         db,
         action="biometric.voice_preview",
