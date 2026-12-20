@@ -119,13 +119,17 @@ class EvaFaceProvider:
                 transport=self._transport,
             ) as client:
                 r = await client.get(f"{base}/status")
+                if r.status_code == 200:
+                    # /status yalnızca yüzü anlatır. Ses ayrı süreçteyse (Modal) ondan ~30 sn geç
+                    # hazır olur; /ping ikisi de hazır olana kadar 204 döner. Beklenmezse görüşme
+                    # sessiz açılır (ölçüm 2026-12-20: yüz 18. sn, ses 51. sn).
+                    ping = await client.get(f"{base}/ping")
+                    return "starting" if ping.status_code == 204 else "ready"
         except httpx.TimeoutException:
             # Serverless'ta zaman aşımı = worker henüz hazır değil. Pod/yerelde = sorun.
             return "starting" if self._warm_wait > 0 else "unavailable"
         except (httpx.HTTPError, ProviderError):
             return "unavailable"
-        if r.status_code == 200:
-            return "ready"
         if r.status_code == 503 and _error_reason(r) == " (warming_up)":
             return "starting"
         if self._warm_wait > 0 and r.status_code in (429, 502, 503, 504):

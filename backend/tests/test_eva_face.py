@@ -330,10 +330,20 @@ def _status_provider(handler: Any, *, warm_wait_s: float = 240.0) -> EvaFaceProv
 )
 async def test_gpu_state_from_status(status: int, body: Any, expected: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/ping":
+            return httpx.Response(200)
         assert request.url.path == "/status"
         return httpx.Response(status, json=body)
 
     assert await _status_provider(handler).gpu_state() == expected
+
+
+async def test_gpu_state_waits_for_the_voice_process_too() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        # Yüz hazır, ses hâlâ yükleniyor: ortak /ping 204.
+        return httpx.Response(204 if request.url.path == "/ping" else 200)
+
+    assert await _status_provider(handler).gpu_state() == "starting"
 
 
 async def test_gpu_state_timeout_means_starting_only_on_serverless() -> None:
@@ -349,7 +359,7 @@ async def test_gpu_state_is_cached_briefly() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
-        calls += 1
+        calls += request.url.path == "/status"
         return httpx.Response(200, json={})
 
     p = _status_provider(handler)
