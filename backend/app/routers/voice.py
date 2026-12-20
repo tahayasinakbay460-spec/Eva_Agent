@@ -6,6 +6,7 @@ import contextlib
 import logging
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
@@ -54,6 +55,8 @@ WARM_VOICE_EVERY_S = 300.0
 WARM_VOICE_WAIT_S = 900.0
 # Klon ses hazırlığı en fazla bu kadar beklenir (ölçüm: 40-50 sn); sonra görüşme yine açılır.
 VOICE_PREPARE_MAX_S = 150.0
+# Ses motoru yüklenirken gelen geçici hatada (503) hazırlık bu aralıkla yeniden denenir.
+WARM_RETRY_S = 3.0
 log = logging.getLogger("eva.voice")
 
 # CLAUDE.md §4.4 başlangıç hedefleri (milisaniye).
@@ -142,7 +145,7 @@ async def _warm_clone_voice(app: FastAPI, user_id: uuid.UUID, persona_id: uuid.U
     _warm_voices[voice_id] = time.monotonic()
     started = time.monotonic()
     try:
-        await warm(voice_id)
+        await _warm_with_retry(warm, voice_id)
     except ProviderError as exc:
         if "voice_not_found" not in str(exc):
             raise
@@ -162,12 +165,26 @@ async def _warm_clone_voice(app: FastAPI, user_id: uuid.UUID, persona_id: uuid.U
         if new_id is None:
             raise
         _warm_voices[new_id] = time.monotonic()
-        await warm(new_id)
+        await _warm_with_retry(warm, new_id)
         _warm_done.add(new_id)
         log.info("clone voice restored from our copy")
     else:
         _warm_done.add(voice_id)
     log.info("clone voice warmed in %d ms", int((time.monotonic() - started) * 1000))
+
+
+async def _warm_with_retry(warm: Callable[[str], Awaitable[None]], voice_id: str) -> None:
+    """Sesi okutur; geçici hatada (ör. yüz hazır ama ses motoru hâlâ yükleniyor) yeniden dener.
+    Kalıcı hata (ör. ses bulunamadı) hemen yükselir."""
+    deadline = time.monotonic() + VOICE_PREPARE_MAX_S
+    while True:
+        try:
+            await warm(voice_id)
+            return
+        except ProviderError as exc:
+            if not exc.retryable or time.monotonic() + WARM_RETRY_S > deadline:
+                raise
+        await asyncio.sleep(WARM_RETRY_S)
 
 
 async def _quietly(coro: Any) -> None:

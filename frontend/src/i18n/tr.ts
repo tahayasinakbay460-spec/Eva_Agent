@@ -496,6 +496,8 @@ export const tr = {
     noFaces: "Görüntülü görüşme için henüz hazır bir yüz yok.",
     loadFailed: "Ses ve yüz seçenekleri yüklenemedi.",
     previewFailed: "Ses dinletilemedi. Tekrar dene.",
+    previewUnavailable:
+      "Ses sunucusu şu an kapalı. Görüşme ekranı açılınca uyanır; birkaç dakika sonra tekrar dene.",
     ownGone: "Bu kayıt artık kullanılamıyor.",
     failed: "Seçim kaydedilemedi. Tekrar dene.",
   },
@@ -754,6 +756,8 @@ export const tr = {
       play: "Dinle",
       playing: "Çalıyor…",
       previewFailed: "Ses önizlemesi çalınamadı.",
+      previewUnavailable:
+        "Ses sunucusu şu an kapalı. Görüşme ekranı açılınca uyanır; birkaç dakika sonra tekrar dene.",
       required: "Ad, kim olduğu ve kişiliği gerekli.",
       ownTitle: "Kendi karakterini oluştur",
       ownBody: "Kendi yüzün ve sesinle: rızalı kayıt yap, EVA seninle konuşur gibi konuşsun.",

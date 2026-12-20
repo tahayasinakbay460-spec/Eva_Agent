@@ -3375,6 +3375,9 @@
               "audio/wav": {}
             }
           },
+          "503": {
+            "description": "voice_unavailable"
+          },
           "422": {
             "description": "Validation Error",
             "content": {

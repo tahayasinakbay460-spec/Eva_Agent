@@ -115,7 +115,8 @@ YUZ_ORTAMI = {
     gpu="L40S",
     cpu=8,
     memory=24 * 1024,
-    region="eu",
+    # Makine her bölgede açılabilir (2026-12-14): Avrupa'da boş L40S bulunamadı. Giriş adresi
+    # (routing_region) aynı kalır; VPS bu adrese bağlı.
     routing_region="eu-west",
     volumes={DISK: disk},
     secrets=[modal.Secret.from_name("eva-face")],

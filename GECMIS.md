@@ -4,9 +4,23 @@ Ne yaptık, nerede kaldık, nasıl çalıştırılır. Her oturum sonunda günce
 
 ---
 
+## 20 Aralık 2026 — Ses hazırlığı yeniden deniyor, "sesi dinle" hatası açıklandı
+
+**Yapılanlar (bilgisayarda; commit'lenmedi, yayında değil):**
+- **2,5 dakikalık bekleme:** ses motoru yüklenirken klon ses isteği 503 alıyor ve tekrar denenmiyordu.
+  Artık 3 sn'de bir yeniden deneniyor. Gerçek GPU'da henüz denenmedi.
+- **"Sesi dinle":** GPU kapalıyken 500 yerine 503 `voice_unavailable` döner, ekranda sebebi yazar.
+- **Sesler neden kötü:** hazır sesler gerçek kayıt değil; VoxCPM2'nin İngilizce tariften ürettiği yapay
+  örnekleri Chatterbox klonluyor. Gerçek kayıttan gelen "Taha" sesi bu yüzden daha iyi.
+
+**Bekleyenler:** EVA ve karakterler için izinli gerçek kayıtlar · commit + yayına alma · `agent` derlemesi.
+Yatırımcı sunumu 21 Aralık'a ertelendi.
+
+---
+
 ## 14 Aralık 2026 — Yönetim paneli, bordo tema, kolay karakter düzenleme
 
-**Yapılanlar (bilgisayarda hazır, bu not yazılırken henüz yayında değil):**
+**Yapılanlar (yayında):**
 - **Yönetim paneli** (`admin.<alan adı>`): özet, karakterler (ekle / düzenle / gizle / sil, ses ve yüz
   yükle; EVA'nınki de), kullanıcılar, mesajlar, görüşmeler, duyurular, onaylar.
 - **Mesaj okuma** yalnızca test için: ekrandaki uyarı sahibin isteğiyle kaldırıldı, açılan her sohbet denetim
@@ -15,9 +29,14 @@ Ne yaptık, nerede kaldık, nasıl çalıştırılır. Her oturum sonunda günce
 - **Bordo tema** varsayılan oldu; eski lacivert "Gece" adıyla Sen → Görünüm'de duruyor.
 - **Karakter düzenleme** tek sayfa, tek Kaydet. Geniş ekranda EVA'nın yüzü artık kesilmiyor.
 - **Klon ses** (7270bb3, yayında): GPU'da kaybolursa VPS'teki şifreli kayıttan yeniden oluşturulur.
-  Gerçek görüşmede henüz denenmedi.
+  Gerçek görüşmede çalıştı: "Taha" kendi sesiyle konuştu, sahip beğendi.
+- **Sesli / Görüntülü ayrıldı:** yüzü olan karakterde sesli arama da görüntülü açılıyordu.
+- **GPU her bölgede açılabilir:** Avrupa'da boş L40S yoktu. ABD'de 69 sn'de açıldı. Görüşmede
+  susunca yüzün konuşmasına kadar ~3-3,5 sn (bir turda 5,3); 7 Aralık'ta RunPod'da ~2,7 idi.
 
-**Bekleyenler:** yayına alma + DNS'te `admin` kaydı · hangi seslerin silineceği · gerçek görüşme testi.
+**Bekleyenler:** görüşme ajanını (`agent`) yeni kodla derlemek (yoksa panelden hazır karaktere yüklenen
+yüz görüntülü görüşmede hata verir) · hangi seslerin silineceği · cevabı hızlandırmak · GPU kapalıyken
+"sesi dinle" hata veriyor · Modal bölge değişikliği (yayında) commit'lenecek.
 
 ---
 

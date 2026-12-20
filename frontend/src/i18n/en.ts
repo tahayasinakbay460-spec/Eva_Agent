@@ -497,6 +497,8 @@ export const en: Messages = {
     noFaces: "No face is ready for video calls yet.",
     loadFailed: "Could not load voice and face options.",
     previewFailed: "Could not play the voice. Try again.",
+    previewUnavailable:
+      "The voice server is off right now. It wakes up when you open the call screen; try again in a few minutes.",
     ownGone: "This enrollment can no longer be used.",
     failed: "Could not save your choice. Try again.",
   },
@@ -755,6 +757,8 @@ export const en: Messages = {
       play: "Listen",
       playing: "Playing…",
       previewFailed: "Couldn't play the voice preview.",
+      previewUnavailable:
+        "The voice server is off right now. It wakes up when you open the call screen; try again in a few minutes.",
       required: "Name, who they are and personality are required.",
       ownTitle: "Create your own character",
       ownBody: "With your own face and voice: record with consent and let EVA speak like you.",

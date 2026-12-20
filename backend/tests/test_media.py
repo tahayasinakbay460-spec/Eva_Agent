@@ -150,6 +150,21 @@ async def test_voice_preview_only_for_catalog_voices(client: httpx.AsyncClient) 
         assert r.status_code == 404, key
 
 
+async def test_voice_preview_says_when_the_voice_server_is_off(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.providers.base import ProviderError
+    from app.services import media_service
+
+    async def off(*_: Any) -> bytes:
+        raise ProviderError("eva_voice connection error", retryable=True)
+
+    headers = await login(client, "ayse")
+    monkeypatch.setattr(media_service, "voice_preview", off)
+    r = await client.post("/media/voices/sarah/preview", headers=headers)
+    assert r.status_code == 503 and r.json() == {"detail": "voice_unavailable"}
+
+
 async def test_avatar_thumbnail_only_for_local_images(client: httpx.AsyncClient) -> None:
     headers = await login(client, "ayse")
     r = await client.get("/media/avatars/ada/image", headers=headers)

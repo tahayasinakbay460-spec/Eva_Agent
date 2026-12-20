@@ -89,9 +89,9 @@ export function MediaPicker({
         setPlaying(null);
       };
       await audio.play();
-    } catch {
+    } catch (err) {
       setPlaying(null);
-      setError(t.previewFailed);
+      setError(errorCode(err) === "voice_unavailable" ? t.previewUnavailable : t.previewFailed);
     }
   }
 

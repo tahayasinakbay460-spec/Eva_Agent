@@ -494,6 +494,40 @@ async def test_call_screen_warms_the_characters_uploaded_voice(
     assert len(warmed) == 1
 
 
+async def test_voice_warmup_retries_while_the_voice_engine_is_loading(
+    app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.models.user import User
+    from app.providers.base import ProviderError
+    from app.routers import voice as voice_router
+
+    ayse = await login(client, "ayse")
+    cid = await _create(client, ayse)
+    r = await client.put(
+        f"/characters/{cid}/voice",
+        params={"rights_confirmed": "true"},
+        headers={**ayse, "Content-Type": "audio/wav"},
+        content=_wav(),
+    )
+    assert r.status_code == 200, r.text
+    async with app.state.session_factory() as db:
+        user = (await db.scalars(select(User).where(User.display_name == "Ayse"))).one()
+    calls: list[str] = []
+
+    async def warm_voice(asset_id: str) -> None:
+        calls.append(asset_id)
+        if len(calls) < 3:
+            raise ProviderError("eva_voice warm failed: 503 (warming_up)", retryable=True)
+
+    app.state.registry.voice_enrollment().warm_voice = warm_voice
+    monkeypatch.setattr(voice_router, "WARM_RETRY_S", 0.0)
+    voice_router._warm_voices.clear()
+    voice_router._warm_done.clear()
+    await voice_router._warm_clone_voice(app, user.id, uuid.UUID(cid))
+    assert len(calls) == 3
+    assert calls[0] in voice_router._warm_done
+
+
 async def test_lost_character_voice_is_restored_from_our_encrypted_copy(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:

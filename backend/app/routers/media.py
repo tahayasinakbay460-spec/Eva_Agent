@@ -12,6 +12,7 @@ from app.database import get_db
 from app.models.persona import Persona
 from app.models.user import User
 from app.persona.media import PERSONA_FACE
+from app.providers.base import ProviderError
 from app.schemas.media import MediaChoiceOut, MediaOptionOut, MediaOptionsOut, MediaPreferenceIn
 from app.services import character_service, media_service, persona_service
 
@@ -78,7 +79,10 @@ async def set_preferences(
     "/voices/{key}/preview",
     dependencies=[preview_limit],
     response_class=Response,
-    responses={200: {"content": {"audio/wav": {}}, "description": "WAV audio"}},
+    responses={
+        200: {"content": {"audio/wav": {}}, "description": "WAV audio"},
+        503: {"description": "voice_unavailable"},
+    },
 )
 async def voice_preview(
     request: Request,
@@ -90,6 +94,8 @@ async def voice_preview(
         audio = await media_service.voice_preview(state.settings, state.registry, user, key)
     except media_service.MediaChoiceError as exc:
         raise HTTPException(exc.status, exc.code) from exc
+    except ProviderError as exc:  # ses sunucusu (GPU) kapalı ya da açılıyor
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "voice_unavailable") from exc
     return Response(
         content=audio, media_type="audio/wav", headers={"Content-Disposition": "inline"}
     )

@@ -233,9 +233,9 @@ export function CharacterForm({
         setPlaying(null);
       };
       await audio.play();
-    } catch {
+    } catch (err) {
       setPlaying(null);
-      setError(w.previewFailed);
+      setError(errorCode(err) === "voice_unavailable" ? w.previewUnavailable : w.previewFailed);
     }
   }
 
