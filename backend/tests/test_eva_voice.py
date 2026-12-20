@@ -78,6 +78,23 @@ async def test_tts_sends_each_sentence_and_streams_pcm() -> None:
     assert chunks[0].format.sample_rate == 24_000
 
 
+async def test_tts_keeps_the_connection_open_between_replies() -> None:
+    class Transport(httpx.MockTransport):
+        closed = 0
+
+        async def aclose(self) -> None:
+            self.closed += 1
+
+    server = FakeServer()
+    transport = Transport(server)
+    tts = EvaVoiceTTSProvider(transport=transport)
+    req = TTSRequest(voice_id="v_abc", language="tr")
+    for reply in ("Selam.", "Nasılsın?"):
+        assert [c async for c in tts.synthesize(_feed(reply), req)]
+    assert len(server.calls) == 2
+    assert transport.closed == 0
+
+
 async def test_tts_error_is_reported_with_the_servers_code() -> None:
     server = FakeServer()
     server.tts_status = 404

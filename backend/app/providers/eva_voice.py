@@ -27,12 +27,15 @@ from app.providers.base import (
     TTSRequest,
 )
 from app.providers.eva_gpu import gpu_headers
-from app.providers.http import ssl_context
+from app.providers.http import SharedClient, ssl_context
 
 # Cümle sonu: nokta, ünlem, soru, üç nokta (ardından boşluk ya da metin sonu).
 _SENTENCE_END = re.compile(r"[.!?…]+[\"')\]]*\s")
 # İlk ses çabuk gelsin diye ilk parça bu kadar karakteri geçince virgülden de bölünür.
-FIRST_SPLIT_CHARS = 60
+FIRST_SPLIT_CHARS = 40
+# Görüşmede iki cevap arası saniyeler sürer; bağlantı bu kadar açık tutulur ki her cevap yeni
+# TLS el sıkışması ödemesin (ölçüm 2026-12-20, VPS → Modal: ~50 ms, en çok 115 ms).
+KEEPALIVE_S = 120.0
 # Hiç noktalama gelmezse bu uzunlukta zorla bölünür (model uzun metinde zorlanıyor).
 MAX_SENTENCE_CHARS = 300
 
@@ -96,7 +99,12 @@ class EvaVoiceTTSProvider:
         timeout_s: float = 30.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        self._http = _Client(api_url, timeout_s, transport)
+        self._shared = SharedClient(
+            base_url=api_url.rstrip("/"),
+            timeout=timeout_s,
+            transport=transport,
+            limits=httpx.Limits(keepalive_expiry=KEEPALIVE_S),
+        )
 
     async def synthesize(
         self, text: AsyncIterable[str], request: TTSRequest
@@ -105,28 +113,28 @@ class EvaVoiceTTSProvider:
         if fmt.channels != 1 or fmt.encoding != "pcm_s16le":
             raise ProviderError("eva_voice outputs mono pcm_s16le", retryable=False)
         try:
-            async with self._http.client() as client:
-                async for sentence in sentences(text):
-                    body = {
-                        "text": sentence,
-                        "voice_id": request.voice_id,
-                        "sample_rate": fmt.sample_rate,
-                    }
-                    async with client.stream("POST", "/tts", json=body) as r:
-                        if r.status_code != 200:
-                            await r.aread()
-                            raise ProviderError(
-                                f"eva_voice tts failed: {r.status_code}{_reason(r)}",
-                                retryable=r.status_code >= 500,
-                            )
-                        carry = b""
-                        async for data in r.aiter_bytes():
-                            data = carry + data
-                            # Örnekler 2 bayt; yarım örnek bir sonraki parçaya kalır.
-                            cut = len(data) - len(data) % 2
-                            carry = data[cut:]
-                            if cut:
-                                yield AudioChunk(data[:cut], fmt)
+            client = self._shared.get()
+            async for sentence in sentences(text):
+                body = {
+                    "text": sentence,
+                    "voice_id": request.voice_id,
+                    "sample_rate": fmt.sample_rate,
+                }
+                async with client.stream("POST", "/tts", json=body, headers=gpu_headers()) as r:
+                    if r.status_code != 200:
+                        await r.aread()
+                        raise ProviderError(
+                            f"eva_voice tts failed: {r.status_code}{_reason(r)}",
+                            retryable=r.status_code >= 500,
+                        )
+                    carry = b""
+                    async for data in r.aiter_bytes():
+                        data = carry + data
+                        # Örnekler 2 bayt; yarım örnek bir sonraki parçaya kalır.
+                        cut = len(data) - len(data) % 2
+                        carry = data[cut:]
+                        if cut:
+                            yield AudioChunk(data[:cut], fmt)
         except httpx.HTTPError as exc:
             raise ProviderError("eva_voice connection error", retryable=True) from exc
 
